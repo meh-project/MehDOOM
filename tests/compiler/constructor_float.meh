@@ -1,0 +1,11 @@
+class Range
+{
+	Maximum:float64
+	fn init(maximum:float64) { self.Maximum=maximum }
+}
+fn main()
+{
+	range=new Range(100)
+	println("{}",range.Maximum)
+	if range.Maximum!=100.0 { exit(1) }
+}

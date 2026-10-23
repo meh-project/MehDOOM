@@ -1,0 +1,166 @@
+@mod gui
+@inc window
+@inc math
+
+interface BackgroundPaint { fn Fill(canvas:window.Canvas,widget:Widget) error }
+class Appearance
+{
+	Paint:BackgroundPaint
+	Foreground:window.Colour
+	Border:window.Colour
+	BorderWidth:float64
+	fn init() { self.Foreground=window.RGBA(0.92,0.93,0.96,1.0); self.Border=new window.Colour }
+}
+class StateStyles
+{
+	Idle:Appearance
+	Hover:Appearance
+	Pressed:Appearance
+	Focused:Appearance
+	Disabled:Appearance
+	fn Resolve(widget:Widget) Appearance
+	{
+		if !enabled(widget) and self.Disabled!=nil { ret self.Disabled }
+		if widget.Pressed and self.Pressed!=nil { ret self.Pressed }
+		if widget.Focused and self.Focused!=nil { ret self.Focused }
+		if widget.Hovered and self.Hover!=nil { ret self.Hover }; ret self.Idle
+	}
+}
+fn enabled(widget:Widget) bool { p=widget; for p!=nil { if !p.Enabled { ret false }; p=p.parent }; ret true }
+fn appearance(widget:Widget) Appearance { if widget.Styles==nil { ret nil }; ret widget.Styles.Resolve(widget) }
+fn foreground(widget:Widget) window.Colour { style=appearance(widget); if style!=nil { ret style.Foreground }; ret widget.Foreground }
+
+class GradientPaint
+{
+	positions:[]float64
+	colours:[]float64
+	Ax:float64
+	Ay:float64
+	Dx:float64
+	Dy:float64
+	Radial:bool
+	Mode:int64
+	fn init() { self.Dx=1.0; self.positions=new([]float64); self.colours=new([]float64) }
+	fn SetStops(positions:[]float64,colours:[]window.Colour) error
+	{
+		if len(positions)<2 or len(positions)>64 or len(positions)!=len(colours) { ret error("gui: gradient requires two to 64 matching stops") }
+		p=new([]float64); c=new([]float64); previous=0.0
+		for i=0; i<len(positions); i+=1
+		{
+			value=positions[i]; colour=colours[i]
+			if !finite(value) or value<previous or value>1.0 or !validColour(colour) { ret error("gui: invalid gradient stop") }
+			previous=value; append(p,value); append(c,colour.R); append(c,colour.G); append(c,colour.B); append(c,colour.A)
+		}; self.positions=p; self.colours=c; ret nil
+	}
+	fn Fill(canvas:window.Canvas,widget:Widget) error
+	{ r=widget.Bounds; ret canvas.Gradient(r.X,r.Y,r.Width,r.Height,self.Ax,self.Ay,self.Dx,self.Dy,self.Radial,self.positions,self.colours,self.Mode) }
+}
+fn validColour(c:window.Colour) bool
+{ ret finite(c.R) and finite(c.G) and finite(c.B) and finite(c.A) and c.R>=0 and c.R<=1 and c.G>=0 and c.G<=1 and c.B>=0 and c.B<=1 and c.A>=0 and c.A<=1 }
+fn LinearGradient(a:window.Colour,b:window.Colour) GradientPaint
+{
+	paint=new GradientPaint; positions=new([]float64); append(positions,0.0); append(positions,1.0); colours=new([]window.Colour); append(colours,a); append(colours,b); paint.SetStops(positions,colours); ret paint
+}
+fn RadialGradient(a:window.Colour,b:window.Colour) GradientPaint
+{ paint=LinearGradient(a,b); paint.Radial=true; paint.Ax=0.5; paint.Ay=0.5; paint.Dx=0.5; paint.Dy=0.5; ret paint }
+fn SolidPaint(colour:window.Colour) GradientPaint { ret LinearGradient(colour,colour) }
+
+const Stretch:int64=0
+const Contain:int64=1
+const Cover:int64=2
+const Tile:int64=3
+class ImagePaint
+{
+	Texture:window.Texture
+	Region:window.SpriteRegion
+	Clip:window.SpriteAnimation
+	Fit:int64
+	Tint:window.Colour
+	Mode:int64
+	TileWidth:float64
+	TileHeight:float64
+	engine:window.SpriteEngine
+	sprites:[]window.Sprite
+	lastTexture:window.Texture
+	lastCanvas:window.Canvas
+	fn init(texture:window.Texture) { self.Texture=texture; self.Tint=window.RGBA(1,1,1,1); self.sprites=new([]window.Sprite) }
+	fn Fill(canvas:window.Canvas,widget:Widget) error
+	{
+		region,e=widget.assetRegion(self.Region,self.Clip); if e!=nil { ret e }; texture=self.Texture; if region!=nil { texture=region.texture }; if texture==nil or texture.Width()<=0 or texture.Height()<=0 { ret error("gui: image paint requires an open texture") }
+		if self.Fit<Stretch or self.Fit>Tile or !finite(self.TileWidth) or !finite(self.TileHeight) or self.TileWidth<0 or self.TileHeight<0 { ret error("gui: invalid image fit or tile size") }
+		sourceWidth=float64(texture.Width()); sourceHeight=float64(texture.Height()); if region!=nil { sourceWidth=region.PointWidth(); sourceHeight=region.PointHeight() }; r=widget.Bounds; x=r.X; y=r.Y; width=r.Width; height=r.Height; columns:int64=1; rows:int64=1
+		if self.Fit==Contain or self.Fit==Cover
+		{
+			scale=minimum(width/sourceWidth,height/sourceHeight); if self.Fit==Cover { scale=maximum(width/sourceWidth,height/sourceHeight) }
+			width=sourceWidth*scale; height=sourceHeight*scale; x+=(r.Width-width)/2; y+=(r.Height-height)/2
+		}
+		if self.Fit==Tile
+		{
+			width=self.TileWidth; height=self.TileHeight
+			if width==0 { width=sourceWidth; if widget.owner!=nil { width=widget.owner.PointLength(width,widget) } }
+			if height==0 { height=sourceHeight; if widget.owner!=nil { height=widget.owner.PointLength(height,widget) } }
+			cw=math.Ceil(r.Width/width); rh=math.Ceil(r.Height/height); if !finite(cw*rh) or cw*rh>4096 { ret error("gui: image tiling exceeds 4096 tiles") }; columns=int64(cw); rows=int64(rh)
+		}
+		if width<=0 or height<=0 { ret nil }
+		if self.engine==nil or self.lastTexture!=texture or self.lastCanvas!=canvas or len(self.sprites)!=columns*rows
+		{
+			engine,e=new window.SpriteEngine(canvas); if e!=nil { ret e }; sprites=new([]window.Sprite); if region==nil { region,e=texture.FullRegion(); if e!=nil { ret e } }
+			for i=0; i<columns*rows; i+=1 { sprite,e=new window.Sprite(region,width,height); if e!=nil { ret e }; e=engine.Add(sprite); if e!=nil { ret e }; append(sprites,sprite) }
+			self.engine=engine; self.sprites=sprites; self.lastTexture=texture; self.lastCanvas=canvas
+		}
+		for i=0; i<len(self.sprites); i+=1
+		{
+			sprite=self.sprites[i]; e:error=nil; if region!=nil { e=sprite.SetRegion(region) }; if e==nil { e=sprite.Resize(width,height) }; if e==nil { e=sprite.MoveTo(x+float64(i%columns)*width,y+float64(i/columns)*height) }; if e==nil { e=sprite.SetTint(self.Tint) }; if e==nil { e=sprite.SetCompositing(self.Mode) }; if e!=nil { ret e }
+		}
+		clip=Intersect(widget.Bounds,widget.Clip); e=canvas.Space(widget.Units,clip.X,clip.Y,clip.Width,clip.Height); if e==nil { e=self.engine.Draw() }
+		clip=widget.Clip; restore=canvas.Space(widget.Units,clip.X,clip.Y,clip.Width,clip.Height); if e!=nil { ret e }; ret restore
+	}
+}
+
+// RegionPaint uses a retained atlas region without copying or uploading pixels.
+fn RegionPaint(region:window.SpriteRegion) ImagePaint
+{ paint=new ImagePaint(nil); paint.Region=region; ret paint }
+// ClipPaint shares a clip while each widget owns its playback.
+fn ClipPaint(clip:window.SpriteAnimation) ImagePaint
+{ paint=new ImagePaint(nil); paint.Clip=clip; ret paint }
+
+// NineSlicePaint preserves corners and stretches borders along one axis.
+class NineSlicePaint
+{
+	Region:window.SpriteRegion
+	Clip:window.SpriteAnimation
+	Tint:window.Colour
+	Mode:int64
+	engine:window.SpriteEngine
+	lastRegion:window.SpriteRegion
+	lastCanvas:window.Canvas
+	sprites:[]window.Sprite
+	cells:[]int64
+	fn init(region:window.SpriteRegion) { self.Region=region; self.Tint=window.RGBA(1,1,1,1) }
+	fn Fill(canvas:window.Canvas,widget:Widget) error
+	{
+		region,e=widget.assetRegion(self.Region,self.Clip); if e!=nil { ret e }
+		if region==nil or region.texture.Width()==0 or len(region.insets)!=4 { ret error("gui: nine-slice requires an open region with four insets") }
+		sourceX=new([]int64); sourceY=new([]int64); append(sourceX,0); append(sourceX,region.insets[0]); append(sourceX,region.width-region.insets[2]); append(sourceX,region.width)
+		append(sourceY,0); append(sourceY,region.insets[1]); append(sourceY,region.height-region.insets[3]); append(sourceY,region.height)
+		if self.engine==nil or self.lastRegion!=region or self.lastCanvas!=canvas
+		{
+			engine,e=new window.SpriteEngine(canvas); if e!=nil { ret e }; sprites=new([]window.Sprite); cells=new([]int64)
+			for i=0; i<9; i+=1
+			{
+				col=i%3; row=i/3; width=sourceX[col+1]-sourceX[col]; height=sourceY[row+1]-sourceY[row]; if width==0 or height==0 { continue }
+				part,e=region.texture.Region(region.x+sourceX[col],region.y+sourceY[row],width,height); if e!=nil { ret error("gui: nine-slice region failed") }; sprite,e=new window.Sprite(part,1.0,1.0); if e!=nil { ret error("gui: nine-slice sprite failed") }; e=engine.Add(sprite); if e!=nil { ret error("gui: nine-slice membership failed") }; append(sprites,sprite); append(cells,i)
+			}; self.engine=engine; self.sprites=sprites; self.cells=cells; self.lastRegion=region; self.lastCanvas=canvas
+		}
+		r=widget.Bounds; density=region.Density(); left=float64(region.insets[0])/density; top=float64(region.insets[1])/density; right=float64(region.insets[2])/density; bottom=float64(region.insets[3])/density
+		if widget.owner!=nil { left=widget.owner.PointLength(left,widget); top=widget.owner.PointLength(top,widget); right=widget.owner.PointLength(right,widget); bottom=widget.owner.PointLength(bottom,widget) }
+		factor=1.0; if left+right>0 { factor=minimum(factor,r.Width/(left+right)) }; if top+bottom>0 { factor=minimum(factor,r.Height/(top+bottom)) }
+		destX=new([]float64); destY=new([]float64); append(destX,r.X); append(destX,r.X+left*factor); append(destX,r.X+r.Width-right*factor); append(destX,r.X+r.Width)
+		append(destY,r.Y); append(destY,r.Y+top*factor); append(destY,r.Y+r.Height-bottom*factor); append(destY,r.Y+r.Height)
+		for i=0; i<len(self.sprites); i+=1
+		{
+			sprite=self.sprites[i]; cell=self.cells[i]; col=cell%3; row=cell/3; width=destX[col+1]-destX[col]; height=destY[row+1]-destY[row]; sprite.SetVisible(width>0 and height>0); if width<=0 or height<=0 { continue }
+			e=sprite.MoveTo(destX[col],destY[row]); if e!=nil { ret error("gui: nine-slice position failed") }; if e==nil { e=sprite.Resize(width,height) }; if e==nil { e=sprite.SetTint(self.Tint) }; if e==nil { e=sprite.SetCompositing(self.Mode) }; if e!=nil { ret e }
+		}; ret self.engine.Draw()
+	}
+}

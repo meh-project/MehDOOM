@@ -1,0 +1,84 @@
+@mod gui
+
+const Horizontal:int64=0
+const Vertical:int64=1
+// Stack distributes remaining space among children with positive fill weights.
+class Stack
+{
+	Orientation:int64
+	Gap:float64
+	PointGap:bool
+	fn init(orientation:int64,gap:float64) { self.Orientation=orientation; self.Gap=gap }
+	fn Arrange(widget:Widget) error
+	{
+		if (self.Orientation!=Horizontal and self.Orientation!=Vertical) or !finite(self.Gap) or self.Gap<0 { ret error("gui: invalid stack orientation or gap") }
+		gap=self.Gap; if self.PointGap and widget.owner!=nil { gap=widget.owner.PointLength(widget.owner.Theme.Spacing,widget) }
+		fixed=0.0; weight=0.0; count=0
+		for child=widget.children
+		{
+			w=child.Base(); if !w.Visible { continue }
+			count+=1; weight+=maximum(0.0,w.Fill)
+			r,e=requested(w); if e!=nil { ret e }; if self.Orientation==Horizontal { fixed+=dimension(r.Width,w.MinWidth,w.MaxWidth)+2*w.Margin }
+			else { fixed+=dimension(r.Height,w.MinHeight,w.MaxHeight)+2*w.Margin }
+		}
+		available=widget.Bounds.Width-2*padding(widget)
+		if self.Orientation==Vertical { available=widget.Bounds.Height-2*padding(widget) }
+		extra=maximum(0.0,available-fixed-float64(maximum(0.0,float64(count-1)))*gap)
+		position=padding(widget)
+		for child=widget.children
+		{
+			w=child.Base(); if !w.Visible { continue }
+			r,e=requested(w); if e!=nil { ret e }
+			fill=0.0; if weight>0 { fill=extra*maximum(0.0,w.Fill)/weight }
+			if self.Orientation==Horizontal
+			{ r.X=position+w.Margin; r.Y=padding(widget)+w.Margin; r.Width=dimension(r.Width+fill,w.MinWidth,w.MaxWidth); r.Height=dimension(widget.Bounds.Height-2*(padding(widget)+w.Margin),w.MinHeight,w.MaxHeight); position+=r.Width+2*w.Margin+gap }
+			else
+			{ r.Y=position+w.Margin; r.X=padding(widget)+w.Margin; r.Height=dimension(r.Height+fill,w.MinHeight,w.MaxHeight); r.Width=dimension(widget.Bounds.Width-2*(padding(widget)+w.Margin),w.MinWidth,w.MaxWidth); position+=r.Height+2*w.Margin+gap }
+			w.Bounds=Rectangle(widget.Bounds.X+r.X,widget.Bounds.Y+r.Y,r.Width,r.Height)
+		}
+		ret nil
+	}
+}
+class Grid
+{
+	Columns:int64
+	Gap:float64
+	RowHeight:float64
+	fn init(columns:int64,gap:float64,rowHeight:float64) { self.Columns=columns; self.Gap=gap; self.RowHeight=rowHeight }
+	fn Arrange(widget:Widget) error
+	{
+		if self.Columns<=0 or !finite(self.RowHeight) or self.RowHeight<=0 or !finite(self.Gap) or self.Gap<0 { ret error("gui: positive grid columns and row height required") }
+		width=maximum(0.0,(widget.Bounds.Width-2*padding(widget)-float64(self.Columns-1)*self.Gap)/float64(self.Columns))
+		i=0
+		for child=widget.children
+		{
+			w=child.Base(); if !w.Visible { continue }
+			w.Bounds=Rectangle(widget.Bounds.X+padding(widget)+float64(i%self.Columns)*(width+self.Gap)+w.Margin,widget.Bounds.Y+padding(widget)+float64(i/self.Columns)*(self.RowHeight+self.Gap)+w.Margin,dimension(width-2*w.Margin,w.MinWidth,w.MaxWidth),dimension(self.RowHeight-2*w.Margin,w.MinHeight,w.MaxHeight)); i+=1
+		}
+		ret nil
+	}
+}
+
+fn dimension(value:float64,minValue:float64,maxValue:float64) float64
+{
+	value=maximum(0.0,maximum(value,minValue)); if maxValue>0 { value=minimum(value,maxValue) }; ret value
+}
+
+fn requested(w:Widget) Rect,error
+{
+	r=Rectangle(w.Frame.X,w.Frame.Y,w.Frame.Width,w.Frame.Height)
+	autoWidth=r.Width==0 and !(w.Left and w.Right); autoHeight=r.Height==0 and !(w.Top and w.Bottom)
+	if autoWidth { r.Width=w.defaultWidth }; if autoHeight { r.Height=w.defaultHeight }
+	if w.owner!=nil
+	{
+		if autoWidth { r.Width=w.owner.PointLength(r.Width,w) }
+		if autoHeight { height=r.Height; if height==28.0 { height=w.owner.Theme.ControlHeight }; r.Height=w.owner.PointLength(height,w) }
+	}
+	if w.sizing!=nil and ((autoWidth and w.ContentWidth) or (autoHeight and w.ContentHeight))
+	{
+		width=r.Width; if w.parent!=nil and width<=0 { width=maximum(0.0,w.parent.Bounds.Width-2*padding(w.parent)-w.Frame.X-w.Frame.Width) }
+		width,height,e=w.sizing.Measure(w,width); if e!=nil { ret r,e }
+		if autoWidth and w.ContentWidth { r.Width=width }; if autoHeight and w.ContentHeight { r.Height=height }
+	}
+	ret r,nil
+}

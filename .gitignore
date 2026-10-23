@@ -1,0 +1,11 @@
+/mehdoom
+/mehdoom.dSYM/
+/build/
+/dist/
+/reference/
+*.wad
+*.WAD
+*.o
+*.dylib
+*.a
+.DS_Store

@@ -1,0 +1,40 @@
+@dot gui
+@dot window
+@inc test
+@impl objc windowOpen "tests/gui_editor.m"
+extern fn NativeForeignDrag(gui:uint64,kind:int64,x:float64,y:float64,text:string,file:string) int64
+extern fn NativeTransferFile() string
+extern fn NativeRemoveTransferFile(file:string)
+extern fn NativeDragCallbackRegister(gui:uint64) bool
+
+class ForeignTarget
+{
+	box:Box
+	accept:bool
+	fn init() { self.box=new Box; self.accept=true; self.Base().Frame=Rectangle(20,20,140,50); AttachDrop(self) }
+	fn Base() Widget { ret self.box.Base() }
+	fn Accept(payload:DragPayload,operations:int64) int64 { if self.accept and (payload.Text!="" or len(payload.Files)>0) { ret operations&Copy }; ret 0 }
+}
+fn testNativeInterchange(t:test.Tester)
+{
+	app,e=new Application("Native transfer checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas)
+	target=new ForeignTarget; ui.Root().Add(target); file=NativeTransferFile(); 
+	t.expect(NativeDragCallbackRegister(ui.native),"native drag callback preserves caller's stack-limit register")
+	t.expect(NativeForeignDrag(ui.native,8,30.0,30.0,"Text","")==Copy,"native scalar interface calls typed acceptance policy")
+	for i=0; i<100; i+=1 { t.expect(NativeForeignDrag(ui.native,8,30.0,30.0,"Text","")==Copy,"repeated callbacks retain borrowed router receiver") }; action,ok=ui.NextEvent(); t.expect(!ok and ui.payload==nil,"probing acceptance preserves retained drag state")
+	t.expect(NativeForeignDrag(ui.native,1,30.0,30.0,"日本","")==Copy,"foreign text enters accepted target")
+	action,ok=ui.NextEvent(); t.expect(ok and action.Kind==DragEnter and action.Payload.Text=="日本" and action.Payload.Object==nil,"native text payload stays plain text")
+	t.expect(NativeForeignDrag(ui.native,3,30.0,30.0,"日本","")==Copy,"native drop rechecks acceptance")
+	action,ok=ui.NextEvent(); t.expect(ok and action.Kind==Drop and action.Operation==Copy,"foreign accepted drop queues model event")
+	t.expect(NativeForeignDrag(ui.native,1,30.0,30.0,"",file)==Copy,"existing file URL enters target")
+	action,ok=ui.NextEvent(); t.expect(ok and len(action.Payload.Files)==1 and action.Payload.Files[0]==file,"pasteboard file URLs become absolute file paths")
+	target.accept=false; t.expect(NativeForeignDrag(ui.native,3,30.0,30.0,"",file)==0,"changed native acceptance rejects drop")
+	action,ok=ui.NextEvent(); t.expect(!ok,"rejection does not queue model drop")
+	target.accept=true; target.Base().SetEnabled(false); t.expect(NativeForeignDrag(ui.native,8,30.0,30.0,"Text","")==0,"disabled targets reject native acceptance")
+	target.Base().SetEnabled(true); t.expect(NativeForeignDrag(ui.native,1,30.0,30.0,"",file+"missing")==-1,"outgoing files must exist")
+	NativeForeignDrag(ui.native,2,0.0,0.0,"",""); for { action,ok=ui.NextEvent(); if !ok { break } }
+	scene,e=ui.AddRoot(SceneUnits); other=new ForeignTarget; other.Base().Frame=Rectangle(0.5,0.4,0.4,0.2); scene.Add(other)
+	t.expect(NativeForeignDrag(ui.native,1,180.0,140.0,"Scene","")==Copy,"native points project into scene-root targets")
+	action,ok=ui.NextEvent(); t.expect(ok and action.Widget==other.Base(),"native routing uses root-specific hit testing")
+	NativeRemoveTransferFile(file); ui.Close(); app.Close()
+}

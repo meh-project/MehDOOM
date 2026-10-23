@@ -1,0 +1,392 @@
+@mod gui
+@inc window
+
+class Theme
+{
+	FontSize:float64
+	ControlHeight:float64
+	Spacing:float64
+	TooltipDelay:float64
+	Panel:window.Colour
+	Idle:window.Colour
+	Hover:window.Colour
+	Pressed:window.Colour
+	Accent:window.Colour
+	fn init()
+	{
+		self.Panel=new window.Colour; self.Idle=new window.Colour; self.Hover=new window.Colour; self.Pressed=new window.Colour; self.Accent=new window.Colour;
+		self.FontSize=14.0; self.ControlHeight=28.0; self.Spacing=8.0; self.TooltipDelay=0.6
+		self.Panel=window.RGBA(0.13,0.15,0.19,1.0); self.Idle=window.RGBA(0.24,0.27,0.32,1.0)
+		self.Hover=window.RGBA(0.32,0.36,0.42,1.0); self.Pressed=window.RGBA(0.17,0.38,0.62,1.0)
+		self.Accent=window.RGBA(0.3,0.65,1.0,1.0)
+	}
+}
+// GUI owns roots and routes exclusively through attached interface references.
+class GUI
+{
+	canvas:window.Canvas
+	native:uint64
+	transfers:NativeTransfers
+	transferError:error
+	nextID:uint64
+	Theme:Theme
+	Cursors:CursorTheme
+	SoftwareCursors:bool
+	roots:[]Box
+	events:[]GUIEvent
+	capture:Widget
+	focused:Widget
+	hover:Widget
+	closed:bool
+	payload:DragPayload
+	source:Widget
+	target:Widget
+	dragOrigin:Widget
+	operation:int64
+	pointerX:float64
+	pointerY:float64
+	hoverSince:float64
+	overlayCaption:Caption
+	pressX:float64
+	pressY:float64
+	animationTime:float64
+	dragSnapshot:window.Texture
+	dragGhost:ImagePaint
+	ghostWidth:float64
+	ghostHeight:float64
+	ghostGrabX:float64
+	ghostGrabY:float64
+	fn init(canvas:window.Canvas) error
+	{
+		if canvas==nil { ret error("gui: canvas is nil") }
+		w,h,scale,e=canvas.Points(); if e!=nil { ret e }
+		self.capture=nil; self.focused=nil; self.hover=nil;
+		self.canvas=canvas; self.native=guiNativeOpen(canvas.handle); if self.native==0 { ret error(guiNativeError()) }; self.nextID=1; self.Theme=new Theme; self.Cursors=new CursorTheme; self.roots=new([]Box); self.events=new([]GUIEvent)
+		root,e=self.AddRoot(PointUnits); self.transfers=new NativeTransfers(self); routers=new([]NativeDragRouter); append(routers,self.transfers); guiDragRouter(self.native,routers); ret e
+	}
+	fn Root() Box { if self.closed { ret nil }; ret self.roots[0] }
+	fn AddRoot(units:int64) Box,error
+	{
+		if self.closed or (units!=PointUnits and units!=SceneUnits) { ret nil,error("gui: invalid root") }
+		root=new Box; root.Base().adopt(self,units); append(self.roots,root); ret root,nil
+	}
+	fn NextEvent() GUIEvent,bool
+	{
+		if len(self.events)==0 { ret new GUIEvent,false }
+		e=self.events[0]; self.events=self.events[1:]; ret e,true
+	}
+	fn cancel(widget:Widget)
+	{
+		if sameWidget(self.capture,widget) { self.capture=nil }
+		if sameWidget(self.hover,widget) { self.setHover(nil) }
+		if sameWidget(self.focused,widget) { self.setFocus(nil) }
+		if sameWidget(self.source,widget) or sameWidget(self.target,widget) or sameWidget(self.dragOrigin,widget) { self.endDrag(0) }
+	}
+	fn setFocus(widget:Widget)
+	{
+		if sameWidget(self.focused,widget) { ret }
+		if self.focused!=nil { self.focused.Focused=false; if self.focused.focus!=nil { self.focused.focus.Focus(false,self.focused) } }
+		self.focused=widget
+		if widget!=nil { widget.Focused=true; if widget.focus!=nil { widget.focus.Focus(true,widget) } }
+	}
+	fn endDrag(operation:int64)
+	{
+		if operation==0 { guiDragCancel(self.native) }; if self.target!=nil and operation==0 { self.dragEvent(DragLeave,self.target,0) }; if self.source!=nil and self.payload!=nil
+		{
+			if self.source.drag!=nil { self.source.drag.DragFinished(operation) }
+			self.dragEvent(DragComplete,self.source,operation)
+		}
+		self.payload=nil; self.source=nil; self.target=nil; self.dragOrigin=nil; self.operation=0; self.dragGhost=nil; self.dragSnapshot=nil; guiDragPreview(self.native,0,0.0,0.0,0.0,0.0); self.updateCursor()
+	}
+	fn dragEvent(kind:int64,widget:Widget,operation:int64)
+	{
+		e=new GUIEvent; e.Kind=kind; e.Widget=widget; e.ID=widget.ID; e.Payload=self.payload; e.Operation=operation; append(self.events,e)
+	}
+	fn arrange(widget:Widget,root:bool) error
+	{
+		e=validateGeometry(widget); if e!=nil { ret e }
+		if !root
+		{
+			p=widget.parent; r,e=requested(widget); if e!=nil { ret e }
+			if p.layout==nil
+			{
+				width=maximum(0.0,p.Bounds.Width-2*padding(p)); height=maximum(0.0,p.Bounds.Height-2*padding(p))
+				if widget.Right { if widget.Left { r.Width=width-r.X-r.Width }; if !widget.Left { r.X=width-r.X-r.Width } }
+				if widget.Bottom { if widget.Top { r.Height=height-r.Y-r.Height }; if !widget.Top { r.Y=height-r.Y-r.Height } }
+				if widget.CentreX { r.X=(width-r.Width)/2+r.X }; if widget.CentreY { r.Y=(height-r.Height)/2+r.Y }
+				r.Width=maximum(widget.MinWidth,r.Width); r.Height=maximum(widget.MinHeight,r.Height)
+				if widget.MaxWidth>0 { r.Width=minimum(widget.MaxWidth,r.Width) }; if widget.MaxHeight>0 { r.Height=minimum(widget.MaxHeight,r.Height) }
+				widget.Bounds=Rectangle(p.Bounds.X+padding(p)+r.X+widget.Margin,p.Bounds.Y+padding(p)+r.Y+widget.Margin,maximum(0.0,r.Width-2*widget.Margin),maximum(0.0,r.Height-2*widget.Margin))
+			}
+			if !widget.LayoutClip { widget.Clip=Rectangle(p.Clip.X,p.Clip.Y,p.Clip.Width,p.Clip.Height) }
+			if p.ClipChildren { widget.Clip=Intersect(widget.Clip,p.Bounds) }
+		}
+		if widget.layout!=nil { e=widget.layout.Arrange(widget); if e!=nil { ret e } }
+		for child=widget.children { e=self.arrange(child.Base(),false); if e!=nil { ret e } }
+		ret nil
+	}
+	fn Layout() error
+	{
+		if self.closed { ret error("gui: closed") }
+		width,height,scale,e=self.canvas.Points(); if e!=nil { ret e }
+		size,e=self.canvas.Size(); if e!=nil { ret e }
+		for root=self.roots
+		{
+			w=root.Base(); w.Bounds=Rectangle(0,0,width,height)
+			if w.Units==SceneUnits { w.Bounds=Rectangle(0,0,size.SceneWidth,size.SceneHeight) }
+			w.Clip=Rectangle(w.Bounds.X,w.Bounds.Y,w.Bounds.Width,w.Bounds.Height); e=self.arrange(w,true); if e!=nil { ret e }
+		}
+		ret nil
+	}
+	fn hit(widget:Widget,x:float64,y:float64) Widget
+	{
+		if !widget.Visible or !widget.Enabled or !Contains(widget.Clip,x,y) { ret nil }
+		// Indexed interface loads need an explicit owning handle on Meh v0.72.3.
+		for i=len(widget.children)-1; i>=0; i-=1 { child=share(widget.children[i]); w=self.hit(child.Base(),x,y); if w!=nil { ret w } }
+		if Contains(widget.Bounds,x,y) { ret widget }; ret nil
+	}
+	fn Hit(event:window.Event) Widget
+	{
+		foundWidget:Widget=nil
+		for rootControl=self.roots
+		{
+			root=rootControl.Base(); x=event.PointX; y=event.PointY
+			if root.Units==SceneUnits { x=event.X; y=event.Y }
+			w=self.hit(root,x,y); if w!=nil and !sameWidget(w,root) { foundWidget=w }
+		}
+		if foundWidget!=nil { ret foundWidget }
+		ret nil
+	}
+	fn focusables(widget:Widget,list:[]Widget)
+	{
+		if !widget.Visible or !widget.Enabled { ret }
+		clip=Intersect(widget.Clip,widget.Bounds); if widget.focus!=nil and clip.Width>0 and clip.Height>0 { append(list,widget) }
+		for child=widget.children { self.focusables(child.Base(),list) }
+	}
+	fn handleEvent(event:window.Event) bool,bool,error
+	{
+		e=self.Layout(); if e!=nil { ret false,false,e }; nativeChanged=self.PollNative(); if self.transferError!=nil { e=self.transferError; self.transferError=nil; ret false,nativeChanged,e }
+		e=self.AdvanceAnimations(); if e!=nil { ret false,nativeChanged,e }; if event.Kind==window.GUIWake { ret false,nativeChanged or event.Code==self.native,nil }
+		if self.capture!=nil and !self.capture.available() { self.capture.cancelTree() }
+		if self.focused!=nil and !self.focused.available() { self.focused.cancelTree() }
+		if event.Kind==window.WindowClosed or (event.Kind==window.Activation and event.Code==0)
+		{ for root=self.roots { root.Base().cancelTree() }; ret false,true,nil }
+		if event.Kind==window.KeyDown and event.Code==48
+		{
+			list=new([]Widget); for root=self.roots { self.focusables(root.Base(),list) }
+			if len(list)==0 { ret false,false,nil }
+			index=-1; for i=0; i<len(list); i+=1 { if sameWidget(list[i],self.focused) { index=i } }
+			if (event.Modifiers & window.Shift)!=0 { index-=1; if index<0 { index=len(list)-1 } }
+			else { index=(index+1)%len(list) }
+			self.setFocus(list[index]); ret true,true,nil
+		}
+		if event.Kind==window.KeyDown and event.Code==53
+		{
+			active=self.capture!=nil or self.payload!=nil
+			if self.capture!=nil { self.capture.cancelTree() }; self.endDrag(0)
+			if self.focused!=nil and self.focused.input!=nil { self.focused.input.Cancel(self.focused); ret true,true,nil }
+			if active { ret true,true,nil }
+		}
+		if event.Kind==window.MouseDown or event.Kind==window.MouseUp or event.Kind==window.MouseMoved { self.pointerX=event.PointX; self.pointerY=event.PointY }; w=self.Hit(event); observed=false
+		if event.Kind==window.MouseDown or event.Kind==window.MouseUp
+		{
+			target=w; if event.Kind==window.MouseUp and self.capture!=nil { target=self.capture }
+			p=target; for p!=nil { if p.observer!=nil { observed=p.observer.Observe(event,target) or observed }; p=p.parent }
+		}
+		if event.Kind==window.Scroll
+		{
+			for w!=nil { if w.scroll!=nil { changed=w.scroll.ScrollBy(event.ScrollX,event.ScrollY,w); if changed { ret true,true,nil } }; w=w.parent }
+			w=self.Hit(event)
+		}
+		if event.Kind==window.KeyDown or event.Kind==window.KeyUp { w=self.focused }
+		if event.Kind==window.MouseMoved
+		{
+			self.setHover(w)
+			if self.dragOrigin!=nil and self.dragOrigin.drag!=nil and self.payload==nil
+			{
+				dx=event.PointX-self.pressX; dy=event.PointY-self.pressY
+				if dx*dx+dy*dy>=25
+				{
+					payload,e=self.dragOrigin.drag.Payload(); if e!=nil { self.endDrag(0); ret true,false,e }
+					if payload!=nil
+					{
+						e=validatePayload(payload); if e!=nil { self.endDrag(0); ret true,false,e }
+						self.payload=payload; self.source=self.dragOrigin; if self.capture!=nil and self.capture.input!=nil { self.capture.input.Cancel(self.capture) }; self.dragEvent(DragStart,self.source,0); self.updateDrop(event); self.updateCursor(); self.captureGhost(); e=guiDragBegin(self.native,self.source.nativeID,payload.Text,payload.Files,payload.Operations,event.Timestamp); if e!=nil { self.endDrag(0); ret true,true,e }
+					}
+				}
+			}
+			if guiDragActive(self.native) { ret true,true,nil }; if self.payload!=nil { self.updateDrop(event); ret true,true,nil }
+		}
+
+		if event.Kind==window.MouseDown and event.Code==0
+		{
+			self.setFocus(nil)
+			p=w; for p!=nil { if p.focus!=nil { self.setFocus(p); break }; p=p.parent }
+			self.pressX=event.PointX; self.pressY=event.PointY; self.dragOrigin=nil; p=w; for p!=nil { if p.drag!=nil { self.dragOrigin=p; break }; p=p.parent }
+		}
+		if event.Kind==window.MouseUp and guiDragActive(self.native) { ret true,true,nil }; if event.Kind==window.MouseUp and event.Code==0 and self.payload!=nil
+		{
+			self.updateDrop(event); operation=self.operation
+			if self.target!=nil and operation!=0 { self.dragEvent(Drop,self.target,operation) }
+			self.endDrag(operation); self.capture=nil; ret true,true,nil
+
+		}
+		if self.capture!=nil and (event.Kind==window.MouseMoved or event.Kind==window.MouseUp) { w=self.capture }
+		for w!=nil
+		{
+			if w.input!=nil
+			{
+				consumed,changed,e=w.input.Input(event,w);
+				if consumed
+				{
+					if event.Kind==window.MouseDown and event.Code==0 { self.capture=w }
+					if event.Kind==window.MouseUp { self.capture=nil; self.dragOrigin=nil }
+					ret true,changed or observed or nativeChanged,e
+				}
+				if e!=nil { ret false,changed,e }
+			}
+			w=w.parent
+		}
+		if event.Kind==window.MouseDown and event.Code==0 and self.dragOrigin!=nil { self.capture=self.dragOrigin; ret true,true,nil }
+		if event.Kind==window.MouseUp { self.capture=nil; self.dragOrigin=nil }
+		ret observed,observed or nativeChanged or event.Kind==window.MouseMoved,nil
+	}
+	fn paint(widget:Widget) error
+	{
+		if !widget.Visible { ret nil }
+		c=widget.Clip; r=widget.Bounds
+		e=self.canvas.Space(widget.Units,c.X,c.Y,c.Width,c.Height); if e!=nil { ret e }
+		if r.Width>0 and r.Height>0
+		{
+			widget.assetUsed=false; style=appearance(widget); paint=widget.Paint; if style!=nil { paint=style.Paint }; if paint!=nil { e=paint.Fill(self.canvas,widget) } else if widget.Background.A>0 { e=self.canvas.FillRect(r.X,r.Y,r.Width,r.Height,widget.Background) }
+			if e==nil and (widget.Region!=nil or widget.Animation!=nil) { if widget.assetPaint==nil { widget.assetPaint=new ImagePaint(nil) }; widget.assetPaint.Region=widget.Region; widget.assetPaint.Clip=widget.Animation; e=widget.assetPaint.Fill(self.canvas,widget) }; if e==nil and widget.Image!=nil { e=self.canvas.DrawImage(widget.Image,r.X,r.Y,r.Width,r.Height) }
+			if e==nil and widget.drawable!=nil { e=widget.drawable.Paint(self.canvas,widget) }
+			if !widget.assetUsed { widget.assetPlayer=nil; widget.assetClip=nil }; border=widget.Border; borderWidth=widget.BorderWidth; if style!=nil { border=style.Border; borderWidth=style.BorderWidth }
+			if e==nil and borderWidth>0 { e=self.canvas.StrokeRect(r.X,r.Y,r.Width,r.Height,borderWidth,border) }
+			if e!=nil { ret e }
+		}
+		for child=widget.children { e=self.paint(child.Base()); if e!=nil { ret e } }
+		ret nil
+	}
+	fn Draw() error
+	{
+		e=self.Layout(); if e!=nil { ret e }
+		e=self.SyncAccessibility(); if e!=nil { ret e }; e=self.canvas.Stage(); if e!=nil { ret e }
+		for root=self.roots { e=self.paint(root.Base()); if e!=nil { break } }
+		if e==nil { e=self.paintFeedback() }; if e==nil { e=self.canvas.Space(SceneUnits,0.0,0.0,-1.0,0.0) }
+		if e==nil { for root=self.roots { self.scheduleAnimations(root.Base()) } }; finish=self.canvas.FinishStage(e==nil); if e!=nil { ret e }; ret finish
+	}
+	fn Close()
+	{
+		if self.closed { ret }
+		self.closed=true; self.setFocus(nil); self.endDrag(0)
+		closeRoots(self.roots)
+		self.capture=nil; self.hover=nil; self.Cursors=nil; self.roots=new([]Box); self.events=new([]GUIEvent); self.canvas=nil; guiNativeClose(self.native); self.native=0
+	}
+	// Avoid retaining a dying GUI through a method call or a child's owner edge.
+	fn deinit() { if self.closed { ret }; self.closed=true; closeRoots(self.roots); guiNativeClose(self.native) }
+}
+
+fn closeRoots(roots:[]Box)
+{
+	for root=roots
+	{
+		root.Base().adopt(nil,root.Base().Units)
+		root.Base().cancelTree(); root.Base().releaseBehaviours(); root.Clear()
+	}
+}
+
+extend class GUI
+{
+	// PointLength converts theme and platform distances into a widget's root units.
+	fn PointLength(points:float64,widget:Widget) float64
+	{
+		if widget.Units==PointUnits { ret points }
+		size,e=self.canvas.Size(); if e!=nil or size.PixelsPerUnit<=0 { ret points }
+		width,height,scale,e=self.canvas.Points(); if e!=nil { ret points }
+		ret points*scale/size.PixelsPerUnit
+	}
+}
+
+extend class GUI
+{
+	fn findNative(widget:Widget,id:uint64) Widget
+	{
+		if widget.nativeID==id { ret widget }; for child=widget.children { result=self.findNative(child.Base(),id); if result!=nil { ret result } }; ret nil
+	}
+	fn PollNative() bool
+	{
+		changed=false
+		for
+		{
+			kind=guiNativeNext(self.native); if kind==0 { break }; if kind==5 { self.animationTime=0.0; changed=true; continue }; id=guiNativeWidget(self.native); target:Widget=nil
+			for root=self.roots { target=self.findNative(root.Base(),id); if target!=nil { break } }
+			if target!=nil and kind==1 and target.nativeInput!=nil { changed=target.nativeInput.NativeChanged(target) or changed }
+			if target!=nil and kind==3
+			{
+				if guiNativeText(self.native)=="1" and target.available() { self.setFocus(target); changed=true }
+				else if self.focused==target { self.setFocus(nil); changed=true }
+			}
+			if target!=nil and kind==2 and target.available()
+			{
+				action=guiNativeText(self.native); if action=="focus" and target.focus!=nil { self.setFocus(target); changed=true }
+				else if target.accessibility!=nil { changed=target.accessibility.AccessibilityAction(action) or changed }
+			}
+
+		}
+		ret changed
+	}
+}
+
+extend class GUI
+{
+	fn advanceTree(widget:Widget,elapsed:float64) bool,error
+	{
+		if !widget.Visible { ret false,nil }; active=false
+		clip=Intersect(widget.Bounds,widget.Clip)
+		if clip.Width>0 and clip.Height>0 and widget.assetPlayer!=nil
+		{
+			if widget.assetState!=widget.visualState() { e=widget.assetPlayer.Restart(); if e!=nil { ret false,e }; widget.assetState=widget.visualState() }
+			else { changed,e=widget.assetPlayer.Update(elapsed); if e!=nil { ret false,e } }; active=true
+		}
+		for child=widget.children { running,e=self.advanceTree(child.Base(),elapsed); if e!=nil { ret false,e }; active=active or running }; ret active,nil
+	}
+	// AdvanceAnimations runs from event handling; drawing never advances playback.
+	fn AdvanceAnimations() error
+	{
+		now=window.MonotonicTime(); elapsed=0.0; if self.animationTime>0 { elapsed=now-self.animationTime }; self.animationTime=now
+		if !guiNativeVisible(self.native) { self.animationTime=0.0; ret nil }
+		active=false; for root=self.roots { running,e=self.advanceTree(root.Base(),elapsed); if e!=nil { ret e }; active=active or running }
+		if active { guiNativeWake(self.native,1.0/60.0) }; ret nil
+	}
+}
+
+extend class GUI
+{
+	fn scheduleAnimations(widget:Widget)
+	{
+		if !widget.Visible { ret }; clip=Intersect(widget.Bounds,widget.Clip); if clip.Width<=0 or clip.Height<=0 { ret }; if widget.assetPlayer!=nil { guiNativeWake(self.native,1.0/60.0) }; for child=widget.children { self.scheduleAnimations(child.Base()) }
+	}
+}
+
+extend class GUI
+{
+	fn captureGhost()
+	{
+		w=self.source; r=Intersect(w.Bounds,w.Clip); snapshot,e=self.canvas.Capture(w.Units,r.X,r.Y,r.Width,r.Height)
+		if e!=nil { eprintln("gui: drag snapshot failed; using text badge: "+e.str()); ret }
+		x=r.X; y=r.Y; width=r.Width; height=r.Height
+		if w.Units==SceneUnits
+		{
+			size,e=self.canvas.Size(); pw,ph,scale,e=self.canvas.Points(); x=(size.OffsetX+x*size.PixelsPerUnit)/scale; y=(size.OffsetY+y*size.PixelsPerUnit)/scale; width*=size.PixelsPerUnit/scale; height*=size.PixelsPerUnit/scale
+		}
+		self.dragSnapshot=snapshot; self.dragGhost=new ImagePaint(snapshot); self.dragGhost.Tint=window.RGBA(1,1,1,0.65); self.ghostWidth=width; self.ghostHeight=height; self.ghostGrabX=self.pressX-x; self.ghostGrabY=self.pressY-y
+		guiDragPreview(self.native,snapshot.id,width,height,self.ghostGrabX,self.ghostGrabY)
+	}
+	fn paintGhost() error
+	{
+		if guiDragActive(self.native) { ret nil }
+		widget=new Widget; widget.Units=PointUnits; widget.Bounds=Rectangle(self.pointerX-self.ghostGrabX,self.pointerY-self.ghostGrabY,self.ghostWidth,self.ghostHeight)
+		width,height,scale,e=self.canvas.Points(); if e!=nil { ret e }; widget.Clip=Rectangle(0,0,width,height); e=self.canvas.Space(PointUnits,0.0,0.0,width,height); if e!=nil { ret e }; ret self.dragGhost.Fill(self.canvas,widget)
+	}
+}

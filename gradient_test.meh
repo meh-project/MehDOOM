@@ -1,0 +1,9 @@
+@dot window
+@inc test
+@impl objc NativeGradientChecks "tests/gradient.m"
+extern fn NativeGradientChecks() error
+fn testGradients(t:test.Tester)
+{
+	e=NativeGradientChecks(); if e!=nil { t.fail(e.str()); ret }
+	t.expect(true,"linear and elliptical radial gradients, retained stops, alpha and validation")
+}

@@ -1,0 +1,76 @@
+@dot window
+@inc test
+@inc image
+@inc canvaspng
+@inc jpeg
+@inc os
+@impl objc NativeCanvasChecks "tests/canvas.m"
+extern fn NativeCanvasChecks() error
+
+fn testGPU(t:test.Tester)
+{
+	e = NativeCanvasChecks()
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "Metal 4 readback, resizing, exposure and shutdown")
+}
+
+fn testCanvas(t:test.Tester)
+{
+	app, e = new Application("Image checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	same, e = app.Canvas()
+	t.expect(e == nil and same == canvas, "reuse the application canvas")
+	t.expect(canvas.Present() != nil, "Present requires Begin")
+	t.expect(canvas.FillRect(0.0, 0.0, 0.1, 0.1, RGBA(1.0, 0.0, 0.0, 1.0)) != nil, "drawing requires Begin")
+	img, e = image.New(2, 2)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	pixels = img.Pixels()
+	for i = 0; i < len(pixels); i += 1 { pixels[i] = 255 }
+	texture, e = canvas.UploadImage(img)
+	t.expect(e == nil and texture.Width() == 2 and texture.Height() == 2, "upload RGBA pixels")
+	for format = 0; format < 2; format += 1
+	{
+		data:[]byte
+		if format == 0 { data, e = canvaspng.Encode(img) }
+		else { data, e = os.ReadfileBytes("tests/fixtures/image.jpg") }
+		if e != nil { t.fail(e.str()); break }
+		f, e = os.OpenFile("/tmp/gooey-codec-check", "w", 0o600)
+		if e != nil { t.fail(e.str()); break }
+		count, e = f.write(data)
+		ce = f.close()
+		if e != nil or ce != nil or count != len(data) { t.fail("write codec fixture"); break }
+		loaded, e = canvas.LoadImage("/tmp/gooey-codec-check")
+		if e != nil { t.fail("load image: " + e.str()) }
+		else { t.expect(loaded.Width() == 2 and loaded.Height() == 2, "load by file signature without extension") }
+		if loaded != nil { loaded.Close() }
+		// Keep a recognised signature while truncating the encoded image.
+		prefix:int64 = 8
+		if format == 1 { prefix = 3 }
+		f, e = os.OpenFile("/tmp/gooey-codec-check", "w", 0o600)
+		if e != nil { t.fail(e.str()); break }
+		count, e = f.write(data[0:prefix])
+		ce = f.close()
+		broken, e = canvas.LoadImage("/tmp/gooey-codec-check")
+		t.expect(e != nil and e.str() != "", "report decoding error for truncated recognised format")
+	}
+	e = os.Writefile("/tmp/gooey-codec-check", "bad image")
+	bad, e = canvas.LoadImage("/tmp/gooey-codec-check")
+	t.expect(e != nil, "reject malformed image")
+	missing, e = canvas.LoadImage("/tmp/gooey-missing-image")
+	t.expect(e != nil, "report file error")
+	e = canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0))
+	t.expect(e == nil and canvas.DrawImage(texture, 0.0, 0.0, 0.2, 0.2) == nil, "draw uploaded texture")
+	texture.Close()
+	texture.Close()
+	t.expect(canvas.DrawImage(texture, 0.0, 0.0, 0.2, 0.2) != nil, "reject released texture")
+	t.expect(canvas.Present() == nil, "retained frame keeps released texture alive")
+	app.SetQuitHandler(fn () bool { size, e = canvas.Size(); ret e == nil and size.PixelWidth > 0 })
+	app.Quit()
+	t.expect(app.Next().Kind == WindowClosed, "canvas remains usable during approved cleanup")
+	size, e = canvas.Size()
+	t.expect(e != nil, "invalidate canvas after approved quit")
+	app.Close()
+	t.expect(canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0)) != nil and texture.Width() == 0, "invalidate stale handles")
+}

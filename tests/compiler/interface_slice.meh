@@ -1,0 +1,20 @@
+interface Thing { fn Touch() }
+mut destructions:int64=0
+class Item
+{
+	fn Touch() { }
+	fn deinit() { destructions+=1 }
+}
+fn snapshot(items:[]Thing)
+{
+	copy=items[:]
+	for item=copy { item.Touch() }
+}
+fn main()
+{
+	item=new Item; items=new([]Thing); append(items,item)
+	snapshot(items)
+	if destructions!=0 { println("snapshot destroyed its source item"); exit(1) }
+	for current=items { current.Touch() }
+	println("interface snapshot keeps source alive")
+}

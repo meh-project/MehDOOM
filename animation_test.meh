@@ -1,0 +1,159 @@
+@dot window
+@inc test
+@inc image
+@inc math
+@impl objc NativeSchedulingChecks "tests/scheduling.m"
+extern fn NativeSchedulingChecks() error
+extern fn AnimationPixel(handle:uint64, green:bool) error
+
+fn testAnimation(t:test.Tester)
+{
+	app, e = new Application("Animation checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	img, e = image.New(3, 1)
+	pixels = img.Pixels()
+	pixels[0] = 255; pixels[3] = 255
+	pixels[5] = 255; pixels[7] = 255
+	pixels[10] = 255; pixels[11] = 255
+	texture, e = canvas.UploadImage(img)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	sheet, e = new SpriteSheet(texture, 1, 1)
+	regions = new([]SpriteRegion)
+	durations = new([]float64)
+	for i = 0; i < 3; i += 1
+	{
+		r, e = sheet.Frame(i)
+		append(regions, r)
+		append(durations, float64(i + 1) * 0.25)
+	}
+	animation, e = new SpriteAnimation(regions, durations)
+	t.expect(e == nil and animation.Count() == 3 and animation.Duration() == 1.5, "unequal duration sequence")
+	regions[0] = regions[2]
+	durations[0] = 99.0
+	sprite, e = new Sprite(animation.regions[0], 0.2, 0.2)
+	player, e = new SpritePlayer(sprite, animation, false)
+	t.expect(e == nil and player.FrameIndex() == 0 and player.Running(), "copied sequence starts immediately")
+	sprite.MoveTo(0.0015625, 0.0015625)
+	engine, e = new SpriteEngine(canvas)
+	second, e = new SpriteEngine(canvas)
+	engine.Add(sprite)
+	second.Add(sprite)
+	canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0))
+	engine.Draw()
+	before = engine.sortCount
+	changed, e = player.Update(0.25)
+	t.expect(e == nil and changed and player.FrameIndex() == 1, "exact first boundary")
+	canvas.Present()
+	t.expect(AnimationPixel(app.handle, false) == nil, "submitted snapshot survives player update")
+	canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0))
+	engine.Draw()
+	second.Draw()
+	canvas.Present()
+	t.expect(AnimationPixel(app.handle, true) == nil and engine.sortCount == before and player.FrameIndex() == 1, "frame selection reaches GPU without sorting or double advancement")
+	player.Pause()
+
+	changed, e = player.Update(10.0)
+	t.expect(e == nil and !changed and player.FrameIndex() == 1, "pause preserves progress")
+	player.Resume()
+	changed, e = player.Update(0.5)
+	t.expect(e == nil and changed and player.FrameIndex() == 2 and !player.Finished(), "last frame displays for its duration")
+	changed, e = player.Update(0.75)
+	t.expect(e == nil and !changed and player.Finished() and !player.Running(), "play once completes on last frame")
+	player.Resume()
+	t.expect(!player.Running() and player.Restart() == nil and player.FrameIndex() == 0, "completion requires restart")
+	other, e = new Sprite(animation.regions[0], 0.2, 0.2)
+	loop, e = new SpritePlayer(other, animation, true)
+	changed, e = loop.Update(1500000.5)
+	t.expect(e == nil and loop.FrameIndex() == 1 and player.FrameIndex() == 0, "large looping interval and independent players")
+	changed, e = loop.Update(0.125)
+	changed, e = loop.Update(0.125)
+	t.expect(e == nil and loop.FrameIndex() == 2, "fractional progress retained")
+	changed, e = loop.Update(-1.0)
+	t.expect(e != nil and loop.FrameIndex() == 2, "invalid update is atomic")
+	bad, e = new SpriteAnimation(new([]SpriteRegion), new([]float64))
+	t.expect(e != nil, "reject empty animation")
+	durations[0] = math.Exp(1000.0)
+	bad, e = new SpriteAnimation(regions, durations)
+	t.expect(e != nil, "reject nonfinite duration")
+	other.SetVisible(false)
+	changed, e = loop.Update(0.75)
+	t.expect(e == nil and loop.FrameIndex() == 0, "hidden sprite advances and loops at exact total")
+	changed, e = loop.Update(math.Exp(1000.0))
+	t.expect(e != nil and loop.FrameIndex() == 0, "nonfinite update preserves state")
+	badPlayer, e = new SpritePlayer(nil, animation, true)
+	t.expect(e != nil, "reject nil player sprite")
+	badPlayer, e = new SpritePlayer(sprite, nil, true)
+	t.expect(e != nil, "reject nil player animation")
+	animation.handle += 1
+	badPlayer, e = new SpritePlayer(sprite, animation, true)
+	t.expect(e != nil, "reject player canvas mismatch")
+	changed, e = player.Update(0.25)
+	t.expect(e != nil and player.FrameIndex() == 0 and player.Running(), "canvas mismatch update preserves state")
+	animation.handle -= 1
+	durations[0] = 0.0
+	bad, e = new SpriteAnimation(regions, durations)
+	t.expect(e != nil, "reject zero duration")
+	durations[0] = -1.0
+	bad, e = new SpriteAnimation(regions, durations)
+	t.expect(e != nil, "reject negative duration")
+	short = new([]float64)
+	append(short, 1.0)
+	bad, e = new SpriteAnimation(regions, short)
+	t.expect(e != nil, "reject mismatched lists")
+	durations[0] = 1e308; durations[1] = 1e308
+	bad, e = new SpriteAnimation(regions, durations)
+	t.expect(e != nil, "reject overflowing total")
+	durations[0] = 1e308; durations[1] = 0.25
+	bad, e = new SpriteAnimation(regions, durations)
+	t.expect(e != nil, "reject unrepresentable cumulative boundary")
+	changed, e = loop.Update(0.75)
+	texture.Close()
+
+	changed, e = loop.Update(1.0)
+	t.expect(e != nil and loop.FrameIndex() == 2 and loop.Running(), "closed frame leaves playback state unchanged")
+	t.expect(player.Restart() != nil and player.FrameIndex() == 0, "failed restart preserves state")
+	bad, e = new SpriteAnimation(regions, durations)
+	t.expect(e != nil, "reject closed sequence")
+	app.Close()
+}
+
+fn testTiming(t:test.Tester)
+{
+	clock = new Clock
+	t.expect(clock.Elapsed() >= 0 and clock.Tick() >= 0, "monotonic clock")
+	clock.Reset()
+	app, e = new Application("Timing checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	event, e = app.NextFor(0.0)
+	t.expect(e == nil and event.Kind == Timeout, "zero wait polls")
+	start = MonotonicTime()
+	event, e = app.NextFor(0.02)
+	// Window notifications can arrive after the initial poll; keep the original deadline.
+	for e==nil and (event.Kind==ViewportChanged or event.Kind==Activation or event.Kind==GUIWake)
+	{
+		remaining=start+0.02-MonotonicTime(); if remaining<0 { remaining=0.0 }; event,e=app.NextFor(remaining)
+	}
+	t.expect(e == nil and event.Kind == Timeout and MonotonicTime() - start >= 0.02, "monotonic timeout")
+	event, e = app.NextFor(-1.0)
+	t.expect(e != nil, "reject invalid timeout")
+	app.SetQuitHandler(fn () bool { ret false })
+	app.Quit()
+	event, e = app.NextFor(0.02)
+	t.expect(e == nil and event.Kind == Timeout, "cancelled quit preserves timeout")
+	t.expect(app.StartFrames() == nil and app.StartFrames() == nil, "idempotent display link start")
+	event, e = app.NextFor(1.0)
+	t.expect(e == nil and event.Kind == Frame and event.Delta == 0.0 and event.TargetTimestamp >= event.Timestamp, "bounded native display link")
+	app.StopFrames()
+	event, e = app.NextFor(0.02)
+	t.expect(e == nil and event.Kind == Timeout, "stop discards pending frames and stale wakes")
+	app.Close()
+}
+
+fn testScheduling(t:test.Tester)
+{
+	e = NativeSchedulingChecks()
+	if e != nil { t.fail(e.str()) }
+	else { t.expect(true, "injected display callback scheduling") }
+}

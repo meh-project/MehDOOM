@@ -1,0 +1,62 @@
+@mod gui
+@inc window
+
+// The native backend borrows this single-method interface until GUI.Close.
+// Keeping one scalar-only method makes its C bridge independent of control types.
+interface NativeDragRouter { fn Route(kind:int64,x:float64,y:float64,operations:int64) int64 }
+class NativeTransfers
+{
+	owner:weak GUI
+	fn init(owner:GUI) { self.owner=owner }
+	fn Route(kind:int64,x:float64,y:float64,operations:int64) int64
+	{
+		owner=self.owner; if owner==nil or owner.closed { ret 0 }; ret owner.nativeTransfer(kind,x,y,operations)
+	}
+}
+extend class GUI
+{
+	fn foreignPayload(operations:int64) DragPayload
+	{
+		payload=new DragPayload; payload.Operations=operations; payload.Text=guiDragText(self.native); payload.Files=new([]string)
+		count=guiDragFileCount(self.native); for i=0; i<count; i+=1 { append(payload.Files,guiDragFile(self.native,i)) }; ret payload
+	}
+	fn nativeTransfer(kind:int64,x:float64,y:float64,operations:int64) int64
+	{
+		if kind==5 { self.endDrag(chooseOperation(operations,0)); self.capture=nil; ret operations }
+		if kind==2
+		{
+			if self.target!=nil { self.dragEvent(DragLeave,self.target,0) }; self.target=nil; self.operation=0
+			if self.source==nil { self.payload=nil }; ret 0
+		}
+		e=self.Layout(); if e!=nil { self.transferError=e; ret 0 }
+		event=new window.Event; event.Kind=window.MouseMoved; event.Modifiers=guiDragModifiers(); event.PointX=x; event.PointY=y; event.X=guiDragScene(self.native,x,0); event.Y=guiDragScene(self.native,y,1)
+		self.pointerX=x; self.pointerY=y
+		previous=self.payload
+		if !guiDragLocal(self.native) or self.payload==nil { self.payload=self.foreignPayload(operations) }
+		else
+		{
+			payload=new DragPayload; payload.Object=self.payload.Object; payload.Text=self.payload.Text; payload.Files=self.payload.Files; payload.Operations=self.payload.Operations&operations; self.payload=payload
+		}
+		if validatePayload(self.payload)!=nil { self.payload=previous; ret 0 }
+		if kind==8 { target,accepted=self.dropAt(event); self.payload=previous; ret accepted }
+		self.updateDrop(event); self.updateCursor()
+		if kind==3
+		{
+			operation=self.operation; if self.target!=nil and operation!=0 { self.dragEvent(Drop,self.target,operation) }
+			if self.source==nil { self.payload=nil; self.target=nil; self.operation=0 }; ret operation
+		}; ret self.operation
+	}
+}
+extern fn guiDragRouter(gui:uint64,routers:[]NativeDragRouter)
+extern fn guiDragBegin(gui:uint64,widget:uint64,text:string,files:[]string,operations:int64,timestamp:float64) error
+extern fn guiDragActive(gui:uint64) bool
+extern fn guiDragCancel(gui:uint64)
+extern fn guiDragText(gui:uint64) string
+extern fn guiDragFileCount(gui:uint64) int64
+extern fn guiDragFile(gui:uint64,index:int64) string
+extern fn guiDragLocal(gui:uint64) bool
+extern fn guiDragScene(gui:uint64,coordinate:float64,axis:int64) float64
+
+extern fn guiDragModifiers() uint64
+
+extern fn guiDragPreview(gui:uint64,texture:uint64,width:float64,height:float64,grabX:float64,grabY:float64)

@@ -1,0 +1,74 @@
+@mod gui
+@inc window
+
+extend class GUI
+{
+	fn dropAt(event:window.Event) Widget,int64
+	{
+		widget=self.Hit(event); rejected:Widget=nil
+		for widget!=nil
+		{
+			if widget.drop!=nil and widget.available()
+			{
+				if rejected==nil { rejected=widget }
+				accepted=widget.drop.Accept(self.payload,self.payload.Operations)&self.payload.Operations
+				if accepted!=0 { ret widget,chooseOperation(accepted,event.Modifiers) }
+			}
+			widget=widget.parent
+		}; ret rejected,0
+	}
+	fn updateDrop(event:window.Event)
+	{
+		target,operation=self.dropAt(event)
+		if !sameWidget(self.target,target)
+		{
+			if self.target!=nil { self.dragEvent(DragLeave,self.target,0) }; self.target=target
+			if target!=nil { self.dragEvent(DragEnter,target,operation) }
+		}
+		self.operation=operation
+	}
+	fn setHover(widget:Widget)
+	{
+		if sameWidget(widget,self.hover) { ret }
+		p=self.hover; for p!=nil { p.Hovered=false; p=p.parent }
+		self.hover=widget; self.hoverSince=window.MonotonicTime()
+		p=widget; for p!=nil { p.Hovered=true; if p.Tooltip!="" { guiNativeWake(self.native,self.Theme.TooltipDelay) }; p=p.parent }
+	}
+	fn overlay(text:string,x:float64,y:float64) error
+	{
+		if self.overlayCaption==nil { self.overlayCaption=new Caption(text) }; self.overlayCaption.Text=text
+		widget=new Widget; widget.owner=self; widget.Units=PointUnits; widget.Padding=6.0
+		width,height,scale,e=self.canvas.Points(); if e!=nil { ret e }; widget.Clip=Rectangle(0,0,width,height)
+		w,h,e=self.overlayCaption.Measure(widget,0.0); if e!=nil { ret e }; w=minimum(w,width); h=minimum(h,height)
+		widget.Bounds=Rectangle(maximum(0.0,minimum(x,width-w)),maximum(0.0,minimum(y,height-h)),w,h)
+		e=self.canvas.Space(PointUnits,0.0,0.0,width,height); if e!=nil { ret e }; r=widget.Bounds
+		e=self.canvas.FillRect(r.X,r.Y,r.Width,r.Height,self.Theme.Panel); if e!=nil { ret e }; ret self.overlayCaption.Paint(self.canvas,widget)
+	}
+	fn paintFeedback() error
+	{
+		if self.payload!=nil
+		{
+			if self.target!=nil
+			{
+				w=self.target; r=w.Bounds; clip=w.Clip; e=self.canvas.Space(w.Units,clip.X,clip.Y,clip.Width,clip.Height); if e!=nil { ret e }
+				colour=self.Theme.Accent; if self.operation==0 { colour=window.RGBA(0.9,0.25,0.2,1.0) }
+				e=self.canvas.StrokeRect(r.X,r.Y,r.Width,r.Height,self.PointLength(2.0,w),colour); if e!=nil { ret e }
+			}
+			if self.dragGhost!=nil { ret self.paintGhost() }; if guiDragActive(self.native) { ret nil }; text=self.payload.Text; if text=="" and self.payload.Object!=nil { text=self.payload.Object.Type() }; if text=="" and len(self.payload.Files)>0 { text=self.payload.Files[0] }
+			if text!="" { ret self.overlay(text,self.pointerX+12,self.pointerY+16) }; ret nil
+		}
+		if self.capture!=nil { ret nil }; w=self.hover
+		for w!=nil and w.Tooltip=="" { w=w.parent }
+		if w!=nil and w.available() and window.MonotonicTime()-self.hoverSince>=self.Theme.TooltipDelay { ret self.overlay(w.Tooltip,self.pointerX+12,self.pointerY+16) }; ret nil
+	}
+}
+fn chooseOperation(operations:int64,modifiers:uint64) int64
+{
+	if (modifiers&window.Option)!=0 and (operations&Copy)!=0 { ret Copy }
+	if (operations&Move)!=0 { ret Move }; if (operations&Copy)!=0 { ret Copy }; ret 0
+}
+fn validatePayload(payload:DragPayload) error
+{
+	if payload.Operations<=0 or (payload.Operations & 3)!=payload.Operations { ret error("gui: drag requires copy or move operations") }
+	if payload.Object==nil and payload.Text=="" and len(payload.Files)==0 { ret error("gui: empty drag payload") }; ret nil
+}

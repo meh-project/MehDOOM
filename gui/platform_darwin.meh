@@ -1,0 +1,35 @@
+@mod gui
+
+extern fn guiNativeOpen(canvas:uint64) uint64
+extern fn guiNativeError() string
+extern fn guiNativeClose(handle:uint64)
+extern fn guiNativeWake(handle:uint64,delay:float64)
+extern fn guiNativeNext(handle:uint64) int64
+extern fn guiNativeWidget(handle:uint64) uint64
+extern fn guiNativeText(handle:uint64) string
+extern fn guiEditorOpen(gui:uint64,widget:uint64,text:string) uint64
+extern fn guiEditorClose(editor:uint64)
+extern fn guiEditorConfigure(editor:uint64,units:int64,geometry:[]float64,fontSize:float64,colour:[]float64,flags:uint64,placeholder:string) error
+extern fn guiEditorSetText(editor:uint64,text:string) error
+extern fn guiEditorText(editor:uint64) string
+extern fn guiEditorFlags(editor:uint64) uint64
+extern fn guiEditorFocus(editor:uint64,focus:bool)
+extern fn guiEditorCancel(editor:uint64)
+extern fn guiEditorReset(editor:uint64)
+extern fn guiEditorDraw(editor:uint64) error
+extern fn guiEditorCaret(editor:uint64,index:int64) float64
+extern fn guiEditorSelect(editor:uint64,start:int64,length:int64) error
+extern fn guiEditorSelection(editor:uint64,index:int64) int64
+extern fn guiEditorCommand(editor:uint64,command:int64) bool
+extern fn guiEditorScroll(editor:uint64,x:float64,y:float64) bool
+extern fn guiEditorPointer(editor:uint64,kind:int64,x:float64,y:float64,clicks:int64,modifiers:uint64) bool
+
+extern fn guiEditorHide(editor:uint64)
+
+extern fn guiAXBegin(gui:uint64)
+extern fn guiAXUpdate(gui:uint64,widget:uint64,parent:uint64,units:int64,geometry:[]float64,role:string,label:string,value:string,flags:uint64,editor:uint64) error
+extern fn guiAXEnd(gui:uint64)
+
+extern fn guiEditorAlive(editor:uint64) bool
+
+extern fn guiNativeVisible(handle:uint64) bool

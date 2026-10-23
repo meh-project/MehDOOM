@@ -1,0 +1,197 @@
+@mod window
+@link darwin framework AppKit
+
+extern fn windowOpen(name:string, width:int64, height:int64, focus:bool) uint64, error
+extern fn windowNext(handle:uint64, deadline:float64) int64, float64, float64, uint64, uint64, float64, float64, float64, float64, float64, float64, float64, int64, bool
+extern fn windowRequestQuit(handle:uint64)
+extern fn windowResolveQuit(handle:uint64, approve:bool)
+extern fn windowClose(handle:uint64)
+extern fn windowAddMenu(handle:uint64, parent:uint64, title:string) uint64, error
+extern fn windowAddItem(handle:uint64, menu:uint64, id:uint64, title:string, key:string, modifiers:uint64) error
+extern fn windowAddSeparator(handle:uint64, menu:uint64) error
+
+struct Event
+{
+	PointX:float64
+	PointY:float64
+	ScrollX:float64
+	ScrollY:float64
+	ClickCount:int64
+	Repeat:bool
+	Kind:int64
+	X:float64
+	Y:float64
+	Code:uint64
+	Modifiers:uint64
+	Timestamp:float64
+	Delta:float64
+	TargetTimestamp:float64
+}
+
+const MouseMoved:int64 = 1
+const MouseDown:int64 = 2
+const MouseUp:int64 = 3
+const KeyDown:int64 = 4
+const KeyUp:int64 = 5
+const WindowClosed:int64 = 6
+const MenuCommand:int64 = 7
+const Frame:int64 = 9
+const Timeout:int64 = 10
+const Scroll:int64 = 11
+const ViewportChanged:int64 = 12
+const Activation:int64 = 13
+const GUIWake:int64 = 14
+const Command:uint64 = 1048576
+const Option:uint64 = 524288
+const Control:uint64 = 262144
+const Shift:uint64 = 131072
+
+// Application owns the sole main window, menus and blocking event loop.
+class Application
+{
+	handle:uint64
+	quitHandler:fn () bool
+	cleaning:bool
+	canvas:Canvas
+
+	fn Canvas() Canvas, error
+	{
+		e = canvasOpen(self.handle)
+		if e != nil { ret nil, e }
+		if self.canvas == nil
+		{
+			self.canvas = new Canvas
+			self.canvas.handle = self.handle
+		}
+		ret self.canvas, nil
+	}
+
+	fn init(name:string, width:int64, height:int64, focus:bool) error
+	{
+		handle, e = windowOpen(name, width, height, focus)
+		self.handle = handle
+		ret e
+	}
+
+	fn StartFrames() error
+	{
+		canvas, e = self.Canvas()
+		if e != nil { ret e }
+		ret windowStartFrames(self.handle)
+	}
+	fn StopFrames() { windowStopFrames(self.handle) }
+
+	fn Next() Event { ret self.nextUntil(-1.0) }
+
+	fn NextFor(seconds:float64) Event, error
+	{
+		if !spriteFinite(seconds) or seconds < 0 { ret new Event, error("application: wait seconds must be finite and nonnegative") }
+		if seconds == 0.0 { ret self.nextUntil(-2.0), nil }
+		deadline = MonotonicTime() + seconds
+		if !spriteFinite(deadline) { ret new Event, error("application: deadline is not representable") }
+		ret self.nextUntil(deadline), nil
+	}
+
+	fn nextUntil(deadline:float64) Event
+	{
+		// Cleanup may request Quit again, but must not recursively pump events.
+		if self.cleaning { ret new Event }
+		for
+		{
+			kind, x, y, code, modifiers, timestamp, delta, target, px, py, sx, sy, clicks, repeat = windowNext(self.handle, deadline)
+			if kind == 8
+			{
+				self.cleaning = true
+				approve = true
+				if self.quitHandler != nil { approve = self.quitHandler() }
+				windowResolveQuit(self.handle, approve)
+				self.cleaning = false
+			}
+			else
+			{
+				event = new Event
+				event.PointX = px
+				event.PointY = py
+				event.ScrollX = sx
+				event.ScrollY = sy
+				event.ClickCount = clicks
+				event.Repeat = repeat
+				event.Kind = kind
+				event.X = x
+				event.Y = y
+				event.Code = code
+				event.Modifiers = modifiers
+				event.Timestamp = timestamp
+				event.Delta = delta
+				event.TargetTimestamp = target
+				ret event
+			}
+		}
+	}
+
+	fn AddMenu(title:string) Menu, error
+	{
+		id, e = windowAddMenu(self.handle, 0, title)
+		if e != nil { ret nil, e }
+		menu = new Menu
+		menu.handle = self.handle
+		menu.id = id
+		ret menu, nil
+	}
+
+	fn SetQuitHandler(handler:fn () bool)
+	{
+		self.quitHandler = handler
+	}
+
+	fn Quit()
+	{
+		windowRequestQuit(self.handle)
+	}
+
+	fn Close()
+	{
+		windowClose(self.handle)
+		self.handle = 0
+		self.quitHandler = nil
+	}
+
+	fn deinit()
+	{
+		windowClose(self.handle)
+	}
+}
+
+// Menu is a borrowed menu handle, valid until its application closes.
+class Menu
+{
+	handle:uint64
+	id:uint64
+
+	fn AddItem(id:uint64, title:string, key:string, modifiers:uint64) error
+	{
+		ret windowAddItem(self.handle, self.id, id, title, key, modifiers)
+	}
+
+	fn AddSeparator() error
+	{
+		ret windowAddSeparator(self.handle, self.id)
+	}
+
+	fn AddSubmenu(title:string) Menu, error
+	{
+		id, e = windowAddMenu(self.handle, self.id, title)
+		if e != nil { ret nil, e }
+		menu = new Menu
+		menu.handle = self.handle
+		menu.id = id
+		ret menu, nil
+	}
+}
+
+extern fn windowSetItemChecked(handle:uint64,menu:uint64,id:uint64,checked:bool) error
+extend class Menu
+{
+	// SetChecked selects a menu item's native check mark.
+	fn SetChecked(id:uint64,checked:bool) error { ret windowSetItemChecked(self.handle,self.id,id,checked) }
+}

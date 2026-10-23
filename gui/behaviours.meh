@@ -1,0 +1,52 @@
+@mod gui
+@inc window
+
+// Typed forwarding objects keep dispatch reusable without retaining their control.
+// The containing control owns the widget; the widget owns these behaviour objects.
+class ButtonBehaviour
+{
+	control:weak Button
+	fn init(control:Button) { self.control=control }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { control=self.control; ret control.Input(event,widget) }
+	fn Cancel(widget:Widget) { control=self.control; control.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { control=self.control; control.Focus(focused,widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+	fn Accessibility() AccessibilityInfo { control=self.control; ret control.Accessibility() }
+	fn AccessibilityAction(action:string) bool { control=self.control; ret control.AccessibilityAction(action) }
+}
+class ToggleBehaviour
+{
+	control:weak Toggle
+	fn init(control:Toggle) { self.control=control }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { control=self.control; ret control.Input(event,widget) }
+	fn Cancel(widget:Widget) { control=self.control; control.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { control=self.control; control.Focus(focused,widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+	fn Accessibility() AccessibilityInfo { control=self.control; ret control.Accessibility() }
+	fn AccessibilityAction(action:string) bool { control=self.control; ret control.AccessibilityAction(action) }
+}
+class SliderBehaviour
+{
+	control:weak Slider
+	fn init(control:Slider) { self.control=control }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { control=self.control; ret control.Input(event,widget) }
+	fn Cancel(widget:Widget) { control=self.control; control.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { control=self.control; control.Focus(focused,widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+}
+class ProgressBehaviour
+{
+	control:weak ProgressBar
+	fn init(control:ProgressBar) { self.control=control }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+}
+
+// PointerBarrier makes a composed panel consume input over its empty background.
+class PointerBarrier
+{
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		if event.Kind==window.MouseDown or event.Kind==window.MouseUp or event.Kind==window.MouseMoved or event.Kind==window.Scroll { ret true,false,nil }; ret false,false,nil
+	}
+	fn Cancel(widget:Widget) { }
+}

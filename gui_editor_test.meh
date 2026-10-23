@@ -1,0 +1,67 @@
+@dot gui
+@dot window
+@inc test
+extern fn NativeEditorAlive(editor:uint64) bool
+@impl objc windowOpen "tests/gui_editor.m"
+extern fn NativeEditorInsert(editor:uint64,text:string)
+extern fn NativeEditorMark(editor:uint64,text:string)
+extern fn NativeEditorReturn(editor:uint64,command:bool)
+extern fn NativeEditorStable(editor:uint64) bool
+extern fn NativeEditorClipboard(editor:uint64) bool
+extern fn NativeEditorGeometry(editor:uint64) bool
+extern fn NativeEditorSelectionLength(editor:uint64) int64
+
+fn testEditing(t:test.Tester)
+{
+	app,e=new Application("Editor checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	field=new TextField; field.Base().Frame=Rectangle(10,10,240,38); ui.Root().Add(field); e=ui.Layout()
+	t.expect(e==nil and field.editor!=0,"attach native editing proxy")
+	e=field.SetText("A👨‍👩‍👧‍👦éשלום"); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(e==nil and !ok,"programmatic text does not emit change")
+	e=field.Select(1,1); start,length=field.Selection()
+	t.expect(e==nil and start==1 and length==1 and NativeEditorSelectionLength(field.editor)==11,"selection uses graphemes across UTF-16 emoji")
+	e=field.Select(100,0); t.expect(e!=nil,"reject out of range selection")
+	field.SetText(""); NativeEditorInsert(field.editor,"Hello"); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Change and action.Text=="Hello","native edit emits a live change")
+	t.expect(field.Undo() and field.Text()=="","native undo restores text"); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(field.Redo() and field.Text()=="Hello","native redo restores edit"); ui.PollNative(); action,ok=ui.NextEvent()
+	field.SetReadOnly(true); NativeEditorInsert(field.editor,"blocked")
+	t.expect(field.Text()=="Hello" and !field.Cut() and !field.Undo(),"read only allows selection but blocks changes")
+	t.expect(NativeEditorClipboard(field.editor)==false,"read only rejects clipboard paste")
+	field.SetReadOnly(false); t.expect(NativeEditorClipboard(field.editor),"native copy and paste preserve clipboard contents"); field.SetText(""); ui.PollNative()
+	NativeEditorMark(field.editor,"日本"); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(!ok,"marked text does not emit a committed change")
+	NativeEditorReturn(field.editor,false); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Change and action.Text=="日本","IME confirms before submitting")
+	action,ok=ui.NextEvent(); t.expect(ok and action.Kind==Submit and action.Text=="日本","single line Return submits confirmed text")
+	area=TextArea("first"); area.Base().Frame=Rectangle(10,60,240,100); ui.Root().Add(area); ui.Layout(); area.Select(5,0)
+	NativeEditorReturn(area.editor,false); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Change and area.Text()=="first\n","multiline Return inserts newline")
+	NativeEditorReturn(area.editor,true); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Submit,"Command Return submits multiline text")
+	e=canvas.Begin(window.RGBA(0,0,0,1)); if e==nil { e=ui.Draw() }; if e==nil { e=canvas.Present() }
+	t.expect(e==nil,"render native glyphs in canvas")
+	t.expect(NativeEditorStable(field.editor),"unchanged editor geometry reuses raster and avoids wake loops")
+	field.Select(0,0); t.expect(NativeEditorGeometry(field.editor),"candidate rectangle matches point editor projection")
+	event=new window.Event; event.Kind=window.MouseDown; event.PointX=16; event.PointY=16; event.ClickCount=1
+	consumed,changed,e=ui.Handle(event); event.Kind=window.MouseUp; released,redrawn,e=ui.Handle(event); start,length=field.Selection()
+	t.expect(consumed and e==nil and start==0 and length==0 and field.Base().Focused,"GUI pointer routing focuses and positions native caret")
+	scene,e=ui.AddRoot(SceneUnits); other=new TextField; other.Base().Frame=Rectangle(0.05,0.5,0.5,0.2); other.SetText("Scene 日本"); scene.Add(other); ui.Layout(); other.Select(0,0)
+	t.expect(NativeEditorGeometry(other.editor),"candidate rectangle matches scene editor projection")
+	field.Base().SetVisible(false);
+ t.expect(field.editor!=0,"hidden editor retains text resources")
+	ui.Root().Remove(field); t.expect(field.editor==0 and field.Text()=="日本","detaching closes input proxy and retains text")
+	ui.Close(); ui.Close(); app.Close()
+}
+
+fn testEditorWindowShutdown(t:test.Tester)
+{
+	app,e=new Application("Editor shutdown checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	field=new TextField; field.Base().Frame=Rectangle(10,10,240,38); field.SetText("Persist café"); ui.Root().Add(field); ui.Layout(); handle=field.editor
+	t.expect(handle!=0 and field.Select(8,1)==nil,"initialise editor before window shutdown")
+	app.Close(); t.expect(!NativeEditorAlive(handle) and field.Text()=="Persist café","window closes native editor handles while retaining value")
+	ui.Close(); ui.Close(); t.expect(field.editor==0,"GUI shutdown remains idempotent after window shutdown")
+}

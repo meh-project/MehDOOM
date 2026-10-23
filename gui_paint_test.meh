@@ -1,0 +1,43 @@
+@dot gui
+@dot window
+@inc image
+@inc test
+@impl objc windowOpen "tests/gui_paint.m"
+extern fn NativePaintPixel(handle:uint64,x:int64,y:int64,r:int64,g:int64,b:int64) bool
+fn testPaints(t:test.Tester)
+{
+	app,e=new Application("Paint checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas)
+	box=new Box; box.Base().Frame=Rectangle(20,20,100,100); box.Base().Paint=LinearGradient(window.RGBA(1,0,0,1),window.RGBA(1,0,0,1)); ui.Root().Add(box)
+	canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); if e==nil { e=canvas.Present() }
+	t.expect(e==nil and NativePaintPixel(canvas.handle,30,30,255,0,0),"point-root linear paint uses retained gradient renderer")
+	radial=RadialGradient(window.RGBA(0,1,0,1),window.RGBA(0,1,0,1)); radial.Dx=0.5; radial.Dy=0.25; box.Base().Paint=radial
+	canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present(); t.expect(e==nil and NativePaintPixel(canvas.handle,70,70,0,255,0),"elliptical radial background")
+	stops=new([]float64); colours=new([]window.Colour); for i=0; i<64; i+=1 { append(stops,float64(i)/63); append(colours,window.RGBA(0,0,1,1)) }
+	t.expect(radial.SetStops(stops,colours)==nil,"maximum gradient stop count")
+	stops[10]=0.0; t.expect(radial.SetStops(stops,colours)!=nil,"reject unordered gradient stops")
+	append(stops,1.0); append(colours,window.RGBA(0,0,1,1)); t.expect(radial.SetStops(stops,colours)!=nil,"reject excessive stops")
+	img,e=image.New(4,2); pixels=img.Pixels(); for i=0; i<len(pixels); i+=1 { pixels[i]=255 }; texture,e=canvas.UploadImage(img)
+	paint=new ImagePaint(texture); paint.Tint=window.RGBA(0,0,1,1); paint.Fit=Contain; box.Base().Paint=paint
+	canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present()
+	t.expect(e==nil and NativePaintPixel(canvas.handle,70,70,0,0,255) and NativePaintPixel(canvas.handle,70,25,0,0,0),"image contain letterboxing and tint")
+	paint.Fit=Cover; canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present()
+	t.expect(e==nil and NativePaintPixel(canvas.handle,70,25,0,0,255) and NativePaintPixel(canvas.handle,10,70,0,0,0),"image cover clips to own rectangle")
+	paint.Fit=Tile; paint.TileWidth=20.0; paint.TileHeight=20.0; canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present()
+	t.expect(e==nil and len(paint.sprites)==25 and NativePaintPixel(canvas.handle,110,110,0,0,255),"tiled background covers final tile")
+	engine=paint.engine; canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); t.expect(e==nil and paint.engine==engine,"unchanged image geometry reuses composed sprites")
+	paint.TileWidth=0.01; t.expect(ui.Draw()!=nil,"limit pathological image tiling")
+	paint.TileWidth=20.0; paint.Fit=Stretch; paint.Mode=window.CompositeReplace; paint.Tint=window.RGBA(0,1,0,1); canvas.Begin(window.RGBA(1,0,0,1)); e=ui.Draw(); canvas.Present()
+	t.expect(e==nil and NativePaintPixel(canvas.handle,70,70,0,255,0),"image paint compositing mode")
+	button=new Button(""); button.Base().Frame=Rectangle(160,20,100,28); styles=new StateStyles; idle=new Appearance; idle.Paint=SolidPaint(window.RGBA(1,0,0,1)); styles.Idle=idle
+	hover=new Appearance; hover.Paint=SolidPaint(window.RGBA(0,1,0,1)); styles.Hover=hover; pressed=new Appearance; pressed.Paint=SolidPaint(window.RGBA(0,0,1,1)); styles.Pressed=pressed; button.Base().Styles=styles; ui.Root().Add(button)
+	event=new window.Event; event.Kind=window.MouseMoved; event.PointX=180; event.PointY=30; consumed,changed,e=ui.Handle(event); canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present()
+	t.expect(e==nil and NativePaintPixel(canvas.handle,180,30,0,255,0),"hover style applies independently of click behaviour")
+	event.Kind=window.MouseDown; consumed,changed,e=ui.Handle(event); canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present()
+	t.expect(e==nil and NativePaintPixel(canvas.handle,180,30,0,0,255),"pressed style and input remain composable")
+	focused=new Appearance; focused.Paint=SolidPaint(window.RGBA(1,1,0,1)); styles.Focused=focused; event.Kind=window.MouseUp; consumed,changed,e=ui.Handle(event)
+	canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present(); t.expect(e==nil and NativePaintPixel(canvas.handle,180,30,255,255,0),"focused style after release")
+	disabled=new Appearance; disabled.Paint=SolidPaint(window.RGBA(1,0,1,1)); styles.Disabled=disabled; button.Base().SetEnabled(false)
+	canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); canvas.Present(); t.expect(e==nil and NativePaintPixel(canvas.handle,180,30,255,0,255),"disabled style cancels interaction")
+	ui.Close(); texture.Close(); app.Close()
+
+}

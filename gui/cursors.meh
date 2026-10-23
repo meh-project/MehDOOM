@@ -1,0 +1,92 @@
+@mod gui
+@inc window
+
+const ArrowCursor:int64=0
+const ActionCursor:int64=1
+const GrabCursor:int64=2
+const MoveCursor:int64=3
+const CopyCursor:int64=4
+const ForbiddenCursor:int64=5
+const TextCursor:int64=6
+const CrosshairCursor:int64=7
+const HorizontalResizeCursor:int64=8
+const VerticalResizeCursor:int64=9
+
+// Cursor owns cached AppKit frames; sizes and hotspots are explicit GUI points.
+class Cursor
+{
+	handle:uint64
+	fn Close() { guiCursorClose(self.handle); self.handle=0 }
+	fn deinit() { guiCursorClose(self.handle) }
+}
+// OSCursor returns an AppKit preset.
+fn OSCursor(role:int64) Cursor
+{ cursor=new Cursor; cursor.handle=guiCursorPreset(role); ret cursor }
+// AnimatedCursor caches all native frames once and advances entirely in AppKit.
+fn AnimatedCursor(clip:window.SpriteAnimation,width:float64,height:float64,hotspotX:float64,hotspotY:float64) Cursor,error
+{
+	if clip==nil { ret nil,error("gui: cursor clip is nil") }
+	textures=new([]uint64); geometry=new([]float64); durations=new([]float64); previous=0.0
+	for i=0; i<clip.Count(); i+=1
+	{
+		r=clip.regions[i]; append(textures,r.texture.id); append(geometry,float64(r.x)); append(geometry,float64(r.y)); append(geometry,float64(r.width)); append(geometry,float64(r.height)); append(durations,clip.ends[i]-previous); previous=clip.ends[i]
+	}
+	handle=guiCursorCreate(clip.handle,textures,geometry,durations,width,height,hotspotX,hotspotY); if handle==0 { ret nil,error(guiCursorError()) }; cursor=new Cursor; cursor.handle=handle; ret cursor,nil
+}
+// RegionCursor makes a static cursor with explicit point dimensions and hotspot.
+fn RegionCursor(region:window.SpriteRegion,width:float64,height:float64,hotspotX:float64,hotspotY:float64) Cursor,error
+{
+	regions=new([]window.SpriteRegion); append(regions,region); durations=new([]float64); append(durations,1.0); clip,e=new window.SpriteAnimation(regions,durations); if e!=nil { ret nil,e }; ret AnimatedCursor(clip,width,height,hotspotX,hotspotY)
+}
+class CursorTheme
+{
+	Background:Cursor
+	Action:Cursor
+	Grab:Cursor
+	Move:Cursor
+	Copy:Cursor
+	Forbidden:Cursor
+	Text:Cursor
+	fn init() { self.Background=OSCursor(ArrowCursor); self.Action=OSCursor(ActionCursor); self.Grab=OSCursor(GrabCursor); self.Move=OSCursor(MoveCursor); self.Copy=OSCursor(CopyCursor); self.Forbidden=OSCursor(ForbiddenCursor); self.Text=OSCursor(TextCursor) }
+}
+// AtlasCursors loads named roles and keeps the native I-beam for editing.
+fn AtlasCursors(atlas:window.SpriteAtlas) CursorTheme,error
+{
+	if atlas==nil { ret nil,error("gui: cursor atlas is nil") }; theme=new CursorTheme
+	names=new([]string); append(names,"background"); append(names,"action"); append(names,"grab"); append(names,"move"); append(names,"copy"); append(names,"forbidden")
+	cursors=new([]Cursor)
+	for name=names
+	{
+		r,e=atlas.Region(name); if e!=nil { ret nil,e }; cursor,e=RegionCursor(r,r.PointWidth(),r.PointHeight(),r.hotspotX/r.Density(),r.hotspotY/r.Density()); if e!=nil { ret nil,e }; append(cursors,cursor)
+	}
+	theme.Background=cursors[0]; theme.Action=cursors[1]; theme.Grab=cursors[2]; theme.Move=cursors[3]; theme.Copy=cursors[4]; theme.Forbidden=cursors[5]; ret theme,nil
+}
+extend class GUI
+{
+	fn pointerCursor() Cursor
+	{
+		if self.Cursors==nil { ret nil }
+		if self.payload!=nil { if self.operation==Move { ret self.Cursors.Move }; if self.operation==Copy { ret self.Cursors.Copy }; ret self.Cursors.Forbidden }
+		widget=self.hover
+		for widget!=nil
+		{
+			if widget.Cursor!=nil { ret widget.Cursor }; if widget.nativeInput!=nil { ret self.Cursors.Text }; if widget.drag!=nil { ret self.Cursors.Grab }; if widget.input!=nil and widget.focus!=nil { ret self.Cursors.Action }; widget=widget.parent
+		}; ret self.Cursors.Background
+	}
+	fn updateCursor()
+	{
+		cursor=self.pointerCursor(); handle:uint64=0; if cursor!=nil { handle=cursor.handle }; guiCursorSoftware(self.native,self.SoftwareCursors); guiCursorSet(self.native,handle)
+	}
+	fn Handle(event:window.Event) bool,bool,error
+	{
+		if event.Kind==window.MouseMoved or event.Kind==window.MouseDown or event.Kind==window.MouseUp { guiCursorPosition(self.native,event.PointX,event.PointY) }; consumed,changed,e=self.handleEvent(event); if event.Kind==window.Activation and event.Code==0 { guiCursorSet(self.native,0) } else { self.updateCursor() }; ret consumed,changed,e
+	}
+}
+extern fn guiCursorPreset(role:int64) uint64
+extern fn guiCursorCreate(canvas:uint64,textures:[]uint64,geometry:[]float64,durations:[]float64,width:float64,height:float64,hotspotX:float64,hotspotY:float64) uint64
+extern fn guiCursorError() string
+extern fn guiCursorSet(gui:uint64,cursor:uint64)
+extern fn guiCursorClose(cursor:uint64)
+
+extern fn guiCursorSoftware(gui:uint64,software:bool)
+extern fn guiCursorPosition(gui:uint64,x:float64,y:float64)

@@ -1,0 +1,99 @@
+@dot window
+@inc test
+@impl objc NativeTextChecks "tests/text.m"
+extern fn NativeTextChecks() error
+
+fn testText(t:test.Tester)
+{
+	font, e = DefaultFont(0.025)
+	if e != nil { t.fail(e.str()); ret }
+	options = new TextOptions
+	layout, e = font.Layout("AV office 日本語 العربية 😀", options)
+	if e != nil { t.fail(e.str()); ret }
+	m = layout.Metrics()
+	measured, e = font.Measure("AV office 日本語 العربية 😀", options)
+	t.expect(e == nil and measured == m and m.LineCount == 1 and m.Width > 0.0 and m.Height > 0.0 and m.Baseline > 0.0, "layout and measurement agree for shaped Unicode")
+	empty, e = font.Measure("", options)
+	t.expect(e == nil and empty.Width == 0.0 and empty.Height == 0.0 and empty.LineCount == 0, "empty text has no lines")
+	spaces, e = font.Measure("   ", options)
+	t.expect(e == nil and spaces.Width > 0.0 and spaces.InkBounds.Width == 0.0 and spaces.LineCount == 1, "whitespace advances without ink")
+	breaks, e = font.Measure("a\r\n\r\nb\r", options)
+	t.expect(e == nil and breaks.LineCount == 4 and breaks.Height > m.Height * 3.0, "normalise CRLF and CR and retain empty trailing lines")
+	options.MaxWidth = 0.07
+	wrapped, e = font.Measure("oversizedword hello world", options)
+	t.expect(e == nil and wrapped.LineCount > 2 and wrapped.Width >= options.MaxWidth and wrapped.Width <= 0.071, "word and oversized word wrapping")
+	options.MaxWidth = 0.0
+	options.Alignment = TextRight
+	unaligned, e = font.Measure("wide line\nHi", options)
+	options.Alignment = TextLeft
+	wide, e = font.Measure("wide line", options)
+	t.expect(e == nil and unaligned.Width == wide.Width and unaligned.LineCount == 2, "unwrapped alignment uses widest line")
+	options.MaxWidth = 0.3
+	left, e = font.Measure("Hi", options)
+	options.Alignment = TextCentre
+	centre, e = font.Measure("Hi", options)
+	options.Alignment = TextRight
+	right, e = font.Measure("Hi", options)
+	t.expect(e == nil and left.Width == 0.3 and centre.Width == left.Width and right.Width == left.Width and centre.InkBounds.X > left.InkBounds.X and right.InkBounds.X > centre.InkBounds.X, "alignment uses supplied width")
+	options.Alignment = 9
+	bad, e = font.Layout("bad", options)
+	t.expect(e != nil, "reject alignment")
+	options.Alignment = TextLeft
+	options.MaxWidth = -1.0
+	bad, e = font.Layout("bad", options)
+	t.expect(e != nil, "reject negative wrapping")
+	options.MaxWidth = nan()
+	bad, e = font.Layout("bad", options)
+	t.expect(e != nil, "reject nonfinite wrapping")
+	installed, e = Font("Helvetica", 0.02)
+	t.expect(e == nil, "open exact installed PostScript name")
+	if installed != nil { installed.Close() }
+	serif, e = Font("Times-Roman", 0.025)
+	if e == nil
+	{
+		a, e = serif.Measure("A", new TextOptions)
+		v, e = serif.Measure("V", new TextOptions)
+		av, e = serif.Measure("AV", new TextOptions)
+		t.expect(e == nil and av.Width < a.Width + v.Width, "default shaping applies kerning")
+		serif.Close()
+	}
+	else { t.fail(e.str()) }
+	badFont, e = Font("GooeyMissingFont-12345", 0.02)
+	t.expect(e != nil, "reject unavailable installed face")
+	badFont, e = DefaultFont(0.0)
+	t.expect(e != nil, "reject zero em height")
+	badFont, e = DefaultFont(inf(1))
+	t.expect(e != nil, "reject infinite em height")
+	loaded, e = LoadFont("/System/Library/Fonts/SFNS.ttf", 0.02)
+	t.expect(e == nil, "load TTF without global registration")
+	if loaded != nil { loaded.Close() }
+	loaded, e = LoadFont("/System/Library/Fonts/Supplemental/STIXGeneralBol.otf", 0.02)
+	t.expect(e == nil, "load OTF face")
+	if loaded != nil { loaded.Close() }
+	badFont, e = LoadFont("README.md", 0.02)
+	t.expect(e != nil, "reject nonfont file")
+	badFont, e = LoadFont("/tmp/gooey-missing-font", 0.02)
+	t.expect(e != nil, "report missing font file")
+	font.Close()
+	font.Close()
+	bad, e = font.Layout("closed", new TextOptions)
+	t.expect(e != nil and layout.Metrics() == m, "layouts retain closed fonts")
+	app, e = new Application("Text checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	t.expect(canvas.DrawText(layout, 0.1, 0.1, RGBA(1.0, 1.0, 1.0, 1.0)) != nil, "drawing requires Begin")
+	canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0))
+	t.expect(canvas.DrawText(layout, 0.1, 0.1, RGBA(1.0, 1.0, 1.0, 1.0)) == nil, "submit text")
+	layout.Close()
+	layout.Close()
+	t.expect(canvas.DrawText(layout, 0.1, 0.1, RGBA(1.0, 1.0, 1.0, 1.0)) != nil and canvas.Present() == nil, "submitted text survives layout closure")
+	app.Close()
+}
+
+fn testTextGPU(t:test.Tester)
+{
+	e = NativeTextChecks()
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "text GPU readback, colour, transparency, ordering, density and caching")
+}

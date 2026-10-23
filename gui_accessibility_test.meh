@@ -1,0 +1,51 @@
+@dot gui
+@dot window
+@inc test
+@impl objc windowOpen "tests/gui_editor.m"
+extern fn NativeAXCheck(gui:uint64,widget:uint64,role:string,label:string,enabled:bool,selected:bool) bool
+extern fn NativeAXAction(gui:uint64,widget:uint64,action:string) bool
+extern fn NativeAXHidden(gui:uint64,widget:uint64) bool
+extern fn NativeEditorFocus(editor:uint64)
+extern fn NativeAXEditor(editor:uint64) bool
+extern fn NativeWindowNotifications(window:uint64) bool
+extern fn NativeAXReleased(gui:uint64,widget:uint64) bool
+
+class AccessibleCustom
+{
+	box:Box
+	calls:int64
+	fn init() { self.box=new Box; self.Base().Frame=Rectangle(170,90,120,28); self.Base().AttachAccessibility(self) }
+	fn Base() Widget { ret self.box.Base() }
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role="button"; a.Label="Custom action"; ret a }
+	fn AccessibilityAction(action:string) bool { if action=="press" { self.calls+=1; ret true }; ret false }
+}
+fn testAccessibility(t:test.Tester)
+{
+	app,e=new Application("Accessibility checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	button=new Button("Go"); button.Base().Frame=Rectangle(10,10,120,28); ui.Root().Add(button)
+	toggle=new Toggle("Option"); toggle.Base().Frame=Rectangle(10,50,120,28); toggle.SetValue(true); ui.Root().Add(toggle)
+	slider,e=new Slider(0.0,100.0); slider.Step=5.0; slider.Base().Frame=Rectangle(10,90,120,28); slider.Base().AccessibleLabel="Volume"; ui.Root().Add(slider)
+	field=new TextField; field.Base().Frame=Rectangle(10,130,240,38); ui.Root().Add(field)
+	custom=new AccessibleCustom; ui.Root().Add(custom); e=ui.Layout(); if e==nil { e=ui.SyncAccessibility() }
+	t.expect(e==nil and NativeAXCheck(ui.native,button.Base().nativeID,"button","Go",true,false),"button role label and screen geometry")
+	t.expect(NativeAXCheck(ui.native,toggle.Base().nativeID,"checkbox","Option",true,true),"toggle selected state")
+	t.expect(NativeAXCheck(ui.native,slider.Base().nativeID,"slider","Volume",true,false),"slider role and accessible label")
+	t.expect(NativeAXEditor(field.editor),"text uses native editor accessibility")
+	NativeEditorFocus(field.editor); ui.PollNative(); t.expect(field.Base().Focused,"native text accessibility focus synchronises GUI keyboard routing")
+	t.expect(NativeAXAction(ui.native,button.Base().nativeID,"press"),"native press queues typed action"); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Activate,"press activates button through provider")
+	NativeAXAction(ui.native,toggle.Base().nativeID,"press"); ui.PollNative(); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Change and !toggle.Value,"toggle action updates selection")
+	NativeAXAction(ui.native,slider.Base().nativeID,"increment"); ui.PollNative(); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(ok and complete and action.Kind==Change and completion.Kind==Complete and slider.Value==5,"slider accessibility increment reports change and completion")
+	NativeAXAction(ui.native,button.Base().nativeID,"focus"); ui.PollNative(); t.expect(button.Base().Focused,"accessibility focus routes through focus behaviour")
+	NativeAXAction(ui.native,custom.Base().nativeID,"press"); ui.PollNative(); t.expect(custom.calls==1,"custom provider dispatch needs no concrete routing")
+	button.Base().SetEnabled(false); ui.SyncAccessibility(); t.expect(!NativeAXAction(ui.native,button.Base().nativeID,"press"),"disabled action rejected")
+	t.expect(NativeAXHidden(ui.native,button.Base().nativeID),"retained removed accessibility elements reject actions")
+	button.Base().SetVisible(false); ui.SyncAccessibility(); t.expect(!NativeAXAction(ui.native,button.Base().nativeID,"press"),"hidden control removed from native tree")
+	t.expect(NativeWindowNotifications(app.handle),"viewport activation and GUI wakes reach window loop")
+	t.expect(NativeAXReleased(ui.native,custom.Base().nativeID),"system retained elements become inert on shutdown")
+	ui.Close(); app.Close()
+}

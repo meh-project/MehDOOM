@@ -1,0 +1,75 @@
+@mod gui
+@inc window
+@inc math
+fn finite(value:float64) bool { ret !math.IsNaN(value) and !math.IsInf(value,0) }
+
+fn sameWidget(a:Widget,b:Widget) bool { ret a==b }
+
+interface Control { fn Base() Widget }
+interface Layout { fn Arrange(widget:Widget) error }
+interface Drawable { fn Paint(canvas:window.Canvas, widget:Widget) error }
+interface InputBehaviour { fn Input(event:window.Event, widget:Widget) bool, bool, error; fn Cancel(widget:Widget) }
+interface FocusBehaviour { fn Focus(focused:bool, widget:Widget) }
+interface ScrollBehaviour { fn ScrollBy(x:float64, y:float64, widget:Widget) bool }
+interface AccessibilityProvider { fn Accessibility() AccessibilityInfo; fn AccessibilityAction(action:string) bool }
+interface ListDataSource
+{
+	fn Count() int64
+	fn Key(index:int64) string
+	fn CreateRow() Control, error
+	fn BindRow(row:Control, index:int64) error
+}
+interface DragSource { fn Payload() DragPayload, error; fn DragFinished(operation:int64) }
+interface DropTarget { fn Accept(payload:DragPayload, operations:int64) int64 }
+capability InteractiveControl { Control; InputBehaviour }
+capability FocusableControl { Control; FocusBehaviour }
+capability DraggableControl { Control; DragSource }
+capability DropControl { Control; DropTarget }
+capability TransferControl { Control; DragSource; DropTarget }
+
+struct Rect { X:float64; Y:float64; Width:float64; Height:float64 }
+fn Rectangle(x:float64, y:float64, width:float64, height:float64) Rect
+{
+	r = new Rect; r.X=x; r.Y=y; r.Width=width; r.Height=height; ret r
+}
+fn Contains(r:Rect, x:float64, y:float64) bool
+{ ret x >= r.X and y >= r.Y and x < r.X+r.Width and y < r.Y+r.Height }
+fn Intersect(a:Rect, b:Rect) Rect
+{
+	x = maximum(a.X,b.X); y = maximum(a.Y,b.Y)
+	ret Rectangle(x,y,maximum(0.0,minimum(a.X+a.Width,b.X+b.Width)-x),maximum(0.0,minimum(a.Y+a.Height,b.Y+b.Height)-y))
+}
+fn minimum(a:float64,b:float64) float64 { if a < b { ret a }; ret b }
+fn maximum(a:float64,b:float64) float64 { if a > b { ret a }; ret b }
+const PointUnits:int64=1
+const SceneUnits:int64=0
+const Activate:int64=1
+const Change:int64=2
+const Complete:int64=3
+const Submit:int64=4
+const DragStart:int64=5
+const DragEnter:int64=6
+const DragLeave:int64=7
+const Drop:int64=8
+const DragComplete:int64=9
+const Copy:int64=1
+const Move:int64=2
+interface TransferObject { fn Type() string }
+class DragPayload { Object:TransferObject; Text:string; Files:[]string; Operations:int64 }
+class GUIEvent { Kind:int64; ID:string; Widget:Widget; Value:float64; Text:string; Payload:DragPayload; Operation:int64 }
+struct AccessibilityInfo { Role:string; Label:string; Value:string; Selected:bool }
+
+fn AttachInput[T:InteractiveControl](control:T) { control.Base().input=control }
+fn AttachFocus[T:FocusableControl](control:T) { control.Base().focus=control }
+fn AttachDrag[T:DraggableControl](control:T) { control.Base().drag=control }
+fn AttachDrop[T:DropControl](control:T) { control.Base().drop=control }
+fn AttachTransfer[T:TransferControl](control:T) { AttachDrag(control); AttachDrop(control) }
+
+interface PointerObserver { fn Observe(event:window.Event,target:Widget) bool }
+
+interface SizeBehaviour { fn Measure(widget:Widget,width:float64) float64,float64,error }
+
+interface AttachmentBehaviour { fn Attached(widget:Widget) }
+interface CloseBehaviour { fn Close() }
+interface ResetBehaviour { fn Reset(widget:Widget) }
+interface NativeInputBehaviour { fn NativeChanged(widget:Widget) bool }

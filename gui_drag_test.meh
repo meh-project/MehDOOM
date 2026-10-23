@@ -1,0 +1,82 @@
+@dot gui
+@dot window
+@inc test
+@impl objc windowOpen "window/window.m"
+
+class Cargo
+{
+	fn Type() string { ret "cargo" }
+}
+class TransferBox
+{
+	box:Box
+	operations:int64
+	completed:int64
+	finishes:int64
+	payload:DragPayload
+	fn init()
+	{
+		self.box=new Box; self.payload=new DragPayload; self.payload.Object=new Cargo; self.payload.Operations=Copy|Move
+		self.Base().Frame=Rectangle(20,20,100,28); AttachTransfer(self)
+	}
+	fn Base() Widget { ret self.box.Base() }
+	fn Payload() DragPayload,error { ret self.payload,nil }
+	fn DragFinished(operation:int64) { self.completed=operation; self.finishes+=1 }
+	fn Accept(payload:DragPayload,operations:int64) int64 { if payload.Object!=nil and payload.Object.Type()=="cargo" { ret operations&self.operations }; ret 0 }
+}
+fn dragPointer(kind:int64,x:float64,y:float64) window.Event
+{
+	e=new window.Event; e.Kind=kind; e.PointX=x; e.PointY=y; e.X=x/320; e.Y=y/320; ret e
+}
+fn testTransfers(t:test.Tester)
+{
+	app,e=new Application("Transfer checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }; ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	source=new TransferBox; source.Base().ID="source"; target=new TransferBox; target.Base().ID="target"; target.Base().Frame=Rectangle(170,20,100,28); target.operations=Copy|Move
+	control:Control=source; t.expect(control has TransferControl and control has DraggableControl and control has DropControl,"transfer capabilities through Control")
+	ui.Root().Add(source); ui.Root().Add(target)
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); t.expect(consumed and e==nil,"pure drag source captures without input behaviour")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,29,25)); action,ok=ui.NextEvent(); t.expect(!ok,"four point movement keeps drag pending")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,30,25)); action,ok=ui.NextEvent(); t.expect(ok and action.Kind==DragStart and action.ID=="source","five point threshold begins typed drag")
+	action,ok=ui.NextEvent(); t.expect(ok and action.Kind==DragEnter and action.Operation==0,"rejected target reports zero acceptance")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,180,25)); action,ok=ui.NextEvent(); enter,entered=ui.NextEvent()
+	t.expect(ok and action.Kind==DragLeave and entered and enter.Kind==DragEnter and enter.ID=="target" and enter.Operation==Move,"leave precedes enter and selects one operation")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseUp,180,25)); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(ok and action.Kind==Drop and action.Operation==Move and complete and completion.Kind==DragComplete and source.completed==Move,"drop precedes move completion")
+	t.expect(action.Payload.Object.Type()=="cargo" and source.finishes==1,"payload identity survives queueing")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); event=dragPointer(window.MouseMoved,180,25); event.Modifiers=window.Option; consumed,changed,e=ui.Handle(event)
+	action,ok=ui.NextEvent(); enter,entered=ui.NextEvent(); event.Kind=window.MouseUp; consumed,changed,e=ui.Handle(event); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(ok and action.Kind==Drop and action.Operation==Copy and source.completed==Copy,"Option chooses copy when supported")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,180,25)); action,ok=ui.NextEvent(); enter,entered=ui.NextEvent()
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseUp,310,210)); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(ok and action.Kind==DragLeave and complete and completion.Kind==DragComplete and completion.Operation==0,"release recomputes target and rejects outside")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,180,25)); action,ok=ui.NextEvent(); enter,entered=ui.NextEvent()
+	ui.Root().Remove(source); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(ok and action.Kind==DragLeave and complete and completion.Operation==0 and ui.payload==nil,"removing source cancels transfer")
+	ui.Root().Add(source); scene,e=ui.AddRoot(SceneUnits); sceneTarget=new TransferBox; sceneTarget.operations=Copy; sceneTarget.Base().Frame=Rectangle(0.55,0.4,0.4,0.2); scene.Add(sceneTarget)
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,180,135)); action,ok=ui.NextEvent(); enter,entered=ui.NextEvent()
+	t.expect(entered and enter.Widget==sceneTarget.Base() and enter.Operation==Copy,"transfer crosses point and scene roots")
+	key=new window.Event; key.Kind=window.KeyDown; key.Code=53; consumed,changed,e=ui.Handle(key); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(consumed and complete and completion.Operation==0 and ui.payload==nil,"Escape cancels transfer")
+	source.payload.Operations=0; consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,180,25))
+	t.expect(e!=nil and ui.payload==nil,"invalid payload fails without starting transfer")
+	ui.Close(); app.Close()
+}
+
+fn testFeedbackAndTooltips(t:test.Tester)
+{
+	app,e=new Application("Feedback checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas)
+	button=new Button("Drag"); button.Base().Frame=Rectangle(20,20,100,28); button.Base().Tooltip="Details"
+	source=new TransferBox; source.Base().Frame=Rectangle(0,0,100,28); source.payload.Text="Cargo preview"; source.box.Add(button); button.Base().Frame=Rectangle(0,0,100,28); ui.Root().Add(source)
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,25,25)); canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw()
+	t.expect(e==nil and ui.overlayCaption==nil and button.Base().Hovered,"hover respects composed button and tooltip delay")
+	ui.Theme.TooltipDelay=0.0; canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); t.expect(e==nil and ui.overlayCaption.Text=="Details","tooltip uses shared overlay")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseDown,25,25)); consumed,changed,e=ui.Handle(dragPointer(window.MouseMoved,180,25)); canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw()
+	t.expect(e==nil and ui.overlayCaption.Text=="Cargo preview" and !button.Base().Pressed,"drag preview suppresses composed source click")
+	consumed,changed,e=ui.Handle(dragPointer(window.MouseUp,25,25)); activated=false
+	for { action,ok=ui.NextEvent(); if !ok { break }; if action.Kind==Activate { activated=true } }
+	t.expect(!activated,"drag release cannot activate button")
+	progress=new ProgressBar; progress.Indeterminate=true; progress.Base().Frame=Rectangle(10,80,200,12); ui.Root().Add(progress); canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw()
+	t.expect(e==nil and progress.Phase>=0.0 and progress.Phase<1.0,"indeterminate progress schedules animated phase")
+	ui.Close(); app.Close()
+}

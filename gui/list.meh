@@ -1,0 +1,198 @@
+@mod gui
+@inc window
+@inc math
+
+class ListRow
+{
+	Control:Control
+	Index:int64
+	Key:string
+	Used:bool
+	NeedsBind:bool
+}
+// ListView creates fixed-height rows only for the viewport, overscan and active rows.
+class ListView
+{
+	widget:Widget
+	data:ListDataSource
+	rows:[]ListRow
+	selected:[]string
+	RowHeight:float64
+	Offset:float64
+	Multiple:bool
+	active:int64
+	anchor:int64
+	activeKey:string
+	anchorKey:string
+	pressedKey:string
+	refresh:bool
+	fn init()
+	{
+		self.widget=new Widget; self.widget.ClipChildren=true; self.widget.defaultWidth=240.0; self.widget.defaultHeight=280.0
+		self.active=-1; self.anchor=-1; self.rows=new([]ListRow); self.selected=new([]string)
+		behaviour=new ListBehaviour(self); self.widget.AttachLayout(behaviour); self.widget.AttachBehaviour(behaviour)
+		self.widget.AttachScroll(behaviour); self.widget.AttachFocus(behaviour); self.widget.AttachDrawable(behaviour); self.widget.observer=behaviour; self.widget.AttachAccessibility(behaviour)
+	}
+	fn rowHeight() float64 { if self.RowHeight!=0 { ret self.RowHeight }; if self.widget.owner!=nil { ret self.widget.owner.PointLength(self.widget.owner.Theme.ControlHeight,self.widget) }; ret 28.0 }
+	fn Base() Widget { ret self.widget }
+	fn SetDataSource(data:ListDataSource) error
+	{
+		if data!=nil and data.Count()<0 { ret error("gui: negative list count") }
+		self.widget.cancelTree()
+		for row=self.rows { row.Control.Base().releaseBehaviours() }
+		self.widget.Clear(); self.rows=new([]ListRow); self.data=data; self.Offset=0.0
+		self.selected=new([]string); self.active=-1; self.anchor=-1; self.activeKey=""; self.anchorKey=""; self.refresh=true; ret nil
+	}
+	fn SetLabels(labels:[]string) error { ret self.SetDataSource(new LabelData(labels,new([]window.Texture))) }
+	fn SetIconLabels(icons:[]window.Texture,labels:[]string) error
+	{ if len(icons)!=len(labels) { ret error("gui: icon and label counts differ") }; ret self.SetDataSource(new LabelData(labels,icons)) }
+	fn Refresh() { self.refresh=true }
+	fn SelectedKeys() []string { result=new([]string); for key=self.selected { append(result,key) }; ret result }
+	fn Selected(key:string) bool { for selected=self.selected { if selected==key { ret true } }; ret false }
+	fn Count() int64 { if self.data==nil { ret 0 }; ret self.data.Count() }
+	fn ScrollTo(offset:float64) error
+	{
+		if !finite(offset) or !finite(self.rowHeight()) or self.rowHeight()<=0 { ret error("gui: invalid list offset or row height") }
+		count=self.Count(); if count<0 or count>1000000000 { ret error("gui: invalid list count") }
+		extent=float64(count)*self.rowHeight(); if !finite(extent) { ret error("gui: invalid list extent") }
+		self.Offset=minimum(maximum(0.0,offset),maximum(0.0,extent-self.widget.Bounds.Height)); ret nil
+	}
+	fn pinned(row:ListRow) bool
+	{
+		if row.Index<0 { ret false }
+		if self.pressedKey!="" and row.Key==self.pressedKey { ret true }
+		owner=self.widget.owner; if owner==nil { ret false }; w=row.Control.Base()
+		if owner.focused!=nil and w.contains(owner.focused) { ret true }
+		if owner.capture!=nil and w.contains(owner.capture) { ret true }
+		if owner.source!=nil and w.contains(owner.source) { ret true }; ret false
+	}
+	fn Arrange(widget:Widget) error
+	{
+		e=self.ScrollTo(self.Offset); if e!=nil { ret e }; count=self.Count(); if self.refresh and len(self.rows)>0 { e=self.reindex(count); if e!=nil { ret e } }
+		start=int64(minimum(float64(count),math.Floor(self.Offset/self.rowHeight())))-2; if start<0 { start=0 }
+		end=int64(minimum(float64(count),math.Ceil((self.Offset+widget.Bounds.Height)/self.rowHeight())+2)); if end>count { end=count }
+		for row=self.rows { row.Used=false }
+		for index=start; index<end; index+=1
+		{
+			key=self.data.Key(index); if key=="" { ret error("gui: empty list key") }; for row=self.rows { if row.Used and row.Key==key { ret error("gui: duplicate list key") } }
+			slot:ListRow=nil
+			for row=self.rows { if row.Index==index and row.Key==key { slot=row; break } }
+			if slot==nil
+			{
+				for row=self.rows { if !row.Used and !self.pinned(row) and (row.Index<start or row.Index>=end) { slot=row; break } }
+				if slot==nil
+				{
+					control,e=self.data.CreateRow(); if e!=nil { ret e }
+					if control==nil or control.Base()==nil { ret error("gui: data source returned a nil row") }
+					control.Base().ClipChildren=true; e=widget.Add(control); if e!=nil { ret e }; slot=new ListRow; slot.Control=control; slot.Index=-1; append(self.rows,slot)
+				}
+			}
+			if slot.Index!=index or slot.Key!=key or slot.NeedsBind or self.refresh
+			{
+				if !self.pinned(slot) { slot.Control.Base().resetTransient() }
+				if !self.pinned(slot) { e=self.data.BindRow(slot.Control,index); if e!=nil { ret e }; slot.NeedsBind=false }; slot.Index=index; slot.Key=key
+			}
+			slot.Used=true; slot.Control.Base().Selected=self.Selected(slot.Key); slot.Control.Base().SetVisible(true)
+			slot.Control.Base().Bounds=Rectangle(widget.Bounds.X,widget.Bounds.Y+float64(index)*self.rowHeight()-self.Offset,widget.Bounds.Width,self.rowHeight())
+		}
+		for row=self.rows
+		{
+			if row.Used { continue }
+			if self.pinned(row) and row.Index<count
+			{ row.Control.Base().Bounds=Rectangle(widget.Bounds.X,widget.Bounds.Y+float64(row.Index)*self.rowHeight()-self.Offset,widget.Bounds.Width,self.rowHeight()) }
+			else { row.Control.Base().SetVisible(false); row.Index=-1; row.Key="" }
+		}
+		self.refresh=false; ret nil
+	}
+	fn reindex(count:int64) error
+	{
+		indices=new(map[string]int64)
+		for i=0; i<count; i+=1
+		{
+			key=self.data.Key(i); if key=="" { ret error("gui: empty list key") }; index,exists=indices[key]
+			if exists { ret error("gui: duplicate list key") }; indices[key]=i
+		}
+		for row=self.rows
+		{
+			index,exists=indices[row.Key]; row.NeedsBind=true
+			if exists { row.Index=index } else { row.Control.Base().resetTransient(); row.Index=-1; row.Key="" }
+		}
+		remaining=new([]string); for key=self.selected { index,exists=indices[key]; if exists { append(remaining,key) } }; self.selected=remaining
+		index,exists=indices[self.activeKey]; self.active=-1; if exists { self.active=index }
+		index,exists=indices[self.anchorKey]; self.anchor=-1; if exists { self.anchor=index }; ret nil
+	}
+	fn Select(index:int64,extendSelection:bool) error
+	{
+		if index<0 or index>=self.Count() { ret error("gui: list selection outside data") }
+		key=self.data.Key(index); if key=="" { ret error("gui: empty list key") }
+		if !self.Multiple or !extendSelection { self.selected=new([]string) }
+		if self.Multiple and extendSelection and self.Selected(key)
+		{ remaining=new([]string); for selected=self.selected { if selected!=key { append(remaining,selected) } }; self.selected=remaining }
+		else { append(self.selected,key) }
+		self.active=index; self.anchor=index; self.activeKey=key; self.anchorKey=key; ret nil
+	}
+	fn selectRange(index:int64) error
+	{
+		if self.anchor<0 { ret self.Select(index,false) }
+		start=self.anchor; end=index; if start>end { start=index; end=self.anchor }
+		self.selected=new([]string); for i=start; i<=end; i+=1 { append(self.selected,self.data.Key(i)) }; self.active=index; self.activeKey=self.data.Key(index); ret nil
+	}
+	fn Observe(event:window.Event,target:Widget) bool
+	{
+		if event.Kind==window.MouseUp { self.pressedKey=""; ret false }
+		if event.Kind!=window.MouseDown or event.Code!=0 { ret false }
+		for row=self.rows
+		{
+			if row.Index<0 or !row.Control.Base().contains(target) { continue }
+			self.pressedKey=row.Key; e:error=nil
+			if self.Multiple and (event.Modifiers & window.Shift)!=0 { e=self.selectRange(row.Index) }
+			else { e=self.Select(row.Index,(event.Modifiers & window.Command)!=0) }
+			if e==nil { self.widget.Emit(Change,float64(row.Index),row.Key) }; ret e==nil
+		}
+		ret false
+	}
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		if event.Kind==window.MouseDown and event.Code==0 { widget.Pressed=true; ret true,true,nil }
+		if event.Kind==window.MouseUp and event.Code==0 and widget.Pressed { widget.Pressed=false; self.pressedKey=""; ret true,true,nil }
+		if event.Kind==window.KeyDown and (event.Code==125 or event.Code==126 or event.Code==115 or event.Code==119 or event.Code==116 or event.Code==121)
+		{
+			count=self.Count(); if count==0 { ret true,false,nil }; index=self.active
+			if index<0 { index=0 } else if event.Code==125 { index+=1 } else if event.Code==126 { index-=1 }
+			if event.Code==115 { index=0 }; if event.Code==119 { index=count-1 }
+			page=int64(maximum(1.0,math.Floor(widget.Bounds.Height/self.rowHeight())))
+			if event.Code==116 { index-=page }; if event.Code==121 { index+=page }
+			if index<0 { index=0 }; if index>=count { index=count-1 }; e:error=nil
+			if self.Multiple and (event.Modifiers & window.Shift)!=0 { e=self.selectRange(index) } else { e=self.Select(index,false) }
+			if float64(index)*self.rowHeight()<self.Offset { self.ScrollTo(float64(index)*self.rowHeight()) }
+			if float64(index+1)*self.rowHeight()>self.Offset+widget.Bounds.Height { self.ScrollTo(float64(index+1)*self.rowHeight()-widget.Bounds.Height) }
+			if e==nil { widget.Emit(Change,float64(index),self.data.Key(index)) }; ret true,true,e
+		}
+		ret false,false,nil
+	}
+	fn Cancel(widget:Widget) { widget.Pressed=false; self.pressedKey="" }
+	fn Focus(focused:bool,widget:Widget) { if !focused { self.Cancel(widget) } }
+	fn ScrollBy(x:float64,y:float64,widget:Widget) bool
+	{ before=self.Offset; factor=1.0; if widget.owner!=nil { factor=widget.owner.PointLength(1.0,widget) }; e=self.ScrollTo(self.Offset-y*factor); ret e==nil and before!=self.Offset }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		for row=self.rows
+		{
+			if row.Index<0 or !self.Selected(row.Key) { continue }; r=row.Control.Base().Bounds
+			e=canvas.FillRect(r.X,r.Y,r.Width,r.Height,window.RGBA(0.18,0.34,0.52,1.0)); if e!=nil { ret e }
+		}
+		ret nil
+	}
+}
+class ListBehaviour
+{
+	control:weak ListView
+	fn init(control:ListView) { self.control=control }
+	fn Arrange(widget:Widget) error { control=self.control; ret control.Arrange(widget) }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { control=self.control; ret control.Input(event,widget) }
+	fn Cancel(widget:Widget) { control=self.control; control.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { control=self.control; control.Focus(focused,widget) }
+	fn ScrollBy(x:float64,y:float64,widget:Widget) bool { control=self.control; ret control.ScrollBy(x,y,widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+	fn Observe(event:window.Event,target:Widget) bool { control=self.control; ret control.Observe(event,target) }
+}

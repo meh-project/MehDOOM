@@ -1,0 +1,85 @@
+@dot window
+@link darwin framework AppKit
+
+@inc test
+@impl objc NativeChecks "tests/application.m"
+extern fn NativeChecks() error
+extern fn TestSelect(handle:uint64, menu:uint64, index:int64)
+extern fn TestVisible(handle:uint64) bool
+extern fn TestCloseButton(handle:uint64)
+
+class CleanupState
+{
+	calls:int64
+	approve:bool
+}
+
+fn createTemporaryApplication() error
+{
+	app, e = new Application("Temporary", 320, 240, false)
+	ret e
+}
+
+fn testApplication(t:test.Tester)
+{
+	e = NativeChecks()
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "native ownership, configuration, command and shortcut checks")
+	app, e = new Application("Lifecycle checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	second, e = new Application("Rejected", 320, 240, false)
+	t.expect(e != nil and TestVisible(app.handle), "reject a second Application without disturbing the first")
+	menu, e = app.AddMenu("Test")
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	e = menu.AddItem(42, "Continue", "", 0)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	e = menu.AddItem(99, "During cleanup", "", 0)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	state = new CleanupState
+	app.SetQuitHandler(fn () bool {
+		state.calls += 1
+		if !TestVisible(app.handle) { state.calls += 100 }
+		// Requests during cleanup must coalesce, including a close-button action.
+		app.Quit()
+		TestCloseButton(app.handle)
+		if !state.approve { TestSelect(app.handle, menu.id, 1) }
+		ret state.approve
+	})
+	app.Quit()
+	app.Quit()
+	TestSelect(app.handle, menu.id, 0)
+	event = nextLifecycleEvent(app)
+	t.expect(event.Kind == MenuCommand and event.Code == 42 and state.calls == 1 and TestVisible(app.handle),
+		"cancel cleanup once and deliver the queued command")
+	event = nextLifecycleEvent(app)
+	t.expect(event.Kind == MenuCommand and event.Code == 99 and state.calls == 1,
+		"preserve commands queued during cancelled cleanup")
+	state.approve = true
+	TestCloseButton(app.handle)
+	event = nextLifecycleEvent(app)
+	t.expect(event.Kind == WindowClosed and state.calls == 2 and !TestVisible(app.handle),
+		"run approved cleanup before closing")
+	app.Close()
+	app.Close()
+	t.expect(state.calls == 2, "Close must not invoke cleanup again")
+	t.expect(menu.AddSeparator() != nil, "closed menu must reject configuration")
+	app, e = new Application("No cleanup", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	app.Quit()
+	t.expect(nextLifecycleEvent(app).Kind == WindowClosed, "no handler must permit shutdown")
+	app.Close()
+	t.expect(createTemporaryApplication() == nil, "destroy an application without explicit Close")
+	app, e = new Application("After destruction", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	app.Close()
+}
+
+fn nextLifecycleEvent(app:Application) Event
+{
+	deadline=MonotonicTime()+2.0
+	for
+	{
+		event,e=app.NextFor(deadline-MonotonicTime()); if e!=nil { ret event }
+		if event.Kind!=ViewportChanged and event.Kind!=Activation and event.Kind!=GUIWake { ret event }
+	}
+}

@@ -1,0 +1,27 @@
+@mod window
+
+// CompositeSourceOver is the default alpha blend.
+const CompositeSourceOver:int64 = 0
+const CompositeReplace:int64 = 1
+const CompositeAdd:int64 = 2
+const CompositeSourceIn:int64 = 3
+const CompositeSourceOut:int64 = 4
+const CompositeSourceAtop:int64 = 5
+const CompositeDestinationOver:int64 = 6
+const CompositeDestinationIn:int64 = 7
+const CompositeDestinationOut:int64 = 8
+const CompositeDestinationAtop:int64 = 9
+const CompositeXor:int64 = 10
+
+fn validCompositing(mode:int64) bool { ret mode >= CompositeSourceOver and mode <= CompositeXor }
+fn validColour(c:Colour) bool
+{
+	ret spriteFinite(c.R) and spriteFinite(c.G) and spriteFinite(c.B) and spriteFinite(c.A) and c.R >= 0.0 and c.R <= 1.0 and c.G >= 0.0 and c.G <= 1.0 and c.B >= 0.0 and c.B <= 1.0 and c.A >= 0.0 and c.A <= 1.0
+}
+
+// TextDrawOptions selects alpha compositing and optional tinting of colour glyphs.
+struct TextDrawOptions
+{
+	Compositing:int64
+	TintColourGlyphs:bool
+}

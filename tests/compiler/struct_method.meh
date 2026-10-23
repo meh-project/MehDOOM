@@ -1,0 +1,14 @@
+struct Rect { X:float64; Y:float64; Width:float64; Height:float64 }
+class Widget
+{
+	Frame:Rect
+	Bounds:Rect
+	fn Matches(other:Widget) bool { ret self==other }
+	fn Check(other:Widget)
+	{
+		println("before method")
+		println("matches: {}",self.Matches(other))
+		println("after method")
+	}
+}
+fn main() { a=new Widget; b=new Widget; a.Check(b) }

@@ -1,0 +1,76 @@
+@mod gui
+
+// Semantic information comes from typed providers; groups compose their children.
+extend class GUI
+{
+	fn accessibilityTree(widget:Widget,parent:uint64) error
+	{
+		if !widget.Visible { ret nil }; r=Intersect(widget.Bounds,widget.Clip); if r.Width<=0 or r.Height<=0 { ret nil }
+		info=new AccessibilityInfo; info.Role="group"; info.Label=widget.AccessibleLabel
+		if widget.accessibility!=nil { info=widget.accessibility.Accessibility(); if widget.AccessibleLabel!="" { info.Label=widget.AccessibleLabel } }
+		geometry=new([]float64); append(geometry,r.X); append(geometry,r.Y); append(geometry,r.Width); append(geometry,r.Height)
+		flags:uint64=0; if widget.available() { flags=flags|1 }; if widget.Focused { flags=flags|2 }; if info.Selected or widget.Selected { flags=flags|4 }; if widget.focus!=nil { flags=flags|8 }
+		e=guiAXUpdate(self.native,widget.nativeID,parent,widget.Units,geometry,info.Role,info.Label,info.Value,flags,widget.nativeEditor); if e!=nil { ret e }
+		for child=widget.children { e=self.accessibilityTree(child.Base(),widget.nativeID); if e!=nil { ret e } }; ret nil
+	}
+	fn SyncAccessibility() error
+	{
+		guiAXBegin(self.native); for root=self.roots { e=self.accessibilityTree(root.Base(),0); if e!=nil { ret e } }; guiAXEnd(self.native); ret nil
+	}
+}
+
+extend class Caption
+{
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role="text"; a.Label=self.Text; a.Value=self.Text; ret a }
+	fn AccessibilityAction(action:string) bool { ret false }
+}
+extend class Slider
+{
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role="slider"; a.Value=self.Value.str(); ret a }
+	fn AccessibilityAction(action:string) bool
+	{
+		if !self.widget.available() or (action!="increment" and action!="decrement") { ret false }
+		step=self.Step; if step==0 { step=(self.Maximum-self.Minimum)/100 }; if action=="decrement" { step=-step }
+		before=self.Value; e=self.SetValue(before+step); if e!=nil { ret false }; if before!=self.Value { self.widget.Emit(Change,self.Value,""); self.widget.Emit(Complete,self.Value,"") }; ret true
+	}
+}
+extend class SliderBehaviour
+{
+	fn Accessibility() AccessibilityInfo { control=self.control; ret control.Accessibility() }
+	fn AccessibilityAction(action:string) bool { control=self.control; ret control.AccessibilityAction(action) }
+}
+extend class ProgressBehaviour
+{
+	fn Accessibility() AccessibilityInfo { control=self.control; a=new AccessibilityInfo; a.Role="progress"; a.Value=control.Value.str(); if control.Indeterminate { a.Value="" }; ret a }
+	fn AccessibilityAction(action:string) bool { ret false }
+}
+extend class ListBehaviour
+{
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role="list"; ret a }
+	fn AccessibilityAction(action:string) bool { ret false }
+}
+extend class ScrollBoxBehaviour
+{
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role="scrollarea"; ret a }
+	fn AccessibilityAction(action:string) bool
+	{
+		control=self.control; y=0.0; if action=="increment" { y=-control.Base().Bounds.Height/2 } else if action=="decrement" { y=control.Base().Bounds.Height/2 } else { ret false }; ret control.ScrollBy(0.0,y,control.Base())
+	}
+}
+extend class ScrollBarBehaviour
+{
+	fn Accessibility() AccessibilityInfo { control=self.control; a=new AccessibilityInfo; a.Role="scrollbar"; a.Value=control.Value.str(); ret a }
+	fn AccessibilityAction(action:string) bool
+	{
+		control=self.control; if !control.Base().available() { ret false }; delta=0.05; if action=="decrement" { delta=-delta } else if action!="increment" { ret false }
+		before=control.Value; e=control.SetValue(before+delta); if e!=nil { ret false }; if before!=control.Value { control.Base().Emit(Change,control.Value,"") }; ret true
+	}
+}
+
+class StaticAccessibility
+{
+	role:string
+	fn init(role:string) { self.role=role }
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role=self.role; ret a }
+	fn AccessibilityAction(action:string) bool { ret false }
+}

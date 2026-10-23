@@ -1,0 +1,149 @@
+@mod gui
+@inc window
+
+// ScrollBox clips a composed content box and keeps offsets in its root's units.
+class ScrollBox
+{
+	box:Box
+	content:Box
+	ExtentWidth:float64
+	ExtentHeight:float64
+	X:float64
+	Y:float64
+	horizontal:ScrollBar
+	vertical:ScrollBar
+	viewportWidth:float64
+	viewportHeight:float64
+	fn init()
+	{
+		self.box=new Box; self.Base().defaultWidth=240.0; self.Base().defaultHeight=160.0; self.content=new Box; self.content.Base().LayoutClip=true; self.box.Add(self.content)
+		self.Base().ClipChildren=true
+		behaviour=new ScrollBoxBehaviour(self)
+		self.Base().AttachLayout(behaviour); self.Base().AttachScroll(behaviour); self.Base().AttachAccessibility(behaviour)
+	}
+	fn Base() Widget { ret self.box.Base() }
+	fn Content() Box { ret self.content }
+	fn Add(control:Control) error { ret self.content.Add(control) }
+	fn Remove(control:Control) error { ret self.content.Remove(control) }
+	fn Clear() { self.content.Clear() }
+	fn SetExtent(width:float64,height:float64) error
+	{
+		if !finite(width) or !finite(height) or width<0 or height<0 { ret error("gui: invalid scroll extent") }
+		self.ExtentWidth=width; self.ExtentHeight=height; ret self.ScrollTo(self.X,self.Y)
+	}
+	fn ScrollTo(x:float64,y:float64) error
+	{
+		if !finite(x) or !finite(y) { ret error("gui: invalid scroll offset") }
+		r=self.Base().Bounds; padding=self.Base().Padding
+		width=maximum(0.0,r.Width-2*padding); height=maximum(0.0,r.Height-2*padding); if self.viewportWidth>0 { width=self.viewportWidth }; if self.viewportHeight>0 { height=self.viewportHeight }; self.X=minimum(maximum(0.0,x),maximum(0.0,self.ExtentWidth-width))
+		self.Y=minimum(maximum(0.0,y),maximum(0.0,self.ExtentHeight-height)); ret nil
+	}
+	fn SetScrollbars(horizontal:bool,vertical:bool) error
+	{
+		if horizontal and self.horizontal==nil { self.horizontal=new ScrollBar(Horizontal); self.horizontal.target=self; e=self.box.Add(self.horizontal); if e!=nil { ret e } }
+		if vertical and self.vertical==nil { self.vertical=new ScrollBar(Vertical); self.vertical.target=self; e=self.box.Add(self.vertical); if e!=nil { ret e } }
+		if self.horizontal!=nil { self.horizontal.Base().SetVisible(horizontal) }; if self.vertical!=nil { self.vertical.Base().SetVisible(vertical) }; ret nil
+	}
+	fn Arrange(widget:Widget) error
+	{
+		r=widget.Bounds; padding=widget.Padding; thickness=12.0
+		if widget.owner!=nil { thickness=widget.owner.PointLength(thickness,widget) }
+		width=maximum(0.0,r.Width-2*padding); height=maximum(0.0,r.Height-2*padding)
+		if self.vertical!=nil and self.vertical.Base().Visible { width=maximum(0.0,width-thickness) }
+		if self.horizontal!=nil and self.horizontal.Base().Visible { height=maximum(0.0,height-thickness) }
+		self.viewportWidth=width; self.viewportHeight=height; e=self.ScrollTo(self.X,self.Y); if e!=nil { ret e }
+		self.content.Base().Bounds=Rectangle(r.X+padding-self.X,r.Y+padding-self.Y,maximum(self.ExtentWidth,width),maximum(self.ExtentHeight,height))
+		self.content.Base().Clip=Intersect(widget.Clip,Rectangle(r.X+padding,r.Y+padding,width,height))
+		if self.horizontal!=nil
+		{
+			self.horizontal.Base().Bounds=Rectangle(r.X+padding,r.Y+padding+height,width,thickness); self.horizontal.Page=1.0; self.horizontal.Value=0.0
+			if self.ExtentWidth>0 { self.horizontal.Page=width/self.ExtentWidth }; if self.ExtentWidth>width { self.horizontal.Value=self.X/(self.ExtentWidth-width) }
+		}
+		if self.vertical!=nil
+		{
+			self.vertical.Base().Bounds=Rectangle(r.X+padding+width,r.Y+padding,thickness,height); self.vertical.Page=1.0; self.vertical.Value=0.0
+			if self.ExtentHeight>0 { self.vertical.Page=height/self.ExtentHeight }; if self.ExtentHeight>height { self.vertical.Value=self.Y/(self.ExtentHeight-height) }
+		}
+		ret nil
+	}
+	fn ScrollBy(x:float64,y:float64,widget:Widget) bool
+	{
+		oldX=self.X; oldY=self.Y; factor=1.0
+		if widget.Units==SceneUnits and widget.owner!=nil { factor=widget.owner.PointLength(1.0,widget) }
+		e=self.ScrollTo(self.X-x*factor,self.Y-y*factor)
+		if e!=nil { ret false }; ret oldX!=self.X or oldY!=self.Y
+	}
+}
+class ScrollBoxBehaviour
+{
+	control:weak ScrollBox
+	fn init(control:ScrollBox) { self.control=control }
+	fn Arrange(widget:Widget) error { control=self.control; ret control.Arrange(widget) }
+	fn ScrollBy(x:float64,y:float64,widget:Widget) bool { control=self.control; ret control.ScrollBy(x,y,widget) }
+}
+
+// ScrollBar has a normalised value and a thumb sized by the visible fraction.
+class ScrollBar
+{
+	widget:Widget
+	Value:float64
+	Page:float64
+	Orientation:int64
+	offset:float64
+	target:weak ScrollBox
+	fn init(orientation:int64)
+	{
+		self.widget=new Widget; self.Orientation=orientation; self.Page=0.2
+		self.widget.defaultWidth=12.0; self.widget.defaultHeight=160.0; if orientation==Horizontal { self.widget.defaultWidth=160.0; self.widget.defaultHeight=12.0 }
+		behaviour=new ScrollBarBehaviour(self); self.widget.AttachBehaviour(behaviour)
+		self.widget.AttachFocus(behaviour); self.widget.AttachDrawable(behaviour); self.widget.AttachAccessibility(behaviour)
+	}
+	fn Base() Widget { ret self.widget }
+	fn SetValue(value:float64) error
+	{ if !finite(value) { ret error("gui: invalid scrollbar value") }; self.Value=minimum(1.0,maximum(0.0,value))
+		target=self.target; if target!=nil
+		{
+			if self.Orientation==Horizontal { ret target.ScrollTo(self.Value*maximum(0.0,target.ExtentWidth-target.viewportWidth),target.Y) }
+			ret target.ScrollTo(target.X,self.Value*maximum(0.0,target.ExtentHeight-target.viewportHeight))
+		}; ret nil }
+	fn thumb(widget:Widget) Rect
+	{
+		r=widget.Bounds; minimumLength=12.0; if widget.owner!=nil { minimumLength=widget.owner.PointLength(minimumLength,widget) }; fraction=minimum(1.0,maximum(0.0,self.Page))
+		if self.Orientation==Horizontal { width=minimum(r.Width,maximum(minimumLength,r.Width*fraction)); ret Rectangle(r.X+(r.Width-width)*self.Value,r.Y,width,r.Height) }
+		height=minimum(r.Height,maximum(minimumLength,r.Height*fraction)); ret Rectangle(r.X,r.Y+(r.Height-height)*self.Value,r.Width,height)
+	}
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		x=event.PointX; y=event.PointY; if widget.Units==SceneUnits { x=event.X; y=event.Y }
+		t=self.thumb(widget); r=widget.Bounds; position=y; start=r.Y; length=r.Height; thumbLength=t.Height; thumbStart=t.Y
+		if self.Orientation==Horizontal { position=x; start=r.X; length=r.Width; thumbLength=t.Width; thumbStart=t.X }
+		if event.Kind==window.MouseDown and event.Code==0
+		{ widget.Pressed=true; self.offset=thumbLength/2; if Contains(t,x,y) { self.offset=position-thumbStart } }
+		if (event.Kind==window.MouseDown or event.Kind==window.MouseMoved) and widget.Pressed
+		{
+			before=self.Value; if length>thumbLength { self.SetValue((position-start-self.offset)/(length-thumbLength)) }
+			if before!=self.Value { widget.Emit(Change,self.Value,"") }; ret true,true,nil
+		}
+		if event.Kind==window.MouseUp and event.Code==0 and widget.Pressed { widget.Pressed=false; widget.Emit(Complete,self.Value,""); ret true,true,nil }
+		if event.Kind==window.KeyDown and event.Code>=123 and event.Code<=126
+		{ delta=0.05; if event.Code==123 or event.Code==126 { delta=-delta }; self.SetValue(self.Value+delta); widget.Emit(Change,self.Value,""); ret true,true,nil }
+		ret false,false,nil
+	}
+	fn Cancel(widget:Widget) { widget.Pressed=false }
+	fn Focus(focused:bool,widget:Widget) { if !focused { self.Cancel(widget) } }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		if !finite(self.Page) or (self.Orientation!=Horizontal and self.Orientation!=Vertical) { ret error("gui: invalid scrollbar configuration") }
+		r=widget.Bounds; t=self.thumb(widget); e=canvas.FillRect(r.X,r.Y,r.Width,r.Height,window.RGBA(0.12,0.14,0.17,1.0)); if e!=nil { ret e }
+		ret canvas.FillRect(t.X,t.Y,t.Width,t.Height,window.RGBA(0.42,0.46,0.52,1.0))
+	}
+}
+class ScrollBarBehaviour
+{
+	control:weak ScrollBar
+	fn init(control:ScrollBar) { self.control=control }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { control=self.control; ret control.Input(event,widget) }
+	fn Cancel(widget:Widget) { control=self.control; control.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { control=self.control; control.Focus(focused,widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+}

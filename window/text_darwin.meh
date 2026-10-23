@@ -1,0 +1,108 @@
+@mod window
+@link darwin framework CoreText
+
+extern fn textFontOpen(kind:int64, name:string, size:float64) uint64, error
+extern fn textFontClose(handle:uint64)
+extern fn textLayoutOpen(font:uint64, text:string, width:float64, alignment:int64) uint64, error
+extern fn textLayoutClose(handle:uint64)
+extern fn textMetrics(handle:uint64) float64, float64, float64, float64, float64, float64, float64, int64
+extern fn canvasText(canvas:uint64, layout:uint64, x:float64, y:float64, r:float64, g:float64, b:float64, a:float64) error
+extern fn canvasTextStyle(canvas:uint64, layout:uint64, x:float64, y:float64, r:float64, g:float64, b:float64, a:float64, mode:int64, tint:bool) error
+
+const TextLeft:int64 = 0
+const TextCentre:int64 = 1
+const TextRight:int64 = 2
+
+// TextOptions uses scene units; zero MaxWidth disables automatic wrapping.
+struct TextOptions
+{
+	MaxWidth:float64
+	Alignment:int64
+}
+
+// TextBounds describes glyph ink relative to the logical top-left origin.
+struct TextBounds
+{
+	X:float64
+	Y:float64
+	Width:float64
+	Height:float64
+}
+
+// TextMetrics includes whitespace advances and complete line boxes.
+struct TextMetrics
+{
+	Width:float64
+	Height:float64
+	InkBounds:TextBounds
+	Baseline:float64
+	LineCount:int64
+}
+
+// Font owns a face; layouts retain it independently of Close.
+class Font
+{
+	handle:uint64
+	fn Layout(text:string, options:TextOptions) TextLayout, error
+	{
+		id, e = textLayoutOpen(self.handle, text, options.MaxWidth, options.Alignment)
+		if e != nil { ret nil, e }
+		layout = new TextLayout
+		layout.handle = id
+		ret layout, nil
+	}
+	fn Measure(text:string, options:TextOptions) TextMetrics, error
+	{
+		layout, e = self.Layout(text, options)
+		if e != nil { ret new TextMetrics, e }
+		metrics = layout.Metrics()
+		layout.Close()
+		ret metrics, nil
+	}
+	fn Close() { textFontClose(self.handle); self.handle = 0 }
+	fn deinit() { textFontClose(self.handle) }
+}
+
+// Font opens an installed face by its exact PostScript name.
+fn Font(name:string, size:float64) Font, error
+{ ret openFont(1, name, size) }
+
+// DefaultFont creates the system UI face at an em height in scene units.
+fn DefaultFont(size:float64) Font, error
+{ ret openFont(0, "", size) }
+
+// LoadFont opens a TTF or OTF face without registering it globally.
+fn LoadFont(path:string, size:float64) Font, error
+{ ret openFont(2, path, size) }
+
+fn openFont(kind:int64, name:string, size:float64) Font, error
+{
+	id, e = textFontOpen(kind, name, size)
+	if e != nil { ret nil, e }
+	font = new Font
+	font.handle = id
+	ret font, nil
+}
+
+// TextLayout is immutable and reusable across canvases on the UI thread.
+class TextLayout
+{
+	handle:uint64
+	fn Metrics() TextMetrics
+	{
+		w, h, x, y, iw, ih, baseline, lines = textMetrics(self.handle)
+		m = new TextMetrics
+		m.Width = w
+		m.Height = h
+		m.InkBounds = new TextBounds
+		m.InkBounds.X = x
+		m.InkBounds.Y = y
+		m.InkBounds.Width = iw
+		m.InkBounds.Height = ih
+		m.Baseline = baseline
+		m.LineCount = lines
+		ret m
+	}
+	fn Close() { textLayoutClose(self.handle); self.handle = 0 }
+	fn deinit() { textLayoutClose(self.handle) }
+}

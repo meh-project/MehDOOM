@@ -1,0 +1,299 @@
+@mod window
+@inc math
+@inc sort
+
+extern fn canvasSprites(handle:uint64, textures:[]uint64, geometry:[]float64, count:int64) error
+extern fn canvasStyledSprites(handle:uint64, textures:[]uint64, geometry:[]float64, colours:[]float64, modes:[]int64, count:int64) error
+
+fn spriteFinite(value:float64) bool
+{
+	ret !math.IsNaN(value) and !math.IsInf(value, 0)
+}
+
+// SpriteRegion retains a texture and an immutable top-left pixel rectangle.
+class SpriteRegion
+{
+	texture:Texture
+	x:int64
+	y:int64
+	width:int64
+	height:int64
+	textureWidth:int64
+	textureHeight:int64
+	density:float64
+	insets:[]int64
+	hotspotX:float64
+	hotspotY:float64
+	fn Density() float64 { if self.density<=0 { ret 1.0 }; ret self.density }
+	fn PointWidth() float64 { ret float64(self.width)/self.Density() }
+	fn PointHeight() float64 { ret float64(self.height)/self.Density() }
+	fn Hotspot() float64,float64 { ret self.hotspotX,self.hotspotY }
+	fn Insets() []int64 { result=new([]int64); for value=self.insets { append(result,value) }; ret result }
+	fn Width() int64 { ret self.width }
+
+	fn Height() int64 { ret self.height }
+}
+
+// SpriteSheet divides a texture into equal cells, indexed in row-major order.
+class SpriteSheet
+{
+	texture:Texture
+	cellWidth:int64
+	cellHeight:int64
+	columns:int64
+	rows:int64
+	marginX:int64
+	marginY:int64
+	spacingX:int64
+	spacingY:int64
+	fn init(texture:Texture, cellWidth:int64, cellHeight:int64) error
+	{
+		if texture == nil or cellWidth <= 0 or cellHeight <= 0 { ret error("sprite: positive sheet cells and a texture are required") }
+		w = texture.Width()
+		h = texture.Height()
+		if w <= 0 or h <= 0 or w % cellWidth != 0 or h % cellHeight != 0 { ret error("sprite: cells must divide an open texture exactly") }
+		self.texture = texture
+		self.cellWidth = cellWidth
+		self.cellHeight = cellHeight
+		self.columns = w / cellWidth
+		self.rows = h / cellHeight
+		ret nil
+	}
+	fn Columns() int64 { ret self.columns }
+	fn Rows() int64 { ret self.rows }
+	fn Count() int64 { ret self.columns * self.rows }
+	fn Frame(index:int64) SpriteRegion, error
+	{
+		if index < 0 or index >= self.Count() { ret nil, error("sprite: frame index out of range") }
+		ret self.texture.Region(self.marginX + (index % self.columns) * (self.cellWidth+self.spacingX), self.marginY + (index / self.columns) * (self.cellHeight+self.spacingY), self.cellWidth, self.cellHeight)
+	}
+}
+
+// Sprite stores explicit scene transforms; position is the unrotated top-left.
+class Sprite
+{
+	region:SpriteRegion
+	x:float64
+	y:float64
+	width:float64
+	height:float64
+	rotation:float64
+	pivotX:float64
+	pivotY:float64
+	sine:float64
+	cosine:float64
+	layer:int16
+	visible:bool
+	tint:Colour
+	compositing:int64
+	fn init(region:SpriteRegion, width:float64, height:float64) error
+	{
+		e = self.SetRegion(region)
+		if e != nil { ret e }
+		e = self.Resize(width, height)
+		if e != nil { ret e }
+		self.pivotX = 0.5
+		self.pivotY = 0.5
+		self.cosine = 1.0
+		self.visible = true
+		self.tint = RGBA(1.0, 1.0, 1.0, 1.0)
+		ret nil
+	}
+	fn MoveTo(x:float64, y:float64) error
+	{
+		if !spriteFinite(x) or !spriteFinite(y) { ret error("sprite: position must be finite") }
+		self.x = x
+		self.y = y
+		ret nil
+	}
+	fn Move(dx:float64, dy:float64) error { ret self.MoveTo(self.x + dx, self.y + dy) }
+	fn Resize(width:float64, height:float64) error
+	{
+		if !spriteFinite(width) or !spriteFinite(height) or width <= 0 or height <= 0 { ret error("sprite: size must be finite and positive") }
+		self.width = width
+		self.height = height
+		ret nil
+	}
+	fn RotateTo(degrees:float64) error
+	{
+		if !spriteFinite(degrees) { ret error("sprite: rotation must be finite") }
+		angle = math.Fmod(degrees, 360.0)
+		if angle < 0 { angle += 360.0 }
+		self.rotation = angle
+		self.sine = math.Sin(angle * 0.017453292519943295)
+		self.cosine = math.Cos(angle * 0.017453292519943295)
+		ret nil
+	}
+	fn Rotate(degrees:float64) error { ret self.RotateTo(self.rotation + degrees) }
+	fn SetPivot(x:float64, y:float64) error
+	{
+		if !spriteFinite(x) or !spriteFinite(y) or x < 0 or x > 1 or y < 0 or y > 1 { ret error("sprite: pivot must be in [0, 1]") }
+		self.pivotX = x
+		self.pivotY = y
+		ret nil
+	}
+	fn SetRegion(region:SpriteRegion) error
+	{
+		if region == nil or region.texture == nil or region.texture.Width() == 0 { ret error("sprite: region must refer to an open texture") }
+		self.region = region
+		ret nil
+	}
+	fn Position() float64, float64 { ret self.x, self.y }
+	fn Size() float64, float64 { ret self.width, self.height }
+	fn Rotation() float64 { ret self.rotation }
+	fn Pivot() float64, float64 { ret self.pivotX, self.pivotY }
+	fn Region() SpriteRegion { ret self.region }
+	fn SetLayer(layer:int16) { self.layer = layer }
+	fn Layer() int16 { ret self.layer }
+	fn SetVisible(visible:bool) { self.visible = visible }
+	fn Visible() bool { ret self.visible }
+	// SetTint multiplies sampled colour in linear light and multiplies opacity.
+	fn SetTint(colour:Colour) error
+	{
+		if !validColour(colour) { ret error("sprite: tint components must be finite and in [0, 1]") }
+		self.tint = colour
+		ret nil
+	}
+	fn Tint() Colour { ret self.tint }
+	fn SetCompositing(mode:int64) error
+	{
+		if !validCompositing(mode) { ret error("sprite: invalid compositing mode") }
+		self.compositing = mode
+		ret nil
+	}
+	fn Compositing() int64 { ret self.compositing }
+}
+
+// SpriteEngine retains membership and submits one immutable canvas snapshot.
+class SpriteEngine
+{
+	canvas:Canvas
+	members:[]Sprite
+	layers:[]int16
+	ordered:[]Sprite
+	textures:[]uint64
+	geometry:[]float64
+	colours:[]float64
+	modes:[]int64
+	dirty:bool
+	sortCount:int64
+	fn init(canvas:Canvas) error
+	{
+		if canvas == nil { ret error("sprite: canvas is nil") }
+		size, e = canvas.Size()
+		if e != nil { ret e }
+		self.canvas = canvas
+		self.members = new([]Sprite)
+		self.layers = new([]int16)
+		self.ordered = new([]Sprite)
+		self.textures = new([]uint64)
+		self.geometry = new([]float64)
+		self.colours = new([]float64)
+		self.modes = new([]int64)
+		ret nil
+	}
+	fn Add(sprite:Sprite) error
+	{
+		if sprite == nil or sprite.region.texture.handle != self.canvas.handle { ret error("sprite: sprite belongs to another canvas or is nil") }
+		for member = self.members { if member == sprite { ret error("sprite: duplicate membership") } }
+		append(self.members, sprite)
+		append(self.layers, sprite.layer)
+		self.dirty = true
+		ret nil
+	}
+	fn Remove(sprite:Sprite) bool
+	{
+		for i = 0; i < len(self.members); i += 1
+		{
+			if self.members[i] == sprite
+			{
+				for j = i; j + 1 < len(self.members); j += 1
+				{
+					self.members[j] = self.members[j + 1]
+					self.layers[j] = self.layers[j + 1]
+				}
+				self.members = self.members[0:len(self.members) - 1]
+				self.layers = self.layers[0:len(self.layers) - 1]
+				// Drop the cached references immediately on removal.
+				self.ordered = new([]Sprite)
+				self.dirty = true
+				ret true
+			}
+		}
+		ret false
+	}
+	fn Clear()
+	{
+		self.members = new([]Sprite)
+		self.layers = new([]int16)
+		self.ordered = new([]Sprite)
+		self.dirty = true
+	}
+	fn Count() int64 { ret len(self.members) }
+	fn Draw() error
+	{
+		for i = 0; i < len(self.members); i += 1
+		{
+			if self.layers[i] != self.members[i].layer { self.dirty = true }
+		}
+		if self.dirty
+		{
+			self.ordered = new([]Sprite)
+			for i = 0; i < len(self.members); i += 1
+			{
+				append(self.ordered, self.members[i])
+				self.layers[i] = self.members[i].layer
+			}
+			sort.MergeSort(self.ordered, fn (a:Sprite, b:Sprite) bool { ret a.layer < b.layer })
+			self.sortCount += 1
+			self.dirty = false
+		}
+		count:int64 = 0
+		for sprite = self.ordered
+		{
+			if !sprite.visible { continue }
+			r = sprite.region
+			if r.texture.handle != self.canvas.handle or r.texture.id == 0 { ret error("sprite: closed texture or canvas mismatch") }
+			for len(self.textures) <= count { append(self.textures, 0) }
+			for len(self.geometry) < (count + 1) * 12 { append(self.geometry, 0.0) }
+			for len(self.colours) < (count + 1) * 4 { append(self.colours, 0.0) }
+			for len(self.modes) <= count { append(self.modes, 0) }
+			self.colours[count * 4] = sprite.tint.R
+			self.colours[count * 4 + 1] = sprite.tint.G
+			self.colours[count * 4 + 2] = sprite.tint.B
+			self.colours[count * 4 + 3] = sprite.tint.A
+			self.modes[count] = sprite.compositing
+			self.textures[count] = r.texture.id
+			base = count * 12
+			self.geometry[base] = sprite.x
+			self.geometry[base + 1] = sprite.y
+			self.geometry[base + 2] = sprite.width
+			self.geometry[base + 3] = sprite.height
+			self.geometry[base + 4] = sprite.pivotX
+			self.geometry[base + 5] = sprite.pivotY
+			self.geometry[base + 6] = sprite.sine
+			self.geometry[base + 7] = sprite.cosine
+			w = float64(r.textureWidth)
+			h = float64(r.textureHeight)
+			if w <= 0 or h <= 0 { ret error("sprite: texture is closed") }
+			self.geometry[base + 8] = float64(r.x) / w
+			self.geometry[base + 9] = float64(r.y) / h
+			self.geometry[base + 10] = float64(r.width) / w
+			self.geometry[base + 11] = float64(r.height) / h
+			count += 1
+		}
+		ret canvasStyledSprites(self.canvas.handle, self.textures, self.geometry, self.colours, self.modes, count)
+	}
+}
+
+// GridSheet divides an image using symmetric margins and gaps in source pixels.
+fn GridSheet(texture:Texture,cellWidth:int64,cellHeight:int64,marginX:int64,marginY:int64,spacingX:int64,spacingY:int64) SpriteSheet,error
+{
+	if texture==nil or cellWidth<=0 or cellHeight<=0 or marginX<0 or marginY<0 or spacingX<0 or spacingY<0 { ret nil,error("sprite: invalid grid layout") }
+	w=texture.Width(); h=texture.Height()
+	if marginX>w/2 or marginY>h/2 or cellWidth>w-2*marginX or cellHeight>h-2*marginY or spacingX>w or spacingY>h { ret nil,error("sprite: grid does not fit texture") }
+	w-=2*marginX; h-=2*marginY
+	if (w-cellWidth)%(cellWidth+spacingX)!=0 or (h-cellHeight)%(cellHeight+spacingY)!=0 { ret nil,error("sprite: grid cells and spacing must divide texture") }
+	s,e=new SpriteSheet(texture,texture.Width(),texture.Height()); if e!=nil { ret nil,e }; s.texture=texture; s.cellWidth=cellWidth; s.cellHeight=cellHeight; s.marginX=marginX; s.marginY=marginY; s.spacingX=spacingX; s.spacingY=spacingY
+	s.columns=1+(w-cellWidth)/(cellWidth+spacingX); s.rows=1+(h-cellHeight)/(cellHeight+spacingY); ret s,nil
+}

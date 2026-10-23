@@ -1,0 +1,10 @@
+class Resource
+{
+	fn Close() {}
+	fn deinit() { self.Close() }
+}
+fn main()
+{
+	item=new Resource
+	println("leaving scope")
+}

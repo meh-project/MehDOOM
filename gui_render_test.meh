@@ -1,0 +1,9 @@
+@dot window
+@inc test
+@impl objc NativeGUIRendering "tests/gui.m"
+extern fn NativeGUIRendering() error
+fn testGUIRendering(t:test.Tester)
+{
+	e=NativeGUIRendering(); if e!=nil { t.fail(e.str()); ret }
+	t.expect(true,"atomic GUI append, point and scene viewports, clipping and retained redraw")
+}

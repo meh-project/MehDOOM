@@ -1,0 +1,13 @@
+struct Bounds { X:float64; Y:float64 }
+class Item
+{
+	bounds:Bounds
+	fn init() { self.bounds=new Bounds }
+	fn Same(other:Item) bool { ret self==other }
+}
+fn main()
+{
+	a=new Item
+	b=new Item
+	println("distinct objects compare equal: {}",a.Same(b))
+}

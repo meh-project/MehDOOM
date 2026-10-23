@@ -1,0 +1,93 @@
+@mod window
+@inc json
+@inc os
+@inc io
+@inc math
+
+// SpriteAtlas retains named regions and shared clips on one texture.
+class SpriteAtlas
+{
+	texture:Texture
+	density:float64
+	names:[]string
+	regions:[]SpriteRegion
+	clipNames:[]string
+	clips:[]SpriteAnimation
+	fn init(texture:Texture,density:float64) error
+	{
+		if texture==nil or texture.Width()==0 or !spriteFinite(density) or density<=0 { ret error("atlas: open texture and positive finite density required") }
+		self.texture=texture; self.density=density; self.names=new([]string); self.regions=new([]SpriteRegion); self.clipNames=new([]string); self.clips=new([]SpriteAnimation); ret nil
+	}
+	fn Region(name:string) SpriteRegion,error
+	{
+		for i=0; i<len(self.names); i+=1 { if self.names[i]==name { ret self.regions[i],nil } }; ret nil,error("atlas: unknown region "+name)
+	}
+	fn Clip(name:string) SpriteAnimation,error
+	{
+		for i=0; i<len(self.clipNames); i+=1 { if self.clipNames[i]==name { ret self.clips[i],nil } }; ret nil,error("atlas: unknown clip "+name)
+	}
+	// RegisterRegion records geometry, insets (left, top, right, bottom) and hotspots in source pixels.
+	fn RegisterRegion(name:string,x:int64,y:int64,width:int64,height:int64,insets:[]int64,hotspotX:float64,hotspotY:float64) error
+	{
+		if name=="" { ret error("atlas: empty region name") }; for value=self.names { if value==name { ret error("atlas: duplicate region "+name) } }
+		r,e=self.texture.Region(x,y,width,height); if e!=nil { ret error("atlas: region "+name+": "+e.str()) }
+		if !spriteFinite(hotspotX) or !spriteFinite(hotspotY) or hotspotX<0 or hotspotY<0 or hotspotX>=float64(width) or hotspotY>=float64(height) { ret error("atlas: region "+name+": hotspot outside rectangle") }
+		if len(insets)!=0 and len(insets)!=4 { ret error("atlas: region "+name+": four insets required") }
+		r.insets=new([]int64)
+		if len(insets)==4
+		{
+			for value=insets { if value<0 { ret error("atlas: region "+name+": negative inset") }; append(r.insets,value) }
+			if insets[0]>width-insets[2] or insets[1]>height-insets[3] { ret error("atlas: region "+name+": insets exceed rectangle") }
+		}
+		r.density=self.density; r.hotspotX=hotspotX; r.hotspotY=hotspotY; append(self.names,name); append(self.regions,r); ret nil
+	}
+	fn RegisterClip(name:string,frames:[]string,durations:[]float64) error
+	{
+		if name=="" { ret error("atlas: empty clip name") }; for value=self.clipNames { if value==name { ret error("atlas: duplicate clip "+name) } }
+		regions=new([]SpriteRegion); for frame=frames { region,e=self.Region(frame); if e!=nil { ret error("atlas: clip "+name+": "+e.str()) }; append(regions,region) }
+		clip,e=new SpriteAnimation(regions,durations); if e!=nil { ret error("atlas: clip "+name+": "+e.str()) }; append(self.clipNames,name); append(self.clips,clip); ret nil
+	}
+}
+fn atlasNumbers(value:json.JsonValue,count:int64,integer:bool) []float64,error
+{
+	result=new([]float64); if !value.IsArray() or value.Len()!=count { ret result,error("expected "+count.str()+" numeric values") }
+	for i=0; i<count; i+=1
+	{
+		n=value.At(i); if !n.IsNumber() or !spriteFinite(n.Num()) or (integer and (n.Num()<0 or n.Num()>16384 or math.Floor(n.Num())!=n.Num())) { ret result,error("invalid source pixel coordinate") }; append(result,n.Num())
+	}; ret result,nil
+}
+// ParseAtlas validates all metadata before returning an atlas; the caller owns the texture.
+fn ParseAtlas(texture:Texture,text:string) SpriteAtlas,error
+{
+	root,e=json.Parse(text); if e!=nil { ret nil,error("atlas: "+e.str()) }; if !root.IsObject() { ret nil,error("atlas: manifest must be an object") }
+	density=1.0; d=root.Get("density"); if !d.IsNull() { if !d.IsNumber() { ret nil,error("atlas: invalid density") }; density=d.Num() }
+	atlas,e=new SpriteAtlas(texture,density); if e!=nil { ret nil,e }
+	entries=root.Get("regions"); if !entries.IsArray() or entries.Len()==0 { ret nil,error("atlas: nonempty regions array required") }
+	for i=0; i<entries.Len(); i+=1
+	{
+		entry=entries.At(i); name=entry.Get("name"); label="region "+i.str(); if name.IsString() { label=name.Str() }
+		if !entry.IsObject() or !name.IsString() or !entry.Get("rotated").IsNull() or !entry.Get("trimmed").IsNull() { ret nil,error("atlas: "+label+": expected named unrotated, untrimmed rectangle") }
+		r,e=atlasNumbers(entry.Get("rect"),4,true); if e!=nil { ret nil,error("atlas: "+label+": "+e.str()) }
+		insets=new([]int64); value=entry.Get("insets"); if !value.IsNull() { numbers,e=atlasNumbers(value,4,true); if e!=nil { ret nil,error("atlas: "+label+": "+e.str()) }; for n=numbers { append(insets,int64(n)) } }
+		hx=0.0; hy=0.0; value=entry.Get("hotspot"); if !value.IsNull() { numbers,e=atlasNumbers(value,2,false); if e!=nil { ret nil,error("atlas: "+label+": "+e.str()) }; hx=numbers[0]; hy=numbers[1] }
+		e=atlas.RegisterRegion(name.Str(),int64(r[0]),int64(r[1]),int64(r[2]),int64(r[3]),insets,hx,hy); if e!=nil { ret nil,e }
+	}
+	clips=root.Get("clips"); if !clips.IsNull() and !clips.IsArray() { ret nil,error("atlas: clips must be an array") }
+	for i=0; i<clips.Len(); i+=1
+	{
+		entry=clips.At(i); name=entry.Get("name"); frames=entry.Get("frames"); if !entry.IsObject() or !name.IsString() or !frames.IsArray() { ret nil,error("atlas: clip "+i.str()+": name and frames required") }
+		names=new([]string); durations=new([]float64)
+		for j=0; j<frames.Len(); j+=1
+		{
+			frame=frames.At(j); region=frame.Get("region"); duration=frame.Get("duration"); if !region.IsString() or !duration.IsNumber() { ret nil,error("atlas: clip "+name.Str()+" frame "+j.str()+": region and duration required") }; append(names,region.Str()); append(durations,duration.Num())
+		}; e=atlas.RegisterClip(name.Str(),names,durations); if e!=nil { ret nil,e }
+	}; ret atlas,nil
+}
+// LoadAtlas resolves the manifest image relative to its directory.
+fn LoadAtlas(canvas:Canvas,path:string) SpriteAtlas,error
+{
+	file,e=os.OpenFile(path,"r",0o644); if e!=nil { ret nil,error("atlas: "+e.str()) }; text,e=io.ReadAll(file); ce=file.close(); if e!=nil { ret nil,e }; if ce!=nil { ret nil,ce }
+	root,e=json.Parse(text); if e!=nil { ret nil,error("atlas: "+e.str()) }; image=root.Get("image"); if !image.IsString() or image.Str()=="" { ret nil,error("atlas: image path required") }
+	texture,e=canvas.LoadImage(os.PathJoin(os.Dir(path),image.Str())); if e!=nil { ret nil,error("atlas: image: "+e.str()) }
+	atlas,e=ParseAtlas(texture,text); if e!=nil { texture.Close(); ret nil,e }; ret atlas,nil
+}

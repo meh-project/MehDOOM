@@ -1,0 +1,81 @@
+@dot gui
+@dot window
+@inc test
+@impl objc windowOpen "window/window.m"
+
+class LargeData
+{
+	Created:int64
+	Bound:int64
+	Reversed:bool
+	Start:int64
+	rows:[]Button
+	fn init() { self.rows=new([]Button) }
+	fn Count() int64 { ret 10000 }
+	fn Key(index:int64) string { if self.Reversed { index=9999-index }; ret "item-"+(index+self.Start).str() }
+	fn CreateRow() Control,error { row=new Button(""); append(self.rows,row); self.Created+=1; ret row,nil }
+	fn BindRow(control:Control,index:int64) error
+	{
+		for row=self.rows { if row.Base()==control.Base() { row.SetText(index.str()); row.Base().ID=self.Key(index); self.Bound+=1; ret nil } }
+		ret error("unknown row")
+	}
+}
+fn listPointer(kind:int64,x:float64,y:float64) window.Event
+{ e=new window.Event; e.Kind=kind; e.PointX=x; e.PointY=y; ret e }
+fn testVirtualisedRows(t:test.Tester)
+{
+	app,e=new Application("List checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	list=new ListView; list.RowHeight=20.0; list.Base().Frame=Rectangle(10,10,200,100); list.Base().ID="list"
+	data=new LargeData; t.expect(list.SetDataSource(data)==nil and ui.Root().Add(list)==nil,"attach custom list data")
+	e=ui.Layout(); t.expect(e==nil and data.Created==7 and data.Bound==7,"create visible rows and two overscan rows")
+	consumed,changed,e=ui.Handle(listPointer(window.MouseDown,20,20)); action,ok=ui.NextEvent()
+	t.expect(e==nil and consumed and ok and action.ID=="list" and action.Text=="item-0","selection observes custom row interaction")
+	list.ScrollTo(5000.0); e=ui.Layout()
+	t.expect(e==nil and data.Created<=10,"pin active row while recycling offscreen rows")
+	consumed,changed,e=ui.Handle(listPointer(window.MouseUp,250,200)); action,ok=ui.NextEvent()
+	t.expect(!ok,"offscreen pressed row cancels release")
+	consumed,changed,e=ui.Handle(listPointer(window.MouseDown,250,200)); e=ui.Layout()
+	t.expect(e==nil and data.Created<=10 and data.Bound<30,"creation and binding scale with viewport")
+	t.expect(list.Selected("item-0"),"recycling preserves stable selection identity")
+	list.ScrollTo(0.0); e=ui.Layout(); consumed,changed,e=ui.Handle(listPointer(window.MouseDown,20,20)); consumed,changed,e=ui.Handle(listPointer(window.MouseUp,20,20))
+	found=false
+	for { action,ok=ui.NextEvent(); if !ok { break }; if action.Kind==Activate and action.ID=="item-0" { found=true } }
+	t.expect(e==nil and found,"recycled row binds the original item and accepts a fresh click")
+	data.Reversed=true; list.Refresh(); e=ui.Layout(); t.expect(e==nil and list.Selected("item-0") and data.Created<=11,"model reorder preserves pinned row identity")
+	data.Start=1; list.Refresh(); e=ui.Layout(); t.expect(e==nil and !list.Selected("item-0"),"model removal cancels pinned interaction and stale selection")
+	data.Reversed=false; data.Start=0; list.Refresh(); ui.Layout()
+	list.Multiple=true; list.Select(2,false); list.Select(3,true); t.expect(len(list.SelectedKeys())==2,"multiple selection keeps stable keys")
+	list.Select(2,true); t.expect(!list.Selected("item-2") and list.Selected("item-3"),"extended selection toggles an existing key")
+	list.RowHeight=-1.0; t.expect(ui.Layout()!=nil,"reject negative row height"); list.RowHeight=20.0
+	labels=new([]string); append(labels,"One"); append(labels,"Two")
+	t.expect(list.SetLabels(labels)==nil and ui.Layout()==nil and list.Count()==2,"label shortcut replaces data and cancels active state")
+	icons=new([]Texture); t.expect(list.SetIconLabels(icons,labels)!=nil,"reject mismatched icon labels")
+	empty:Texture=nil; append(icons,empty); append(icons,empty); t.expect(list.SetIconLabels(icons,labels)==nil and ui.Layout()==nil,"icon label shortcut accepts matching data")
+	e=canvas.Begin(window.RGBA(0,0,0,1)); if e==nil { e=ui.Draw() }; if e==nil { e=canvas.Present() }; t.expect(e==nil,"draw virtualised label rows")
+	ui.Close(); app.Close()
+}
+fn testClippedScrolling(t:test.Tester)
+{
+	app,e=new Application("Scroll checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	scroll=new ScrollBox; scroll.Base().Frame=Rectangle(10,10,100,100); scroll.SetExtent(100.0,500.0)
+	button=new Button("Bottom"); button.Base().Frame=Rectangle(0,400,100,28); scroll.Add(button); ui.Root().Add(scroll)
+	e=ui.Layout(); t.expect(e==nil and !gui.Contains(button.Base().Clip,20,420),"ancestor clipping excludes offscreen input")
+	event=listPointer(window.Scroll,20,20); event.ScrollY=-400.0; consumed,changed,e=ui.Handle(event)
+	t.expect(e==nil and consumed and changed and scroll.Y==400.0,"wheel scrolling clamps to extent")
+	e=ui.Layout(); t.expect(button.Base().Bounds.Y==10.0,"scroll offset moves content in root units")
+	consumed,changed,e=ui.Handle(listPointer(window.MouseDown,20,20)); consumed,changed,e=ui.Handle(listPointer(window.MouseUp,20,20)); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Activate,"scrolled content receives transformed input")
+	t.expect(scroll.ScrollTo(0.0,-10.0)==nil and scroll.Y==0.0,"negative offset clamps to start")
+	scroll.SetExtent(-1.0,10.0); t.expect(scroll.ExtentHeight==500.0,"invalid extent preserves scroll state")
+	scroll.SetScrollbars(false,true); e=ui.Layout()
+	consumed,changed,e=ui.Handle(listPointer(window.MouseDown,104,90)); action,ok=ui.NextEvent()
+	t.expect(e==nil and consumed and ok and action.Kind==Change and scroll.Y==350.0,"integrated scrollbar updates scroll model")
+	consumed,changed,e=ui.Handle(listPointer(window.MouseUp,104,90)); action,ok=ui.NextEvent()
+	t.expect(ok and action.Kind==Complete,"scrollbar reports completion")
+	e=canvas.Begin(window.RGBA(0,0,0,1)); if e==nil { e=ui.Draw() }; if e==nil { e=canvas.Present() }; t.expect(e==nil,"draw clipped scroll content and scrollbar")
+	ui.Close(); app.Close()
+}

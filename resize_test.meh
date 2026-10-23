@@ -1,0 +1,29 @@
+@dot window
+@inc test
+@impl objc NativeResizeChecks "tests/resize.m"
+extern fn NativeResizeChecks() error
+
+fn testResize(t:test.Tester)
+{
+	e = NativeResizeChecks()
+	if e != nil { t.fail(e.str()) }
+	else { t.expect(true, "resize modes, retained GPU snapshots, input mapping and zero sizes") }
+	app, e = new Application("Resize API checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	mode, e = canvas.ResizeMode()
+	t.expect(e == nil and mode == ScaleContents, "scale is the default")
+	size, e = canvas.Size()
+	t.expect(e == nil and size.SceneWidth == 1.0 and size.SceneHeight == 0.75 and size.PixelsPerUnit == float64(size.PixelWidth), "initial coordinate reference")
+	t.expect(canvas.SetResizeMode(ExpandCanvas) == nil, "select expansion")
+	mode, e = canvas.ResizeMode()
+	t.expect(e == nil and mode == ExpandCanvas, "read expansion mode")
+	t.expect(canvas.SetResizeMode(999) != nil, "reject invalid mode")
+	mode, e = canvas.ResizeMode()
+	t.expect(e == nil and mode == ExpandCanvas, "invalid mode leaves state intact")
+	app.Close()
+	t.expect(canvas.SetResizeMode(ScaleContents) != nil, "closed canvas rejects mode change")
+	mode, e = canvas.ResizeMode()
+	t.expect(e != nil, "closed canvas rejects mode query")
+}

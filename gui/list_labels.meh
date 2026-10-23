@@ -1,0 +1,38 @@
+@mod gui
+@inc window
+
+class LabelRow
+{
+	box:Box
+	label:Label
+	icon:Icon
+	fn init()
+	{
+		self.box=new Box; self.label=new Label(""); self.icon=new Icon(nil)
+		self.label.Base().Frame=Rectangle(6,5,0,18); self.label.Base().Left=true; self.label.Base().Right=true
+		self.icon.Base().Frame=Rectangle(4,4,20,20); self.box.Add(self.icon); self.box.Add(self.label)
+	}
+	fn Base() Widget { ret self.box.Base() }
+}
+class LabelData
+{
+	labels:[]string
+	icons:[]window.Texture
+	rows:[]LabelRow
+	fn init(labels:[]string,icons:[]window.Texture) { self.labels=labels; self.icons=icons; self.rows=new([]LabelRow) }
+	fn Count() int64 { ret len(self.labels) }
+	fn Key(index:int64) string { ret index.str() }
+	fn CreateRow() Control,error { row=new LabelRow; append(self.rows,row); ret row,nil }
+	fn BindRow(control:Control,index:int64) error
+	{
+		for row=self.rows
+		{
+			if !sameWidget(row.Base(),control.Base()) { continue }
+			row.label.SetText(self.labels[index]); hasIcon=len(self.icons)>0
+			row.icon.Base().SetVisible(hasIcon); x=6.0
+			if hasIcon { row.icon.Base().Image=self.icons[index]; x=30.0 }
+			row.label.Base().Frame=Rectangle(x,5,6,18); ret nil
+		}
+		ret error("gui: unknown label row")
+	}
+}

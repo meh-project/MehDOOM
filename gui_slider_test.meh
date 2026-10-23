@@ -1,0 +1,36 @@
+@dot gui
+@dot window
+@inc test
+@inc math
+@impl objc windowOpen "window/window.m"
+
+fn sliderPointer(kind:int64,x:float64,y:float64) window.Event
+{ event=new window.Event; event.Kind=kind; event.PointX=x; event.PointY=y; ret event }
+fn testSliderThumb(t:test.Tester)
+{
+	app,e=new Application("Slider checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	slider,e=new Slider(0.0,100.0); slider.Base().Frame=Rectangle(10,10,110,28); slider.SetValue(50.0); ui.Root().Add(slider); ui.Layout()
+	consumed,changed,e=ui.Handle(sliderPointer(MouseDown,62,20)); action,ok=ui.NextEvent()
+	t.expect(e==nil and consumed and slider.Value==50.0 and !ok,"grab thumb away from centre without changing value")
+	consumed,changed,e=ui.Handle(sliderPointer(MouseMoved,67,20)); action,ok=ui.NextEvent()
+	t.expect(e==nil and ok and action.Kind==Change and math.Abs(slider.Value-55.0)<0.000001,"thumb moves by pointer displacement")
+	consumed,changed,e=ui.Handle(sliderPointer(MouseUp,72,20)); action,ok=ui.NextEvent(); completion,complete=ui.NextEvent()
+	t.expect(e==nil and ok and complete and action.Kind==Change and completion.Kind==Complete and slider.Value==60.0,"release applies final position before completion")
+	event=new Event; event.Kind=KeyUp; event.Code=124; consumed,changed,e=ui.Handle(event); action,ok=ui.NextEvent(); t.expect(!ok,"unpaired keyboard release emits no completion")
+	event.Kind=KeyDown; consumed,changed,e=ui.Handle(event); action,ok=ui.NextEvent(); t.expect(ok and action.Kind==Change and slider.Value==61.0,"keyboard emits live change")
+	event.Kind=KeyUp; consumed,changed,e=ui.Handle(event); action,ok=ui.NextEvent(); t.expect(ok and action.Kind==Complete,"keyboard gesture reports completion")
+	slider.Orientation=Vertical; slider.Base().Frame=Rectangle(10,10,28,110); slider.SetValue(50.0); ui.Layout()
+	consumed,changed,e=ui.Handle(sliderPointer(MouseDown,20,62)); consumed,changed,e=ui.Handle(sliderPointer(MouseMoved,20,67)); action,ok=ui.NextEvent()
+	t.expect(e==nil and ok and math.Abs(slider.Value-45.0)<0.000001,"vertical slider increases towards the top")
+	slider.Base().SetEnabled(false); action,ok=ui.NextEvent(); t.expect(!slider.Base().Pressed and !ok,"disabling cancels active adjustment without completion")
+	root,e=ui.AddRoot(SceneUnits); scene,e=new Slider(0.0,1.0); scene.Base().Frame=Rectangle(0.1,0.1,0.5,0.1); root.Add(scene); ui.Layout()
+	span=scene.thumbSpan(scene.Base()); t.expect(span>0 and span<0.1 and span==ui.PointLength(10.0,scene.Base()),"scene thumb dimensions use ten AppKit points")
+	canvas.SetResizeMode(ExpandCanvas); ui.Layout(); t.expect(scene.thumbSpan(scene.Base())==ui.PointLength(10.0,scene.Base()),"expanded scene preserves point thumb size")
+	slider.Base().SetEnabled(true); slider.Orientation=Horizontal; slider.Base().Frame=Rectangle(10,10,110,28); slider.SetValue(50.0); ui.Layout()
+	consumed,changed,e=ui.Handle(sliderPointer(MouseDown,65,20)); consumed,changed,e=ui.Handle(sliderPointer(MouseUp,400,300))
+	completed=false
+	for { action,ok=ui.NextEvent(); if !ok { break }; if action.Kind==Complete { completed=true } }
+	t.expect(e==nil and consumed and completed and slider.Value==100.0 and !slider.Base().Pressed,"captured slider completes release outside canvas")
+	ui.Close(); app.Close()
+}

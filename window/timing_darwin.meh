@@ -1,0 +1,23 @@
+@mod window
+
+// MonotonicTime returns seconds in the display link's monotonic time domain.
+extern fn MonotonicTime() float64
+extern fn windowStartFrames(handle:uint64) error
+extern fn windowStopFrames(handle:uint64)
+
+// Clock measures elapsed seconds without wall-clock adjustments.
+class Clock
+{
+	start:float64
+	previous:float64
+	fn init() { self.Reset() }
+	fn Reset() { self.start = MonotonicTime(); self.previous = self.start }
+	fn Elapsed() float64 { ret MonotonicTime() - self.start }
+	fn Tick() float64
+	{
+		now = MonotonicTime()
+		elapsed = now - self.previous
+		self.previous = now
+		ret elapsed
+	}
+}

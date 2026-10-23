@@ -1,0 +1,34 @@
+@dot window
+@inc image
+@inc test
+@impl objc windowOpen "tests/canvas.m"
+
+fn testAtlas(t:test.Tester)
+{
+	app,e=new Application("Atlas checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	img,e=image.New(12,12); texture,e=canvas.UploadImage(img)
+	sheet,e=GridSheet(texture,4,4,1,1,2,2); t.expect(e==nil and sheet.Count()==4,"grid margins and spacing")
+	region,e=sheet.Frame(3); t.expect(e==nil and region.x==7 and region.y==7,"row-major spaced grid coordinates")
+	bad,e=GridSheet(texture,4,4,1,1,1,2); t.expect(e!=nil,"reject incomplete grid")
+	manifest="{\"density\":2,\"regions\":[{\"name\":\"red\",\"rect\":[0,0,4,4],\"hotspot\":[2,2],\"insets\":[1,1,1,1]},{\"name\":\"blue\",\"rect\":[4,0,4,4]}],\"clips\":[{\"name\":\"blink\",\"frames\":[{\"region\":\"red\",\"duration\":0.1},{\"region\":\"blue\",\"duration\":0.2}]}]}"
+	atlas,e=ParseAtlas(texture,manifest); t.expect(e==nil,"parse complete atlas")
+	if e==nil
+	{
+		region,e=atlas.Region("red"); t.expect(e==nil and region.PointWidth()==2 and region.hotspotX==2,"density converts points, preserves pixel hotspot")
+		clip,e=atlas.Clip("blink"); a,e=new AnimationPlayer(clip,true); b,e=new AnimationPlayer(clip,true); changed,e=a.Update(0.1)
+		t.expect(e==nil and a.FrameIndex()==1 and b.FrameIndex()==0,"shared clips have independent playback")
+		copy=region.Insets(); copy[0]=3; t.expect(region.insets[0]==1,"insets are copied on query")
+		t.expect(atlas.RegisterRegion("red",0,0,1,1,new([]int64),0,0)!=nil,"duplicate region rejected")
+	}
+	invalid=new([]string)
+	append(invalid,"{\"density\":0,\"regions\":[]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0,0,13,1]}]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0.5,0,1,1]}]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0,0,4,4],\"insets\":[3,0,3,0]}]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0,0,4,4],\"hotspot\":[4,0]}]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0,0,4,4],\"rotated\":true}]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0,0,4,4]}],\"clips\":[{\"name\":\"bad\",\"frames\":[{\"region\":\"missing\",\"duration\":1}]}]}")
+	append(invalid,"{\"regions\":[{\"name\":\"bad\",\"rect\":[0,0,4,4]}],\"clips\":[{\"name\":\"bad\",\"frames\":[{\"region\":\"bad\",\"duration\":0}]}]}")
+	for text=invalid { badAtlas,e=ParseAtlas(texture,text); t.expect(e!=nil and badAtlas==nil,"malformed atlas never published") }
+	texture.Close(); app.Close()
+}

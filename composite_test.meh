@@ -1,0 +1,57 @@
+@dot window
+@inc test
+@inc image
+@impl objc NativeCompositeChecks "tests/composite.m"
+extern fn NativeCompositeChecks() error
+
+fn testCompositing(t:test.Tester)
+{
+	app, e = new Application("Compositing checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	img, e = image.New(1, 1)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	pixels = img.Pixels()
+	for i = 0; i < 4; i += 1 { pixels[i] = 255 }
+	texture, e = canvas.UploadImage(img)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	region, e = texture.FullRegion()
+	sprite, e = new Sprite(region, 0.2, 0.2)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	t.expect(sprite.Tint() == RGBA(1.0, 1.0, 1.0, 1.0) and sprite.Compositing() == CompositeSourceOver, "default sprite style preserves sampling")
+	tint = RGBA(0.5, 0.8, 1.0, 0.6)
+	t.expect(sprite.SetTint(tint) == nil and sprite.Tint() == tint, "set tint and opacity")
+	t.expect(sprite.SetTint(RGBA(nan(), 1.0, 1.0, 1.0)) != nil and sprite.Tint() == tint, "nonfinite tint preserves previous style")
+	t.expect(sprite.SetTint(RGBA(1.1, 1.0, 1.0, 1.0)) != nil and sprite.Tint() == tint, "invalid tint range preserves previous style")
+	t.expect(sprite.SetCompositing(CompositeSourceIn) == nil and sprite.Compositing() == CompositeSourceIn, "select alpha mask mode")
+	t.expect(sprite.SetCompositing(99) != nil and sprite.Compositing() == CompositeSourceIn, "invalid mode preserves previous style")
+	engine, e = new SpriteEngine(canvas)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	engine.Add(sprite)
+	canvas.Begin(RGBA(0.1, 0.2, 0.3, 0.4))
+	t.expect(engine.Draw() == nil, "submit styled sprite")
+	sorts = engine.sortCount
+	sprite.SetTint(RGBA(1.0, 0.5, 0.5, 0.5))
+	sprite.SetCompositing(CompositeAdd)
+	t.expect(engine.Draw() == nil and engine.sortCount == sorts, "style changes do not sort layers")
+	font, e = DefaultFont(0.03)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	layout, e = font.Layout("Tint 😀", new TextOptions)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	options = new TextDrawOptions
+	options.TintColourGlyphs = true
+	options.Compositing = CompositeAdd
+	t.expect(canvas.DrawTextWithOptions(layout, 0.1, 0.1, tint, options) == nil, "tint ordinary and colour glyphs with alpha compositing")
+	options.Compositing = -1
+	t.expect(canvas.DrawTextWithOptions(layout, 0.1, 0.1, tint, options) != nil, "reject invalid text mode")
+	t.expect(canvas.Present() == nil, "present mixed text and sprite styles")
+	app.Close()
+}
+
+fn testCompositingGPU(t:test.Tester)
+{
+	e = NativeCompositeChecks()
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "all alpha modes, sprite and text tint, immutable styles, ordering and GPU readback")
+}

@@ -1,0 +1,8 @@
+// An integer literal assigned to a float field must be converted to valid IR.
+struct Position { X:float64 }
+fn main()
+{
+	point=new Position
+	point.X=30
+	println("{}",point.X)
+}

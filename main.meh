@@ -1,0 +1,18 @@
+@dot window
+@link darwin framework AppKit
+@impl objc windowOpen "window/window.m"
+
+fn main()
+{
+	app, e = new Application("MehDOOM", 960, 720, true)
+	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	canvas, e = app.Canvas()
+	if e == nil { e = canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0)) }
+	if e == nil { e = canvas.Present() }
+	if e != nil { eprintln("mehdoom: " + e.str()); app.Close(); exit(1) }
+	for
+	{
+		event = app.Next()
+		if event.Kind == WindowClosed { app.Close(); ret }
+	}
+}

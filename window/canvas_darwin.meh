@@ -1,0 +1,229 @@
+@mod window
+@inc image
+@inc canvaspng
+@inc jpeg
+@inc os
+@inc io
+@link darwin framework Metal
+@link darwin framework QuartzCore
+
+extern fn canvasOpen(handle:uint64) error
+extern fn canvasSize(handle:uint64) int64, int64, error
+extern fn canvasLayout(handle:uint64) float64, float64, float64, float64, float64, error
+extern fn canvasSetResizeMode(handle:uint64, mode:int64) error
+extern fn canvasResizeMode(handle:uint64) int64, error
+extern fn canvasBegin(handle:uint64, r:float64, g:float64, b:float64, a:float64) error
+extern fn canvasDraw(handle:uint64, kind:int64, x1:float64, y1:float64, x2:float64, y2:float64, x3:float64, y3:float64, thickness:float64, r:float64, g:float64, b:float64, a:float64) error
+extern fn canvasPresent(handle:uint64) error
+extern fn canvasUpload(handle:uint64, width:int64, height:int64, pixels:[]byte) uint64, error
+extern fn canvasImage(handle:uint64, texture:uint64, x:float64, y:float64, width:float64, height:float64) error
+extern fn canvasTextureClose(handle:uint64, texture:uint64)
+extern fn canvasTextureSize(handle:uint64, texture:uint64) int64, int64
+
+extern fn canvasGradient(handle:uint64, x:float64, y:float64, width:float64, height:float64, ax:float64, ay:float64, dx:float64, dy:float64, radial:bool, positions:[]float64, colours:[]float64, mode:int64) error
+extern fn canvasStage(handle:uint64) error
+extern fn canvasFinishStage(handle:uint64, commit:bool) error
+extern fn canvasSpace(handle:uint64, space:int64, x:float64, y:float64, width:float64, height:float64) error
+extern fn canvasPoints(handle:uint64) float64, float64, float64, error
+
+// Colour contains straight-alpha sRGB components in [0, 1].
+struct Colour
+{
+	R:float64
+	G:float64
+	B:float64
+	A:float64
+}
+
+fn RGBA(r:float64, g:float64, b:float64, a:float64) Colour
+{
+	c = new Colour
+	c.R = r
+	c.G = g
+	c.B = b
+	c.A = a
+	ret c
+}
+
+// ScaleContents fits the initial canvas proportions into the drawable.
+const ScaleContents:int64 = 0
+// ExpandCanvas preserves content size while the visible canvas grows.
+const ExpandCanvas:int64 = 1
+
+struct CanvasSize
+{
+	SceneWidth:float64
+	SceneHeight:float64
+	PixelWidth:int64
+	PixelHeight:int64
+	PixelsPerUnit:float64
+	OffsetX:float64
+	OffsetY:float64
+}
+
+// Canvas is borrowed from its application and uses top-left scene coordinates.
+class Canvas
+{
+	handle:uint64
+
+	fn Gradient(x:float64, y:float64, width:float64, height:float64, ax:float64, ay:float64, dx:float64, dy:float64, radial:bool, positions:[]float64, colours:[]float64, mode:int64) error
+	{ ret canvasGradient(self.handle,x,y,width,height,ax,ay,dx,dy,radial,positions,colours,mode) }
+	fn Stage() error { ret canvasStage(self.handle) }
+	fn FinishStage(commit:bool) error { ret canvasFinishStage(self.handle, commit) }
+	fn Space(space:int64, x:float64, y:float64, width:float64, height:float64) error
+	{ ret canvasSpace(self.handle, space, x, y, width, height) }
+	fn Points() float64, float64, float64, error { ret canvasPoints(self.handle) }
+
+	fn Size() CanvasSize, error
+	{
+		w, h, e = canvasSize(self.handle)
+		s = new CanvasSize
+		if e != nil { ret s, e }
+		width, height, scale, x, y, e = canvasLayout(self.handle)
+		s.SceneWidth = width
+		s.SceneHeight = height
+		s.PixelsPerUnit = scale
+		s.OffsetX = x
+		s.OffsetY = y
+		s.PixelWidth = w
+		s.PixelHeight = h
+		ret s, e
+	}
+
+	// SetResizeMode changes retained rendering and input coordinates together.
+	fn SetResizeMode(mode:int64) error { ret canvasSetResizeMode(self.handle, mode) }
+	fn ResizeMode() int64, error { ret canvasResizeMode(self.handle) }
+
+	fn Begin(c:Colour) error
+	{
+		ret canvasBegin(self.handle, c.R, c.G, c.B, c.A)
+	}
+
+	fn Line(x1:float64, y1:float64, x2:float64, y2:float64, thickness:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 1, x1, y1, x2, y2, 0.0, 0.0, thickness, c.R, c.G, c.B, c.A)
+	}
+
+	fn FillRect(x:float64, y:float64, width:float64, height:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 2, x, y, width, height, 0.0, 0.0, 0.0, c.R, c.G, c.B, c.A)
+	}
+
+	fn StrokeRect(x:float64, y:float64, width:float64, height:float64, thickness:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 3, x, y, width, height, 0.0, 0.0, thickness, c.R, c.G, c.B, c.A)
+	}
+
+	fn FillCircle(x:float64, y:float64, radius:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 4, x, y, radius, 0.0, 0.0, 0.0, 0.0, c.R, c.G, c.B, c.A)
+	}
+
+	fn StrokeCircle(x:float64, y:float64, radius:float64, thickness:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 5, x, y, radius, 0.0, 0.0, 0.0, thickness, c.R, c.G, c.B, c.A)
+	}
+
+	fn FillTriangle(x1:float64, y1:float64, x2:float64, y2:float64, x3:float64, y3:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 6, x1, y1, x2, y2, x3, y3, 0.0, c.R, c.G, c.B, c.A)
+	}
+
+	fn StrokeTriangle(x1:float64, y1:float64, x2:float64, y2:float64, x3:float64, y3:float64, thickness:float64, c:Colour) error
+	{
+		ret canvasDraw(self.handle, 7, x1, y1, x2, y2, x3, y3, thickness, c.R, c.G, c.B, c.A)
+	}
+
+	fn Present() error { ret canvasPresent(self.handle) }
+
+	// DrawText places the logical layout origin at a top-left scene position.
+	fn DrawText(layout:TextLayout, x:float64, y:float64, c:Colour) error
+	{
+		if layout == nil { ret error("text: layout is nil") }
+		ret canvasText(self.handle, layout.handle, x, y, c.R, c.G, c.B, c.A)
+	}
+
+	// DrawTextWithOptions selects compositing and optional colour-glyph tinting.
+	fn DrawTextWithOptions(layout:TextLayout, x:float64, y:float64, c:Colour, options:TextDrawOptions) error
+	{
+		if layout == nil { ret error("text: layout is nil") }
+		ret canvasTextStyle(self.handle, layout.handle, x, y, c.R, c.G, c.B, c.A, options.Compositing, options.TintColourGlyphs)
+	}
+
+	fn UploadImage(img:image.Image) Texture, error
+	{
+		if img == nil { ret nil, error("canvas: image is nil") }
+		id, e = canvasUpload(self.handle, img.Width(), img.Height(), img.Pixels())
+		if e != nil { ret nil, e }
+		t = new Texture
+		t.handle = self.handle
+		t.id = id
+		ret t, nil
+	}
+
+	fn LoadImage(path:string) Texture, error
+	{
+		f, e = os.OpenFile(path, "r", 0o644)
+		if e != nil { ret nil, e }
+		data, e = io.ReadAllBytes(f)
+		ce = f.close()
+		if e != nil { ret nil, e }
+		if ce != nil { ret nil, ce }
+		img:image.Image
+		if len(data) >= 8 and data[0] == 137 and data[1] == 80 and data[2] == 78 and data[3] == 71 and data[4] == 13 and data[5] == 10 and data[6] == 26 and data[7] == 10
+		{ img, e = canvaspng.Decode(data) }
+		else if len(data) >= 3 and data[0] == 255 and data[1] == 216 and data[2] == 255
+		{
+			img, e = jpeg.Decode(data)
+			if e != nil { ret nil, error("canvas: JPEG decoding failed") }
+		}
+		else { ret nil, error("canvas: expected a PNG or JPEG file signature") }
+		if e != nil { ret nil, e }
+		texture, e = self.UploadImage(img)
+		ret texture, e
+	}
+
+	fn DrawImage(t:Texture, x:float64, y:float64, width:float64, height:float64) error
+	{
+		if t == nil or t.handle != self.handle { ret error("canvas: invalid texture") }
+		ret canvasImage(self.handle, t.id, x, y, width, height)
+	}
+}
+
+// Texture owns an uploaded image; retained scenes keep its GPU storage alive.
+class Texture
+{
+	handle:uint64
+	id:uint64
+	fn Width() int64 { w, h = canvasTextureSize(self.handle, self.id); ret w }
+	fn Height() int64 { w, h = canvasTextureSize(self.handle, self.id); ret h }
+	fn FullRegion() SpriteRegion, error { ret self.Region(0, 0, self.Width(), self.Height()) }
+	fn Region(x:int64, y:int64, width:int64, height:int64) SpriteRegion, error
+	{
+		w = self.Width()
+		h = self.Height()
+		if w <= 0 or h <= 0 or x < 0 or y < 0 or width <= 0 or height <= 0 or width > w or height > h or x > w - width or y > h - height
+		{ ret nil, error("sprite: region must fit an open texture") }
+		r = new SpriteRegion
+		r.texture = self
+		r.x = x
+		r.y = y
+		r.width = width
+		r.height = height
+		r.textureWidth = w
+		r.textureHeight = h
+		ret r, nil
+	}
+	fn Close() { canvasTextureClose(self.handle, self.id); self.id = 0 }
+	fn deinit() { canvasTextureClose(self.handle, self.id) }
+}
+
+extern fn canvasCapture(handle:uint64,units:int64,x:float64,y:float64,width:float64,height:float64) uint64
+extend class Canvas
+{
+	// Capture copies a rectangle of the last presented scene into an owned texture.
+	fn Capture(units:int64,x:float64,y:float64,width:float64,height:float64) Texture,error
+	{
+		id=canvasCapture(self.handle,units,x,y,width,height); if id==0 { ret nil,error("canvas: snapshot requires a visible rectangle of a presented scene") }; texture=new Texture; texture.handle=self.handle; texture.id=id; ret texture,nil
+	}
+}

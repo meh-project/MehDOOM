@@ -1,0 +1,13 @@
+@inc mehk
+
+fn targets()
+{
+	p = mehk.Project("local/mehdoom")
+	b = p.Binary("mehdoom")
+	b.Source("main.meh")
+	b.Framework("AppKit")
+	p.Document("README.md")
+	p.Document("LICENSE")
+	p.Document("NOTICE.md")
+	mehk.AddProject(p)
+}

@@ -1,0 +1,131 @@
+@mod window
+@inc math
+
+// SpriteAnimation retains copied regions and cached cumulative durations.
+class SpriteAnimation
+{
+	regions:[]SpriteRegion
+	ends:[]float64
+	duration:float64
+	handle:uint64
+	fn init(regions:[]SpriteRegion, durations:[]float64) error
+	{
+		if len(regions) == 0 or len(regions) != len(durations) { ret error("animation: matching nonempty lists are required") }
+		self.regions = new([]SpriteRegion)
+		self.ends = new([]float64)
+		for i = 0; i < len(regions); i += 1
+		{
+			r = regions[i]
+			if r == nil or r.texture == nil or r.texture.Width() == 0 { ret error("animation: regions require open textures") }
+			if i == 0 { self.handle = r.texture.handle }
+			if r.texture.handle != self.handle { ret error("animation: regions belong to different canvases") }
+			d = durations[i]
+			total = self.duration + d
+			if !spriteFinite(d) or d <= 0 or !spriteFinite(total) or total <= self.duration { ret error("animation: durations and total must be finite, positive and representable") }
+			append(self.regions, r)
+			append(self.ends, total)
+			self.duration = total
+		}
+		ret nil
+	}
+	fn Count() int64 { ret len(self.regions) }
+	fn Duration() float64 { ret self.duration }
+}
+
+// AnimationPlayer advances a shared clip independently of any rendering consumer.
+class AnimationPlayer
+{
+	animation:SpriteAnimation
+	loop:bool
+	position:float64
+	index:int64
+	running:bool
+	finished:bool
+	fn init(animation:SpriteAnimation,loop:bool) error
+	{
+		if animation==nil { ret error("animation: clip is nil") }; self.animation=animation; self.loop=loop; ret self.Restart()
+	}
+	fn Region() SpriteRegion { ret self.animation.regions[self.index] }
+	fn Update(elapsedSeconds:float64) bool, error
+	{
+		if !spriteFinite(elapsedSeconds) or elapsedSeconds < 0 { ret false, error("animation: elapsed seconds must be finite and nonnegative") }
+		if !self.running { ret false, nil }
+		if self.Region().texture.Width()==0 { ret false,error("animation: texture is closed") }
+		position = self.position
+		finished = false
+		if self.loop
+		{
+			// Reduce before adding, avoiding overflow even for huge elapsed times.
+			step = math.Fmod(elapsedSeconds, self.animation.duration)
+			remaining = self.animation.duration - position
+			if step >= remaining { position = step - remaining }
+			else { position += step }
+			if position >= self.animation.duration { position = 0.0 }
+		}
+		else
+		{
+			if elapsedSeconds >= self.animation.duration - position { position = self.animation.duration; finished = true }
+			else { position += elapsedSeconds }
+		}
+		low:int64 = 0
+		high = self.animation.Count()
+		for low < high
+		{
+			mid = low + (high - low) / 2
+			if position < self.animation.ends[mid] { high = mid }
+			else { low = mid + 1 }
+		}
+		if low == self.animation.Count() { low -= 1 }
+		region = self.animation.regions[low]
+		if region.texture.Width()==0 { ret false,error("animation: texture is closed") }
+		changed = self.index != low
+		self.position = position
+		self.index = low
+		self.finished = finished
+		self.running = !finished
+		ret changed, nil
+	}
+	fn Pause() { self.running = false }
+	fn Resume() { if !self.finished { self.running = true } }
+	fn Restart() error
+	{
+		if self.animation.regions[0].texture.Width()==0 { ret error("animation: texture is closed") }
+		self.position = 0.0
+		self.index = 0
+		self.finished = false
+		self.running = true
+		ret nil
+	}
+	fn FrameIndex() int64 { ret self.index }
+	fn Running() bool { ret self.running }
+	fn Finished() bool { ret self.finished }
+}
+
+// SpritePlayer binds reusable playback to a sprite, preserving the sprite API.
+class SpritePlayer
+{
+	sprite:Sprite
+	animation:SpriteAnimation
+	playback:AnimationPlayer
+	fn init(sprite:Sprite,animation:SpriteAnimation,loop:bool) error
+	{
+		if sprite==nil or animation==nil or sprite.region.texture.handle!=animation.handle { ret error("animation: sprite and animation must share a canvas") }
+		self.sprite=sprite; self.animation=animation; player,e=new AnimationPlayer(animation,loop); if e!=nil { ret e }; self.playback=player; ret self.Restart()
+	}
+	fn Update(elapsedSeconds:float64) bool,error
+	{
+		if !self.playback.Running() { ret self.playback.Update(elapsedSeconds) }; if self.sprite.region.texture.handle!=self.animation.handle { ret false,error("animation: sprite canvas changed") }
+		before=self.sprite.Region(); changed,e=self.playback.Update(elapsedSeconds); if e!=nil { ret false,e }
+		e=self.sprite.SetRegion(self.playback.Region()); ret before!=self.sprite.Region(),e
+	}
+	fn Pause() { self.playback.Pause() }
+	fn Resume() { self.playback.Resume() }
+	fn Restart() error
+	{
+		if self.sprite.region.texture.handle!=self.animation.handle { ret error("animation: sprite canvas changed") }
+		e=self.sprite.SetRegion(self.animation.regions[0]); if e!=nil { ret e }; ret self.playback.Restart()
+	}
+	fn FrameIndex() int64 { ret self.playback.FrameIndex() }
+	fn Running() bool { ret self.playback.Running() }
+	fn Finished() bool { ret self.playback.Finished() }
+}

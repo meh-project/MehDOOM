@@ -1,0 +1,202 @@
+@mod gui
+@inc window
+
+// Widget supplies shared state; control-specific methods live on small interfaces.
+class Widget
+{
+	ID:string
+	nativeID:uint64
+	nativeEditor:uint64
+	Frame:Rect
+	ContentWidth:bool
+	ContentHeight:bool
+	defaultWidth:float64
+	defaultHeight:float64
+	Bounds:Rect
+	Clip:Rect
+	Visible:bool
+	Enabled:bool
+	ClipChildren:bool
+	LayoutClip:bool
+	Hovered:bool
+	Pressed:bool
+	Focused:bool
+	Selected:bool
+	Tooltip:string
+	Cursor:Cursor
+	Paint:BackgroundPaint
+	Styles:StateStyles
+	Padding:float64
+	defaultPadding:float64
+	Margin:float64
+	MinWidth:float64
+	MinHeight:float64
+	MaxWidth:float64
+	MaxHeight:float64
+	Fill:float64
+	Left:bool
+	Right:bool
+	Top:bool
+	Bottom:bool
+	CentreX:bool
+	CentreY:bool
+	Units:int64
+	Background:window.Colour
+	Border:window.Colour
+	BorderWidth:float64
+	Foreground:window.Colour
+	Image:window.Texture
+	Region:window.SpriteRegion
+	Animation:window.SpriteAnimation
+	assetPaint:ImagePaint
+	assetClip:window.SpriteAnimation
+	assetPlayer:window.AnimationPlayer
+	assetState:int64
+	assetUsed:bool
+	children:[]Control
+	parent:weak Widget
+	owner:weak GUI
+	input:InputBehaviour
+	focus:FocusBehaviour
+	scroll:ScrollBehaviour
+	drawable:Drawable
+	layout:Layout
+	sizing:SizeBehaviour
+	AccessibleLabel:string
+	accessibility:AccessibilityProvider
+	drag:DragSource
+	drop:DropTarget
+	observer:PointerObserver
+	attachment:AttachmentBehaviour
+	closing:CloseBehaviour
+	reset:ResetBehaviour
+	nativeInput:NativeInputBehaviour
+	fn init()
+	{
+		self.Frame=new Rect; self.Bounds=new Rect; self.Clip=new Rect;
+		self.Background=new window.Colour; self.Border=new window.Colour;
+		self.Visible=true; self.Enabled=true
+		self.children=new([]Control)
+		self.Foreground=window.RGBA(0.92,0.93,0.96,1.0)
+	}
+	fn Children() []Control { result=new([]Control); for child=self.children { append(result,child) }; ret result }
+	fn contains(widget:Widget) bool
+	{
+		if sameWidget(self,widget) { ret true }
+		for child=self.children { if child.Base().contains(widget) { ret true } }
+		ret false
+	}
+	fn Add(child:Control) error
+	{
+		if child == nil { ret error("gui: nil child") }
+		w=child.Base(); if w == nil or w.parent != nil or w.owner != nil { ret error("gui: child is already attached") }
+		if self.contains(w) or w.contains(self) { ret error("gui: composition cycle") }
+		w.parent=self; w.adopt(self.owner,self.Units); append(self.children,child); ret nil
+	}
+	fn Remove(child:Control) error
+	{
+		if child==nil or child.Base()==nil { ret error("gui: nil child") }
+		found=false; remaining=new([]Control)
+		for candidate=self.children
+		{
+			if sameWidget(candidate.Base(),child.Base()) { found=true } else { append(remaining,candidate) }
+		}
+		if !found { ret error("gui: child is not attached here") }
+		w=child.Base(); w.cancelTree(); w.adopt(nil,w.Units); w.parent=nil; self.children=remaining; ret nil
+	}
+	fn Clear() { for child=self.children { w=child.Base(); w.cancelTree(); w.adopt(nil,w.Units); w.parent=nil }; self.children=new([]Control) }
+	fn AttachBehaviour(behaviour:InputBehaviour)
+	{ self.input=behaviour }
+	fn AttachLayout(layout:Layout) { self.layout=layout }
+	fn AttachSizing(sizing:SizeBehaviour) { self.sizing=sizing }
+	fn AttachDrawable(drawable:Drawable) { self.drawable=drawable }
+	fn AttachFocus(focus:FocusBehaviour) { self.focus=focus }
+	fn AttachScroll(scroll:ScrollBehaviour) { self.scroll=scroll }
+	fn AttachAccessibility(provider:AccessibilityProvider) { self.accessibility=provider }
+	fn SetPadding(value:float64) error { if !finite(value) or value<0 { ret error("gui: invalid padding") }; self.defaultPadding=0.0; self.Padding=value; ret nil }
+	fn SetVisible(value:bool) { self.Visible=value; if !value { self.cancelTree() } }
+	fn SetEnabled(value:bool) { self.Enabled=value; if !value { self.cancelTree() } }
+	fn Emit(kind:int64,value:float64,text:string)
+	{
+		if self.owner == nil { ret }
+		e=new GUIEvent; e.Kind=kind; e.ID=self.ID; e.Widget=self; e.Value=value; e.Text=text
+		append(self.owner.events,e)
+	}
+	fn adopt(owner:GUI,units:int64)
+	{
+		previous=self.owner; if previous!=owner { self.nativeID=0 }; self.owner=owner; self.Units=units
+		if owner!=nil and self.nativeID==0 { self.nativeID=owner.nextID; owner.nextID+=1 }
+		if self.attachment!=nil { self.attachment.Attached(self) }
+		for child=self.children { child.Base().adopt(owner,units) }
+	}
+	fn releaseBehaviours()
+	{
+		for child=self.children { child.Base().releaseBehaviours() }; if self.closing!=nil { self.closing.Close() }
+		self.Paint=nil; self.Styles=nil; self.assetPaint=nil; self.assetPlayer=nil; self.assetClip=nil; self.Region=nil; self.Animation=nil; self.input=nil; self.focus=nil; self.scroll=nil; self.drawable=nil; self.layout=nil; self.sizing=nil; self.accessibility=nil; self.drag=nil; self.drop=nil; self.observer=nil; self.attachment=nil; self.closing=nil; self.reset=nil; self.nativeInput=nil
+		
+	}
+	fn cancelTree()
+	{
+		if self.input != nil { self.input.Cancel(self) }
+		self.Pressed=false; self.Hovered=false
+		if self.owner != nil { self.owner.cancel(self) }
+		for child=self.children { child.Base().cancelTree() }
+	}
+	fn available() bool
+	{
+		p=self
+		for p != nil { if !p.Visible or !p.Enabled { ret false }; p=p.parent }
+		ret self.owner != nil
+	}
+}
+
+class Box
+{
+	widget:Widget
+	fn init() { self.widget=new Widget }
+	fn Base() Widget { ret self.widget }
+	fn Add(child:Control) error { ret self.widget.Add(child) }
+	fn Remove(child:Control) error { ret self.widget.Remove(child) }
+	fn Clear() { self.widget.Clear() }
+}
+
+fn validateGeometry(w:Widget) error
+{
+	r=w.Frame
+	if !finite(r.X) or !finite(r.Y) or !finite(r.Width) or !finite(r.Height) or r.Width<0 or r.Height<0 { ret error("gui: invalid frame") }
+	if !finite(w.Padding) or w.Padding<0 or !finite(w.Margin) or w.Margin<0 or !finite(w.Fill) or w.Fill<0 { ret error("gui: invalid spacing or fill weight") }
+	if !finite(w.MinWidth) or !finite(w.MinHeight) or !finite(w.MaxWidth) or !finite(w.MaxHeight) or w.MinWidth<0 or w.MinHeight<0 or w.MaxWidth<0 or w.MaxHeight<0 { ret error("gui: invalid size limits") }
+	if (w.MaxWidth>0 and w.MaxWidth<w.MinWidth) or (w.MaxHeight>0 and w.MaxHeight<w.MinHeight) { ret error("gui: maximum size below minimum") }; ret nil
+}
+
+extend class Widget
+{
+	fn resetTransient()
+	{
+		self.cancelTree(); if self.reset!=nil { self.reset.Reset(self) }; self.Focused=false; self.Hovered=false; self.Pressed=false; self.Selected=false
+		for child=self.children { child.Base().resetTransient() }
+	}
+}
+
+fn padding(widget:Widget) float64
+{
+	if widget.Padding!=0 or widget.defaultPadding==0 { ret widget.Padding }
+	if widget.owner!=nil { ret widget.owner.PointLength(widget.defaultPadding,widget) }; ret widget.defaultPadding
+}
+
+extend class Widget
+{
+	fn visualState() int64
+	{
+		if !enabled(self) { ret 4 }; if self.Pressed { ret 2 }; if self.Focused { ret 3 }; if self.Hovered { ret 1 }; ret 0
+	}
+	fn assetRegion(region:window.SpriteRegion,clip:window.SpriteAnimation) window.SpriteRegion,error
+	{
+		self.assetUsed=true; state=self.visualState()
+		if clip==nil { self.assetPlayer=nil; self.assetClip=nil; self.assetState=state; ret region,nil }
+		if self.assetClip!=clip or self.assetPlayer==nil or self.assetState!=state
+		{
+			player,e=new window.AnimationPlayer(clip,true); if e!=nil { ret nil,e }; self.assetPlayer=player; self.assetClip=clip; self.assetState=state
+		}; ret self.assetPlayer.Region(),nil
+	}
+}

@@ -1,0 +1,134 @@
+@dot gui
+@dot window
+@inc image
+@inc test
+@impl objc windowOpen "tests/assets.m"
+extern fn NativePaintPixel(handle:uint64,x:int64,y:int64,r:int64,g:int64,b:int64) bool
+extern fn NativeCursorGeometry(handle:uint64,width:float64,height:float64,x:float64,y:float64,frames:int64) bool
+extern fn NativeCursorAnimation(gui:uint64,cursor:uint64) bool
+extern fn NativeCursorCleanup(gui:uint64,cursor:uint64) bool
+extern fn NativeSoftwarePointer(gui:uint64,cursor:uint64) bool
+extern fn NativePointerTimestamp(gui:uint64) bool
+extern fn NativeGUIHidden(gui:uint64,hidden:bool)
+
+fn assetDraw(canvas:Canvas,ui:GUI) error
+{ e=canvas.Begin(window.RGBA(0,0,0,1)); if e==nil { e=ui.Draw() }; if e==nil { e=canvas.Present() }; if e!=nil { eprintln(e.str()) }; ret e }
+fn testGUIAssets(t:test.Tester)
+{
+	app,e=new Application("GUI atlas checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas)
+	img,e=image.New(6,3); pixels=img.Pixels()
+	for y=0; y<3; y+=1 { for x=0; x<6; x+=1 { offset=(y*6+x)*4; if x<3 { pixels[offset]=255 }; if x>=3 { pixels[offset+2]=255 }; pixels[offset+3]=255 } }
+	texture,e=canvas.UploadImage(img); atlas,e=new SpriteAtlas(texture,1.0); insets=new([]int64); for i=0; i<4; i+=1 { append(insets,1) }
+	atlas.RegisterRegion("red",0,0,3,3,insets,1,1); atlas.RegisterRegion("blue",3,0,3,3,insets,1,1); red,e=atlas.Region("red"); blue,e=atlas.Region("blue")
+	regions=new([]SpriteRegion); append(regions,red); append(regions,blue); durations=new([]float64); append(durations,0.1); append(durations,0.2); clip,e=new SpriteAnimation(regions,durations)
+	box=new Box; box.Base().Frame=Rectangle(20,20,100,100); box.Base().Paint=RegionPaint(red); ui.Root().Add(box); e=assetDraw(canvas,ui)
+	t.expect(e==nil and NativePaintPixel(canvas.handle,119,50,255,0,0),"scaled crop clamps edge sampling inside atlas frame")
+	skin=new NineSlicePaint(red); box.Base().Paint=skin; e=assetDraw(canvas,ui)
+	t.expect(e==nil and NativePaintPixel(canvas.handle,20,20,255,0,0) and NativePaintPixel(canvas.handle,70,70,255,0,0),"nine-slice paints corners and centre")
+	box.Base().Frame=Rectangle(20,20,1,1); e=assetDraw(canvas,ui); t.expect(e==nil,"small nine-slice uniformly reduces insets")
+	box.Base().Frame=Rectangle(20,20,100,100); skin.Clip=clip; e=assetDraw(canvas,ui); changed,e=box.Base().assetPlayer.Update(0.1); e=assetDraw(canvas,ui)
+	t.expect(e==nil and NativePaintPixel(canvas.handle,20,20,0,0,255) and NativePaintPixel(canvas.handle,70,70,0,0,255),"animated nine-slice changes cached regions")
+	icon=AnimatedIcon(clip); icon.Base().Frame=Rectangle(140,20,60,60); ui.Root().Add(icon); e=assetDraw(canvas,ui)
+	t.expect(e==nil and NativePaintPixel(canvas.handle,160,30,255,0,0) and NativePaintPixel(canvas.handle,70,70,0,0,255),"GUI consumers share clips and retain independent playback")
+	before=box.Base().assetPlayer.FrameIndex(); canvas.Begin(window.RGBA(0,0,0,1)); e=ui.Draw(); e=ui.Draw(); canvas.Present(); t.expect(e==nil and box.Base().assetPlayer.FrameIndex()==before,"repeated drawing and resize redraws do not advance animation")
+	box.Base().Hovered=true; e=assetDraw(canvas,ui); t.expect(e==nil and box.Base().assetPlayer.FrameIndex()==0,"visual state changes restart clip")
+	styles=new StateStyles; idle=new Appearance; idle.Paint=ClipPaint(clip); styles.Idle=idle; hover=new Appearance; hover.Paint=RegionPaint(blue); styles.Hover=hover; box.Base().Styles=styles; e=assetDraw(canvas,ui)
+	t.expect(e==nil and NativePaintPixel(canvas.handle,70,70,0,0,255) and box.Base().assetPlayer==nil,"state styles select static regions and stop old animation")
+	box.Base().Hovered=false; e=assetDraw(canvas,ui); t.expect(e==nil and box.Base().assetPlayer.FrameIndex()==0,"returning to animated idle restarts playback")
+	NativeGUIHidden(ui.native,true); e=ui.AdvanceAnimations(); t.expect(e==nil and ui.animationTime==0,"hidden GUI suspends animation time")
+	NativeGUIHidden(ui.native,false); ui.PollNative(); e=ui.AdvanceAnimations(); t.expect(e==nil and box.Base().assetPlayer.FrameIndex()==0,"showing GUI resumes without hidden-time catch-up")
+	e=assetDraw(canvas,ui); snapshot,e=canvas.Capture(PointUnits,20.0,20.0,100.0,100.0); t.expect(e==nil and snapshot.Width()>0,"capture retained GUI source for drag snapshot")
+	if e==nil { ghost=new Icon(snapshot); ghost.Base().Frame=Rectangle(210,20,60,60); ui.Root().Add(ghost); e=assetDraw(canvas,ui); t.expect(e==nil and NativePaintPixel(canvas.handle,220,30,255,0,0),"snapshot readback preserves the selected region") }
+	colours,e=image.New(6,6); data=colours.Pixels()
+	for y=0; y<6; y+=1 { for x=0; x<6; x+=1 { offset=(y*6+x)*4; corner=(x<2 or x>=4) and (y<2 or y>=4); centre=x>=2 and x<4 and y>=2 and y<4; if corner { data[offset]=255 } else if centre { data[offset+2]=255 } else { data[offset+1]=255 }; data[offset+3]=255 } }
+	skinTexture,e=canvas.UploadImage(colours); skinAtlas,e=new SpriteAtlas(skinTexture,1.0); edge=new([]int64); for i=0; i<4; i+=1 { append(edge,2) }; skinAtlas.RegisterRegion("skin",0,0,6,6,edge,0.0,0.0); skinRegion,e=skinAtlas.Region("skin")
+	box.Base().Styles=nil; box.Base().Paint=new NineSlicePaint(skinRegion); box.Base().Frame=Rectangle(20,20,100,60); e=assetDraw(canvas,ui)
+	t.expect(e==nil and NativePaintPixel(canvas.handle,20,20,255,0,0) and NativePaintPixel(canvas.handle,70,20,0,255,0) and NativePaintPixel(canvas.handle,70,50,0,0,255),"nine-slice preserves corner size, stretches edge and fills centre separately")
+	box.Base().Frame=Rectangle(20,20,2,2); e=assetDraw(canvas,ui); t.expect(e==nil and NativePaintPixel(canvas.handle,20,20,255,0,0),"collapsed centre leaves uniformly reduced corners")
+	skinTexture.Close()
+	ui.Close(); texture.Close(); app.Close()
+}
+fn testCursors(t:test.Tester)
+{
+	app,e=new Application("Cursor checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas)
+	atlas,e=LoadAtlas(canvas,"cursors.json"); t.expect(e==nil,"load supplied cursor image relative to manifest")
+	if e!=nil { ui.Close(); app.Close(); ret }
+	theme,e=AtlasCursors(atlas); t.expect(e==nil,"create cached native cursor theme"); ui.Cursors=theme
+	t.expect(NativeCursorGeometry(theme.Background.handle,32.0,32.0,1.0,1.0,1) and NativeCursorGeometry(theme.Grab.handle,32.0,32.0,16.0,16.0,1),"cursor density and hotspots use GUI points")
+	t.expect(NativeSoftwarePointer(ui.native,theme.Background.handle),"software pointer replaces OS cursor, follows hotspot, survives repeated updates and restores on exit or theme change")
+	t.expect(NativePointerTimestamp(ui.native),"native mouse events preserve timestamp required to start AppKit dragging")
+	region,e=atlas.Region("action"); invalid,e=RegionCursor(region,32,32,32,0); t.expect(e!=nil,"reject hotspot outside display size")
+	button=new Button("Pointer"); button.Base().Frame=Rectangle(20,20,100,28); ui.Root().Add(button); event=new window.Event; event.Kind=window.MouseMoved; event.PointX=25; event.PointY=25; consumed,changed,e=ui.Handle(event)
+	t.expect(e==nil and ui.pointerCursor()==theme.Action,"action role selected from widget interaction")
+	button.Base().Cursor=theme.Copy; consumed,changed,e=ui.Handle(event); t.expect(ui.pointerCursor()==theme.Copy,"widget cursor override")
+	ui.Cursors=new CursorTheme; button.Base().Cursor=nil; consumed,changed,e=ui.Handle(event); t.expect(ui.pointerCursor()==ui.Cursors.Action,"switch from custom to OS theme")
+	regions=new([]SpriteRegion); append(regions,region); other,e=atlas.Region("move"); append(regions,other); durations=new([]float64); append(durations,0.1); append(durations,0.2); clip,e=new SpriteAnimation(regions,durations); cursor,e=AnimatedCursor(clip,32,32,1,1)
+	t.expect(e==nil and NativeCursorGeometry(cursor.handle,32.0,32.0,1.0,1.0,2) and NativeCursorAnimation(ui.native,cursor.handle),"cached cursor frames animate without Meh callbacks or timer resets")
+	handle=ui.native; t.expect(NativeCursorCleanup(handle,cursor.handle),"native shutdown stops cursor timers and restores visibility"); ui.Close(); cursor.Close(); app.Close()
+}
+
+class GhostToken { fn Type() string { ret "ghost-test" } }
+class GhostSource
+{
+	box:Box
+	fn init() { self.box=new Box; self.Base().Frame=Rectangle(20,140,60,40); self.Base().Background=window.RGBA(1,0,0,1); AttachDrag(self) }
+	fn Base() Widget { ret self.box.Base() }
+	fn Payload() DragPayload,error { payload=new DragPayload; payload.Object=new GhostToken; payload.Text="Ghost"; payload.Operations=Move|Copy; ret payload,nil }
+	fn DragFinished(operation:int64) { }
+}
+extern fn NativeDragArtwork(gui:uint64,cursor:uint64) bool
+extern fn NativeLiveDragPreview(gui:uint64) bool
+extern fn NativeResetDragPreview(gui:uint64,texture:uint64,width:float64,height:float64,grabX:float64,grabY:float64)
+fn testMovingGhost(t:test.Tester)
+{
+	app,e=new Application("Visible ghost checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas); source=new GhostSource; target=new GhostTarget; ui.Root().Add(source); ui.Root().Add(target); e=assetDraw(canvas,ui)
+	event=new window.Event; event.Kind=window.MouseDown; event.PointX=25.0; event.PointY=145.0; consumed,changed,e=ui.Handle(event)
+	event.Kind=window.MouseMoved; event.PointX=180.0; event.PointY=140.0; consumed,changed,e=ui.Handle(event); e=assetDraw(canvas,ui)
+	t.expect(e==nil and ui.dragSnapshot!=nil and ui.ghostGrabX==5 and ui.ghostGrabY==5,"drag captures source once with original grab offset")
+	t.expect(e==nil and NativePaintPixel(canvas.handle,180,140,211,0,0) and NativePaintPixel(canvas.handle,25,145,255,0,0),"65 percent ghost is visible while original source remains visible")
+	snapshot=ui.dragSnapshot; source.Base().Background=window.RGBA(0,1,0,1); event.PointX=200.0; event.PointY=160.0; event.Modifiers=window.Option; consumed,changed,e=ui.Handle(event); e=assetDraw(canvas,ui)
+	t.expect(e==nil and ui.dragSnapshot==snapshot and NativePaintPixel(canvas.handle,200,160,211,0,0) and NativePaintPixel(canvas.handle,25,145,0,255,0),"ghost follows pointer and reuses original pixels")
+	atlas,e=LoadAtlas(canvas,"cursors.json"); theme,e=AtlasCursors(atlas); ui.Cursors=theme
+	t.expect(ui.operation==Copy and ui.pointerCursor()==theme.Copy,"Option changes local drag feedback to custom copy role")
+	event.PointY=200.0; consumed,changed,e=ui.Handle(event); t.expect(ui.operation==0 and ui.pointerCursor()==theme.Forbidden,"rejected drag selects custom forbidden feedback")
+	t.expect(NativeLiveDragPreview(ui.native),"actual bounded AppKit session receives visible preview and completes")
+	// Restore a cached snapshot for the separate session feedback checks.
+	NativeResetDragPreview(ui.native,snapshot.id,60.0,40.0,5.0,5.0)
+	t.expect(NativeDragArtwork(ui.native,theme.Copy.handle),"native preview includes pointer inside canvas, restores OS feedback outside and on cancellation")
+	event.Kind=window.KeyDown; event.Code=53; consumed,changed,e=ui.Handle(event); t.expect(e==nil and ui.payload==nil and ui.dragSnapshot==nil,"cancel releases ghost snapshot")
+	ui.Close(); app.Close()
+}
+
+class GhostTarget
+{
+	box:Box
+	fn init() { self.box=new Box; self.Base().Frame=Rectangle(140,130,160,50); AttachDrop(self) }
+	fn Base() Widget { ret self.box.Base() }
+	fn Accept(payload:DragPayload,operations:int64) int64 { ret operations }
+}
+
+extern fn NativeDragEvent(gui:uint64,x:float64,y:float64,escape:bool) float64
+extern fn NativeLocalDragUpdate(gui:uint64,x:float64,y:float64) int64
+extern fn NativeFinishDrag(gui:uint64) bool
+extern fn NativeDragActive(gui:uint64) bool
+extern fn NativeDragCursorRestored(gui:uint64) bool
+fn testNativeGUIStartup(t:test.Tester)
+{
+	app,e=new Application("Native GUI startup checks",320,240,false); if e!=nil { t.fail(e.str()); ret }; canvas,e=app.Canvas(); ui,e=new GUI(canvas)
+	source=new GhostSource; target=new GhostTarget; ui.Root().Add(source); ui.Root().Add(target)
+	atlas,e=LoadAtlas(canvas,"cursors.json"); theme,e=AtlasCursors(atlas); ui.Cursors=theme; ui.SoftwareCursors=true
+	for pass=0; pass<2; pass+=1
+	{
+		e=assetDraw(canvas,ui); event=new window.Event; event.Kind=window.MouseDown; event.PointX=25; event.PointY=145; consumed,changed,e=ui.Handle(event)
+		event.Kind=window.MouseMoved; event.PointX=35; event.Timestamp=NativeDragEvent(ui.native,35.0,145.0,pass==1); consumed,changed,e=ui.Handle(event)
+		t.expect(e==nil and NativeDragActive(ui.native),"normal GUI threshold starts bounded native session")
+		t.expect(NativeLocalDragUpdate(ui.native,35.0,145.0)==0 and ui.pointerCursor()==theme.Forbidden,"source rejects native drop and shows forbidden pointer")
+		for i=0; i<100; i+=1 { accepted=NativeLocalDragUpdate(ui.native,180.0,145.0); t.expect(accepted==Move and ui.pointerCursor()==theme.Move,"repeated native destination callbacks select move and remain responsive") }
+		t.expect(NativeLocalDragUpdate(ui.native,180.0,210.0)==0 and ui.pointerCursor()==theme.Forbidden,"rejected native destination restores forbidden pointer")
+		ui.Cursors=new CursorTheme; event.Timestamp=0; consumed,changed,e=ui.Handle(event)
+		t.expect(NativeDragCursorRestored(ui.native),"switching to OS theme restores cursor during live session")
+		t.expect(NativeFinishDrag(ui.native) and ui.payload==nil,"release or Escape completes session and restores OS cursor")
+		ui.Cursors=theme; for { action,ok=ui.NextEvent(); if !ok { break } }
+	}
+	ui.Close(); app.Close()
+}

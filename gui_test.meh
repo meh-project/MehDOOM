@@ -1,0 +1,149 @@
+@dot gui
+@dot window
+@inc test
+@impl objc windowOpen "window/window.m"
+fn testComposition(t:test.Tester)
+{
+	box=new Box; child=new Box; t.expect(box.Add(child)==nil,"attach child")
+	t.expect(box.Add(child)!=nil,"reject duplicate parent")
+	t.expect(child.Add(box)!=nil,"reject cycle")
+	t.expect(box.Remove(child)==nil and box.Add(child)==nil,"reattach removed child")
+	box.Clear()
+}
+
+
+fn pointer(kind:int64,x:float64,y:float64) window.Event
+{
+	e=new window.Event; e.Kind=kind; e.PointX=x; e.PointY=y; ret e
+}
+fn testInteraction(t:test.Tester)
+{
+	app,e=new Application("GUI checks",320,240,false)
+	if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	button=new Button("Press"); button.Base().Frame=Rectangle(20,20,120,28); button.Base().ID="button"
+	control:gui.Control=button
+	t.expect(control has InteractiveControl and control has FocusableControl,"capabilities through control interface")
+	t.expect(ui.Root().Add(button)==nil,"attach button")
+	consumed,changed,e=ui.Handle(pointer(window.MouseDown,30,30))
+	t.expect(e==nil and consumed and button.Base().Pressed,"typed pointer dispatch")
+	consumed,changed,e=ui.Handle(pointer(window.MouseUp,30,30))
+	action,ok=ui.NextEvent()
+	t.expect(e==nil and consumed and ok and action.Kind==Activate and action.ID=="button","release queues activation")
+	consumed,changed,e=ui.Handle(pointer(window.MouseDown,30,30)); consumed,changed,e=ui.Handle(pointer(window.MouseUp,200,200))
+	action,ok=ui.NextEvent(); t.expect(!ok,"release outside cancels")
+	consumed,changed,e=ui.Handle(pointer(window.MouseDown,30,30)); button.Base().SetEnabled(false)
+	consumed,changed,e=ui.Handle(pointer(window.MouseUp,30,30)); action,ok=ui.NextEvent(); t.expect(!ok and !button.Base().Pressed,"disable cancels capture")
+	button.Base().SetEnabled(true)
+	e=canvas.Begin(window.RGBA(0,0,0,1)); if e==nil { e=ui.Draw() }; if e==nil { e=canvas.Present() }; if e!=nil { t.fail(e.str()) }; t.expect(e==nil,"append GUI before Present")
+	ui.Close(); ui.Close(); app.Close();
+}
+
+fn testLayouts(t:test.Tester)
+{
+	box=new Box; box.Base().Bounds=Rectangle(10,20,200,100); box.Base().Padding=8.0
+	a=new Box; a.Base().Frame=Rectangle(0,0,20,28); a.Base().Fill=1.0
+	b=new Box; b.Base().Frame=Rectangle(0,0,20,28); b.Base().Fill=3.0
+	box.Add(a); box.Add(b); stack=new Stack(Horizontal,8.0)
+	t.expect(stack.Arrange(box.Base())==nil,"arrange weighted stack")
+	t.expect(a.Base().Bounds.Width==54.0 and b.Base().Bounds.Width==122.0,"distribute fill weights")
+	first=b.Base().Bounds.X; stack.Arrange(box.Base())
+	t.expect(a.Base().Frame.Width==20.0 and b.Base().Bounds.X==first,"repeated layout preserves requested frames")
+	a.Base().Visible=false; grid=new Grid(2,8.0,28.0); grid.Arrange(box.Base())
+	t.expect(b.Base().Bounds.X==18.0 and b.Base().Bounds.Width==88.0,"grid skips hidden children")
+	grid.Gap=-1.0; t.expect(grid.Arrange(box.Base())!=nil,"reject negative grid gap")
+	stack.Orientation=7; t.expect(stack.Arrange(box.Base())!=nil,"reject invalid stack orientation")
+	box.Clear(); t.expect(box.Remove(nil)!=nil,"reject nil removal")
+}
+
+// Custom controls expose composition and attach typed interfaces without inheritance.
+class CustomAction
+{
+	box:Box
+	click:ClickBehaviour
+	fn init()
+	{
+		self.box=new Box; self.click=new ClickBehaviour
+		AttachInput(self); AttachFocus(self)
+	}
+	fn Base() Widget { ret self.box.Base() }
+	fn Input(event:window.Event,w:Widget) bool,bool,error { ret self.click.Input(event,w) }
+	fn Cancel(w:Widget) { self.click.Cancel(w) }
+	fn Focus(focused:bool,w:Widget) { if !focused { self.click.Cancel(w) } }
+}
+fn keyboard(kind:int64,code:uint64,modifiers:uint64) window.Event
+{ e=new window.Event; e.Kind=kind; e.Code=code; e.Modifiers=modifiers; ret e }
+fn testCustomAndRoots(t:test.Tester)
+{
+	app,e=new Application("Custom GUI checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	custom=new CustomAction; custom.Base().Frame=Rectangle(10,10,100,28); custom.Base().ID="custom"
+	control:Control=custom
+	t.expect(control has InputBehaviour and control has InteractiveControl and !(control has TransferControl),"custom capability membership")
+	ui.Root().Add(custom)
+	consumed,changed,e=ui.Handle(keyboard(window.KeyDown,48,0))
+	t.expect(e==nil and consumed and custom.Base().Focused,"Tab focuses composed control")
+	consumed,changed,e=ui.Handle(keyboard(window.KeyDown,49,0))
+	repeat=keyboard(window.KeyDown,49,0); repeat.Repeat=true; consumed,changed,e=ui.Handle(repeat)
+	consumed,changed,e=ui.Handle(keyboard(window.KeyUp,49,0)); action,ok=ui.NextEvent()
+	t.expect(ok and action.ID=="custom" and action.Kind==Activate,"generic typed keyboard dispatch")
+	action,ok=ui.NextEvent(); t.expect(!ok,"keyboard repeat emits no extra activation")
+	custom.Base().Frame=Rectangle(10,10,10,20); custom.Base().Left=true; custom.Base().Right=true
+	custom.Base().Top=true; custom.Base().Bottom=true
+	scene,e=ui.AddRoot(SceneUnits); t.expect(e==nil,"add scene root")
+	e=ui.Layout(); size,e=canvas.Size(); width,height,scale,e=canvas.Points()
+	t.expect(custom.Base().Bounds.Width==width-20 and custom.Base().Bounds.Height==height-30,"opposing edge anchors stretch")
+	t.expect(scene.Base().Bounds.Width==size.SceneWidth and ui.Root().Base().Bounds.Width==width,"roots use scene units and AppKit points")
+	canvas.SetResizeMode(window.ExpandCanvas); e=ui.Layout(); size,e=canvas.Size()
+	t.expect(e==nil and scene.Base().Bounds.Height==size.SceneHeight,"scene root follows expansion mode")
+	t.expect(scene.Add(custom)!=nil,"reject attachment to another root")
+	custom.Base().SetVisible(false); t.expect(!custom.Base().Focused,"hiding cancels focus")
+	ui.Close(); t.expect(ui.Draw()!=nil,"closed GUI rejects drawing"); app.Close()
+}
+
+fn testToggleRadioSlider(t:test.Tester)
+{
+	app,e=new Application("Control checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	labels=new([]string); append(labels,"First"); append(labels,"Second")
+	radio=new RadioGroup(labels); radio.Base().Frame=Rectangle(10,10,140,64); radio.Base().ID="radio"; ui.Root().Add(radio)
+	consumed,changed,e=ui.Handle(pointer(window.MouseDown,20,20)); consumed,changed,e=ui.Handle(pointer(window.MouseUp,20,20))
+	t.expect(e==nil and radio.Selected==0 and radio.Option(0).Value and !radio.Option(1).Value,"radio selects automatically")
+	consumed,changed,e=ui.Handle(pointer(window.MouseDown,20,20)); consumed,changed,e=ui.Handle(pointer(window.MouseUp,20,20))
+	t.expect(radio.Option(0).Value,"selected radio cannot deselect itself")
+	consumed,changed,e=ui.Handle(pointer(window.MouseDown,20,54)); consumed,changed,e=ui.Handle(pointer(window.MouseUp,20,54))
+	t.expect(radio.Selected==1 and !radio.Option(0).Value and radio.Option(1).Value,"radio enforces exclusive selection")
+	for { action,ok=ui.NextEvent(); if !ok { break } }
+	slider,e=new Slider(0.0,100.0); t.expect(e==nil,"create slider")
+	if e==nil
+	{
+		slider.Base().Frame=Rectangle(10,100,160,28); slider.Step=10.0; ui.Root().Add(slider)
+		slider.SetValue(24.0); action,ok=ui.NextEvent(); t.expect(slider.Value==20.0 and !ok,"programmatic slider rounds without events")
+		consumed,changed,e=ui.Handle(pointer(window.MouseDown,90,110)); action,ok=ui.NextEvent()
+		t.expect(e==nil and consumed and ok and action.Kind==Change and action.Value==50.0,"slider queues live change")
+		consumed,changed,e=ui.Handle(pointer(window.MouseUp,90,110)); action,ok=ui.NextEvent()
+		t.expect(ok and action.Kind==Complete,"slider queues completion after change")
+	}
+	ui.Close(); app.Close()
+}
+
+fn testContentAndDefaults(t:test.Tester)
+{
+	app,e=new Application("Sizing checks",320,240,false); if e!=nil { t.fail(e.str()); ret }
+	canvas,e=app.Canvas(); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	ui,e=new GUI(canvas); if e!=nil { t.fail(e.str()); app.Close(); ret }
+	label=new Label("Content sizing"); label.Base().Frame=Rectangle(10,10,0,0); ui.Root().Add(label)
+	button=new Button("Default"); button.Base().Frame=Rectangle(10,40,0,0); ui.Root().Add(button)
+	scene,e=ui.AddRoot(SceneUnits); sceneButton=new Button("Scene"); scene.Add(sceneButton)
+	e=ui.Layout(); t.expect(e==nil and label.Base().Bounds.Width>0 and label.Base().Bounds.Height>0,"label measures intrinsic content")
+	t.expect(button.Base().Bounds.Width==120.0 and button.Base().Bounds.Height==28.0,"default controls use point theme dimensions")
+	t.expect(sceneButton.Base().Bounds.Height==ui.PointLength(28.0,sceneButton.Base()),"scene root converts default control dimensions")
+	ui.Theme.ControlHeight=32.0; ui.Theme.FontSize=18.0; e=ui.Layout()
+	t.expect(e==nil and button.Base().Bounds.Height==32.0 and label.Base().Bounds.Height>18.0,"theme changes update intrinsic sizing and defaults")
+	button.Base().SetPadding(0.0); e=canvas.Begin(window.RGBA(0,0,0,1)); if e==nil { e=ui.Draw() }; if e==nil { e=canvas.Present() }
+	t.expect(e==nil,"point and scene text draw with matching root transforms")
+	ui.Close(); app.Close()
+}

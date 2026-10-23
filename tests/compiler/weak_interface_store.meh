@@ -1,0 +1,8 @@
+interface Behaviour { fn Run() }
+class Action { fn Run() {} }
+class Holder
+{
+	behaviour:weak Behaviour
+	fn Set(behaviour:Behaviour) { self.behaviour=behaviour }
+}
+fn main() { holder=new Holder; action=new Action; holder.Set(action) }

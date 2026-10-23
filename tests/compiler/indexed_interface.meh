@@ -1,0 +1,27 @@
+mut destroyed:int64=0
+class State { fn Touch() {} }
+interface HasState { fn State() State }
+class Item
+{
+	state:State
+	fn init() { self.state=new State }
+	fn State() State { ret self.state }
+	fn deinit() { destroyed+=1 }
+}
+class Owner
+{
+	items:[]HasState
+	fn init() { self.items=new([]HasState) }
+	fn Add(item:HasState) { append(self.items,item) }
+	fn Touch() { self.items[0].State().Touch() }
+}
+fn main()
+{
+	owner=new Owner; item=new Item; owner.Add(item)
+	for i=0; i<20; i+=1
+	{
+		owner.Touch()
+		if destroyed!=0 { println("premature destruction after {} calls",i+1); exit(1) }
+	}
+	println("indexed interface stays alive")
+}

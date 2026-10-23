@@ -1,0 +1,10 @@
+@impl c NativeInterfaceCheck "native/interface_native.c"
+interface Counter { fn Value() int64 }
+class Item { fn Value() int64 { ret 42 } }
+extern fn NativeInterfaceCheck(value:Counter,owner:Item) bool
+fn main()
+{
+	item=new Item
+	if !NativeInterfaceCheck(item,item) { println("interface argument does not match its owner"); exit(1) }
+	println("native interface argument stays intact")
+}

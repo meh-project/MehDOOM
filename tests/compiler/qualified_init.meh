@@ -1,0 +1,8 @@
+@inc window
+@impl objc windowOpen "../../window/window.m"
+fn main()
+{
+	app,e=new window.Application("Constructor check",320,240,false)
+	if e!=nil { eprintln(e.str()); ret }
+	app.Close()
+}

@@ -1,0 +1,10 @@
+interface Behaviour { fn Run() }
+class Holder
+{
+	behaviour:weak Behaviour
+	fn Run()
+	{
+		if self.behaviour!=nil { self.behaviour.Run() }
+	}
+}
+fn main() { holder=new Holder; holder.Run() }

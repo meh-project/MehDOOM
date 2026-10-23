@@ -1,0 +1,107 @@
+@mod gui
+@inc window
+
+class TextField
+{
+	widget:Widget
+	value:string
+	editor:uint64
+	gui:uint64
+	Multiline:bool
+	Wrap:bool
+	ReadOnly:bool
+	Placeholder:string
+	fn init()
+	{
+		self.widget=new Widget; self.widget.defaultWidth=200.0; self.widget.defaultHeight=28.0; self.widget.defaultPadding=5.0
+		behaviour=new TextBehaviour(self); self.widget.AttachLayout(behaviour); self.widget.AttachBehaviour(behaviour)
+		self.widget.AttachFocus(behaviour); self.widget.AttachScroll(behaviour); self.widget.AttachDrawable(behaviour)
+		self.widget.attachment=behaviour; self.widget.closing=behaviour; self.widget.reset=behaviour; self.widget.nativeInput=behaviour
+	}
+	fn Base() Widget { ret self.widget }
+	fn Text() string { if guiEditorAlive(self.editor) { ret guiEditorText(self.editor) }; ret self.value }
+	fn SetText(text:string) error
+	{
+		if !self.Multiline { for r=text { if r==10 or r==13 or r==0x2028 or r==0x2029 { ret error("gui: single-line text contains a line break") } } }
+		if self.editor!=0 { e=guiEditorSetText(self.editor,text); if e!=nil { ret e } }; self.value=text; ret nil
+	}
+	fn SetReadOnly(value:bool) error { self.ReadOnly=value; ret self.sync(self.widget) }
+	fn Select(start:int64,length:int64) error { if self.editor==0 { ret error("gui: text field is not attached") }; ret guiEditorSelect(self.editor,start,length) }
+	fn Selection() int64,int64 { start=guiEditorSelection(self.editor,0); end=guiEditorSelection(self.editor,1); ret start,end-start }
+	fn SelectAll() bool { ret guiEditorCommand(self.editor,1) }
+	fn Copy() bool { ret guiEditorCommand(self.editor,2) }
+	fn Cut() bool { ret guiEditorCommand(self.editor,3) }
+	fn Paste() bool { ret guiEditorCommand(self.editor,4) }
+	fn Undo() bool { ret guiEditorCommand(self.editor,5) }
+	fn Redo() bool { ret guiEditorCommand(self.editor,6) }
+	fn Attached(widget:Widget)
+	{
+		owner=widget.owner; if owner!=nil and owner.native==self.gui { ret }
+		if self.editor!=0 { if guiEditorAlive(self.editor) { self.value=guiEditorText(self.editor) }; guiEditorClose(self.editor) }
+		self.editor=0; self.gui=0; widget.nativeEditor=0
+	}
+	fn sync(widget:Widget) error
+	{
+		owner=widget.owner; if owner==nil { ret nil }
+		if self.editor==0
+		{ self.gui=owner.native; self.editor=guiEditorOpen(self.gui,widget.nativeID,self.value); if self.editor==0 { ret error(guiNativeError()) }; widget.nativeEditor=self.editor }
+		r=widget.Bounds; pad=padding(widget); r=Rectangle(r.X+pad,r.Y+pad,maximum(0.0,r.Width-2*pad),maximum(0.0,r.Height-2*pad)); clip=widget.Clip
+		if r.Width<=0 or r.Height<=0 { guiEditorHide(self.editor); ret nil }
+		geometry=new([]float64); append(geometry,r.X); append(geometry,r.Y); append(geometry,r.Width); append(geometry,r.Height)
+		append(geometry,clip.X); append(geometry,clip.Y); append(geometry,clip.Width); append(geometry,clip.Height)
+		colour=new([]float64); c=foreground(widget); append(colour,c.R); append(colour,c.G); append(colour,c.B); append(colour,c.A)
+		flags:uint64=0; if self.Multiline { flags=flags|1 }; if self.Wrap { flags=flags|2 }; if self.ReadOnly { flags=flags|4 }; if widget.available() { flags=flags|8 }
+		visible=true; p=widget; for p!=nil { if !p.Visible { visible=false }; p=p.parent }; if visible { flags=flags|16 }
+		ret guiEditorConfigure(self.editor,widget.Units,geometry,owner.PointLength(owner.Theme.FontSize,widget),colour,flags,self.Placeholder)
+	}
+	fn NativeChanged(widget:Widget) bool
+	{
+		if self.editor==0 { ret false }; flags=guiEditorFlags(self.editor); self.value=guiEditorText(self.editor)
+		if (flags&1)!=0 { widget.Emit(Change,0.0,self.value) }; if (flags&2)!=0 { widget.Emit(Submit,0.0,self.value) }; ret true
+	}
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		if event.Kind==window.MouseDown or event.Kind==window.MouseUp or event.Kind==window.MouseMoved
+		{
+			x=event.PointX; y=event.PointY; if widget.Units==SceneUnits { x=event.X; y=event.Y }
+			changed=guiEditorPointer(self.editor,event.Kind,x,y,event.ClickCount,event.Modifiers); ret true,changed,nil
+		}
+		if event.Kind==window.KeyDown or event.Kind==window.KeyUp { ret true,true,nil }; ret false,false,nil
+	}
+	fn Cancel(widget:Widget) { guiEditorCancel(self.editor); if !widget.available() { guiEditorFocus(self.editor,false); self.sync(widget) } }
+	fn Focus(focused:bool,widget:Widget) { guiEditorFocus(self.editor,focused) }
+	fn Reset(widget:Widget) { guiEditorReset(self.editor) }
+	fn ScrollBy(x:float64,y:float64,widget:Widget) bool { ret guiEditorScroll(self.editor,x,y) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		e=self.sync(widget); if e!=nil { ret e }; r=widget.Bounds
+		if widget.Styles==nil and widget.Paint==nil { e=canvas.FillRect(r.X,r.Y,r.Width,r.Height,window.RGBA(0.08,0.10,0.13,1.0)); if e!=nil { ret e } }
+		clip=Intersect(widget.Bounds,widget.Clip); e=canvas.Space(widget.Units,clip.X,clip.Y,clip.Width,clip.Height); if e!=nil { ret e }
+		pad=padding(widget); if r.Width<=2*pad or r.Height<=2*pad { ret nil }; e=guiEditorDraw(self.editor)
+		if e==nil and guiEditorCaret(self.editor,4)!=0
+		{ pad=padding(widget); e=canvas.FillRect(r.X+pad+guiEditorCaret(self.editor,0),r.Y+pad+guiEditorCaret(self.editor,1),guiEditorCaret(self.editor,2),guiEditorCaret(self.editor,3),widget.Foreground) }
+		if widget.Focused and widget.owner!=nil { guiNativeWake(widget.owner.native,0.5) }
+		clip=widget.Clip; restore=canvas.Space(widget.Units,clip.X,clip.Y,clip.Width,clip.Height); if e!=nil { ret e }; ret restore
+	}
+	fn Close() { if self.editor!=0 { if guiEditorAlive(self.editor) { self.value=guiEditorText(self.editor) }; guiEditorClose(self.editor); self.editor=0; self.widget.nativeEditor=0 }; self.gui=0 }
+	fn deinit() { self.Close() }
+}
+class TextBehaviour
+{
+	control:weak TextField
+	fn init(control:TextField) { self.control=control }
+	fn Arrange(widget:Widget) error { control=self.control; ret control.sync(widget) }
+	fn Attached(widget:Widget) { control=self.control; control.Attached(widget) }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { control=self.control; ret control.Input(event,widget) }
+	fn Cancel(widget:Widget) { control=self.control; control.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { control=self.control; control.Focus(focused,widget) }
+	fn Reset(widget:Widget) { control=self.control; control.Reset(widget) }
+	fn ScrollBy(x:float64,y:float64,widget:Widget) bool { control=self.control; ret control.ScrollBy(x,y,widget) }
+	fn NativeChanged(widget:Widget) bool { control=self.control; ret control.NativeChanged(widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error { control=self.control; ret control.Paint(canvas,widget) }
+	fn Close() { control=self.control; if control!=nil { control.Close() } }
+}
+fn TextArea(text:string) TextField
+{
+	field=new TextField; field.Multiline=true; field.Wrap=true; field.value=text; field.Base().defaultHeight=112.0; ret field
+}

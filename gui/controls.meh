@@ -1,0 +1,299 @@
+@mod gui
+@inc window
+@inc math
+
+// Caption caches text layout until its text, width or font size changes.
+class Caption
+{
+	Text:string
+	Size:float64
+	Wrap:bool
+	layout:window.TextLayout
+	lastText:string
+	lastWidth:float64
+	lastSize:float64
+	fn init(text:string) { self.Text=text; self.Size=0.0 }
+	fn prepare(widget:Widget,width:float64) error
+	{
+		size=self.Size; if size<=0 { size=14.0; if widget.owner!=nil { size=widget.owner.PointLength(widget.owner.Theme.FontSize,widget) } }
+		if !self.Wrap { width=0.0 }; width=maximum(0.0,width-2*padding(widget))
+		if self.layout==nil or self.lastText!=self.Text or self.lastSize!=size or self.lastWidth!=width
+		{
+			font,e=window.DefaultFont(size); if e!=nil { ret e }; o=new window.TextOptions; o.MaxWidth=width
+			layout,e=font.Layout(self.Text,o); font.Close(); if e!=nil { ret e }
+			if self.layout!=nil { self.layout.Close() }; self.layout=layout; self.lastText=self.Text; self.lastWidth=width; self.lastSize=size
+		}; ret nil
+	}
+	fn Measure(widget:Widget,width:float64) float64,float64,error
+	{
+		e=self.prepare(widget,width); if e!=nil { ret 0.0,0.0,e }; metrics=self.layout.Metrics(); ret metrics.Width+2*padding(widget),metrics.Height+2*padding(widget),nil
+	}
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		e=self.prepare(widget,widget.Bounds.Width); if e!=nil { ret e }; clip=Intersect(widget.Bounds,widget.Clip)
+		e=canvas.Space(widget.Units,clip.X,clip.Y,clip.Width,clip.Height); if e!=nil { ret e }
+		e=canvas.DrawText(self.layout,widget.Bounds.X+padding(widget),widget.Bounds.Y+padding(widget),foreground(widget))
+		clip=widget.Clip; restore=canvas.Space(widget.Units,clip.X,clip.Y,clip.Width,clip.Height); if e!=nil { ret e }; ret restore
+	}
+}
+class Label
+{
+	widget:Widget
+	caption:Caption
+	fn init(text:string) { self.widget=new Widget; self.caption=new Caption(text); self.widget.drawable=self.caption; self.widget.sizing=self.caption; self.widget.AttachAccessibility(self.caption); self.widget.ContentWidth=true; self.widget.ContentHeight=true }
+	fn Base() Widget { ret self.widget }
+	fn SetText(text:string) { self.caption.Text=text }
+	fn Text() string { ret self.caption.Text }
+	fn SetWrap(wrap:bool) { self.caption.Wrap=wrap }
+}
+// ClickBehaviour is reusable by controls and independent behaviour objects.
+class ClickBehaviour
+{
+	keyboard:bool
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		if event.Kind==window.MouseDown and event.Code==0 { widget.Pressed=true; self.keyboard=false; ret true,true,nil }
+		if event.Kind==window.MouseMoved and widget.Pressed { ret true,true,nil }
+		if event.Kind==window.MouseUp and event.Code==0 and widget.Pressed
+		{
+			widget.Pressed=false; x=event.PointX; y=event.PointY
+			if widget.Units==SceneUnits { x=event.X; y=event.Y }
+			if Contains(widget.Bounds,x,y) and Contains(widget.Clip,x,y) { widget.Emit(Activate,0.0,"") }
+			ret true,true,nil
+		}
+		if widget.Focused and (event.Code==49 or event.Code==36)
+		{
+			if event.Kind==window.KeyDown { if !event.Repeat { widget.Pressed=true; self.keyboard=true }; ret true,true,nil }
+			if event.Kind==window.KeyUp and self.keyboard { widget.Pressed=false; self.keyboard=false; widget.Emit(Activate,0.0,""); ret true,true,nil }
+		}
+		ret false,false,nil
+	}
+	fn Cancel(widget:Widget) { widget.Pressed=false; self.keyboard=false }
+}
+class Button
+{
+	widget:Widget
+	caption:Caption
+	click:ClickBehaviour
+	fn init(text:string)
+	{
+		self.widget=new Widget; self.widget.defaultPadding=6.0; self.widget.defaultWidth=120.0; self.widget.defaultHeight=28.0
+		self.caption=new Caption(text); self.click=new ClickBehaviour
+		behaviour=new ButtonBehaviour(self); self.widget.AttachBehaviour(behaviour); self.widget.AttachFocus(behaviour); self.widget.AttachDrawable(behaviour); self.widget.AttachAccessibility(behaviour)
+	}
+	fn Base() Widget { ret self.widget }
+	fn SetText(text:string) { self.caption.Text=text }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error { ret self.click.Input(event,widget) }
+	fn Cancel(widget:Widget) { self.click.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { if !focused { self.Cancel(widget) } }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		theme=new Theme; if widget.owner!=nil { theme=widget.owner.Theme }
+		colour=theme.Idle; if widget.Selected { colour=theme.Pressed }; if widget.Hovered { colour=theme.Hover }; if widget.Pressed { colour=theme.Pressed }
+		if !enabled(widget) { colour=window.RGBA(0.18,0.19,0.21,1.0) }
+		r=widget.Bounds; e:error=nil; if widget.Styles==nil and widget.Paint==nil and widget.Image==nil and widget.Region==nil and widget.Animation==nil { e=canvas.FillRect(r.X,r.Y,r.Width,r.Height,colour) }
+		thickness=1.0; if widget.owner!=nil { thickness=widget.owner.PointLength(thickness,widget) }; if e==nil and widget.Focused and widget.Styles==nil { e=canvas.StrokeRect(r.X,r.Y,r.Width,r.Height,thickness,theme.Accent) }
+		if e==nil { e=self.caption.Paint(canvas,widget) }; ret e
+	}
+	fn Accessibility() AccessibilityInfo { a=new AccessibilityInfo; a.Role="button"; a.Label=self.caption.Text; ret a }
+	fn AccessibilityAction(action:string) bool
+	{ if action=="press" and self.widget.available() { self.widget.Emit(Activate,0.0,""); ret true }; ret false }
+}
+class Toggle
+{
+	button:Button
+	Value:bool
+	policy:TogglePolicy
+	fn init(text:string)
+	{ self.button=new Button(text); behaviour=new ToggleBehaviour(self); self.Base().AttachBehaviour(behaviour); self.Base().AttachFocus(behaviour); self.Base().AttachDrawable(behaviour); self.Base().AttachAccessibility(behaviour) }
+	fn Base() Widget { ret self.button.Base() }
+	fn SetValue(value:bool) { self.Value=value }
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		owner=widget.owner; before=0; if owner!=nil { before=len(owner.events) }
+		consumed,changed,e=self.button.Input(event,widget)
+		if owner!=nil and len(owner.events)>before
+		{ self.activate() }
+		ret consumed,changed,e
+	}
+	fn Cancel(widget:Widget) { self.button.Cancel(widget) }
+	fn Focus(focused:bool,widget:Widget) { self.button.Focus(focused,widget) }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		e=self.button.Paint(canvas,widget)
+		if e==nil and self.Value { r=widget.Bounds; unit=1.0; if widget.owner!=nil { unit=widget.owner.PointLength(1.0,widget) }; e=canvas.FillRect(r.X+r.Width-8*unit,r.Y+4*unit,4*unit,maximum(0.0,r.Height-8*unit),window.RGBA(0.3,0.8,0.5,1.0)) }
+		ret e
+	}
+	fn Accessibility() AccessibilityInfo { a=self.button.Accessibility(); a.Role="checkbox"; if self.policy!=nil { a.Role="radio" }; a.Selected=self.Value; ret a }
+	fn activate()
+	{
+		if self.policy!=nil { self.policy.Activate(self); ret }
+		self.Value=!self.Value; value=0.0; if self.Value { value=1.0 }; self.Base().Emit(Change,value,"")
+	}
+	fn AccessibilityAction(action:string) bool
+	{ if action=="press" and self.Base().available() { self.activate(); ret true }; ret false }
+}
+class Icon
+{
+	widget:Widget
+	fn init(texture:window.Texture) { self.widget=new Widget; self.widget.Image=texture; self.widget.AttachAccessibility(new StaticAccessibility("image")); if texture!=nil { self.widget.defaultWidth=float64(texture.Width()); self.widget.defaultHeight=float64(texture.Height()) } }
+	fn Base() Widget { ret self.widget }
+}
+class Separator
+{
+	widget:Widget
+	fn init() { self.widget=new Widget; self.widget.Background=window.RGBA(0.4,0.43,0.48,1.0); self.widget.AttachAccessibility(new StaticAccessibility("separator")); self.widget.defaultWidth=100.0; self.widget.defaultHeight=1.0 }
+	fn Base() Widget { ret self.widget }
+}
+class ProgressBar
+{
+	widget:Widget
+	Value:float64
+	Indeterminate:bool
+	Phase:float64
+	fn init() { self.widget=new Widget; behaviour=new ProgressBehaviour(self); self.widget.AttachDrawable(behaviour); self.widget.AttachAccessibility(behaviour); self.widget.defaultWidth=160.0; self.widget.defaultHeight=12.0 }
+	fn Base() Widget { ret self.widget }
+	fn SetValue(value:float64) error
+	{ if !finite(value) { ret error("gui: progress must be finite") }; self.Value=minimum(1.0,maximum(0.0,value)); ret nil }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		r=widget.Bounds; e=canvas.FillRect(r.X,r.Y,r.Width,r.Height,window.RGBA(0.2,0.23,0.28,1.0))
+		if e!=nil { ret e }
+		x=r.X; width=r.Width*self.Value
+		if self.Indeterminate { if widget.owner!=nil { self.Phase=math.Fmod(window.MonotonicTime()*0.75,1.0); guiNativeWake(widget.owner.native,1.0/30.0) }; width=r.Width/4; x+=maximum(0.0,minimum(1.0,self.Phase))*(r.Width-width) }
+		if width<=0 { ret nil }; ret canvas.FillRect(x,r.Y,width,r.Height,window.RGBA(0.3,0.65,1.0,1.0))
+	}
+}
+class Slider
+{
+	widget:Widget
+	Minimum:float64
+	Maximum:float64
+	Step:float64
+	Value:float64
+	Orientation:int64
+	grabOffset:float64
+	keyboardActive:bool
+	fn init(minimum:float64,maximum:float64) error
+	{
+		if !finite(minimum) or !finite(maximum) or !finite(maximum-minimum) or maximum<=minimum { ret error("gui: invalid slider range") }
+		self.Minimum=minimum; self.Maximum=maximum; self.Value=minimum; self.widget=new Widget
+		self.widget.defaultWidth=160.0; self.widget.defaultHeight=28.0; behaviour=new SliderBehaviour(self); self.widget.AttachBehaviour(behaviour); self.widget.AttachFocus(behaviour); self.widget.AttachDrawable(behaviour); self.widget.AttachAccessibility(behaviour); ret nil
+	}
+	fn Base() Widget { ret self.widget }
+	fn SetValue(value:float64) error
+	{
+		if !finite(self.Minimum) or !finite(self.Maximum) or !finite(self.Maximum-self.Minimum) or self.Maximum<=self.Minimum or !finite(value) or !finite(self.Step) or self.Step<0 { ret error("gui: invalid slider value or step") }
+		value=minimum(self.Maximum,maximum(self.Minimum,value))
+		if self.Step>0
+		{
+			ratio=(value-self.Minimum)/self.Step; if !finite(ratio) { ret error("gui: slider step too small for range") }
+			value=self.Minimum+math.Floor(ratio+0.5)*self.Step
+		}
+		self.Value=minimum(self.Maximum,maximum(self.Minimum,value)); ret nil
+	}
+	fn thumbSpan(widget:Widget) float64
+	{
+		span=10.0; if widget.owner!=nil { span=widget.owner.PointLength(span,widget) }
+		length=widget.Bounds.Width; if self.Orientation==Vertical { length=widget.Bounds.Height }; ret minimum(length,span)
+	}
+	fn position(event:window.Event,widget:Widget) float64
+	{
+		x=event.PointX; y=event.PointY; if widget.Units==SceneUnits { x=event.X; y=event.Y }
+		if self.Orientation==Vertical { ret y-widget.Bounds.Y }; ret x-widget.Bounds.X
+	}
+	fn thumbStart(widget:Widget) float64
+	{
+		length=widget.Bounds.Width; if self.Orientation==Vertical { length=widget.Bounds.Height }
+		ratio=(self.Value-self.Minimum)/(self.Maximum-self.Minimum); if self.Orientation==Vertical { ratio=1-ratio }; ret ratio*maximum(0.0,length-self.thumbSpan(widget))
+	}
+	fn at(event:window.Event,widget:Widget) error
+	{
+		length=widget.Bounds.Width; if self.Orientation==Vertical { length=widget.Bounds.Height }
+		travel=length-self.thumbSpan(widget); if travel<=0 { ret nil }
+		fraction=minimum(1.0,maximum(0.0,(self.position(event,widget)-self.grabOffset)/travel)); if self.Orientation==Vertical { fraction=1-fraction }
+		before=self.Value; e=self.SetValue(self.Minimum+fraction*(self.Maximum-self.Minimum))
+		if e==nil and before!=self.Value { widget.Emit(Change,self.Value,"") }; ret e
+	}
+	fn Input(event:window.Event,widget:Widget) bool,bool,error
+	{
+		if event.Kind==window.MouseDown and event.Code==0
+		{
+			position=self.position(event,widget); start=self.thumbStart(widget); span=self.thumbSpan(widget); self.grabOffset=span/2
+			if position>=start and position<=start+span { self.grabOffset=position-start }
+			widget.Pressed=true; ret true,true,self.at(event,widget)
+		}
+		if event.Kind==window.MouseMoved and widget.Pressed { ret true,true,self.at(event,widget) }
+		if event.Kind==window.MouseUp and event.Code==0 and widget.Pressed { e=self.at(event,widget); widget.Pressed=false; if e==nil { widget.Emit(Complete,self.Value,"") }; ret true,true,e }
+		if event.Kind==window.KeyDown and (event.Code==123 or event.Code==124 or event.Code==125 or event.Code==126)
+		{
+			self.keyboardActive=true; step=self.Step; if step==0 { step=(self.Maximum-self.Minimum)/100 }
+			if event.Code==123 or event.Code==125 { step=-step }
+			before=self.Value; e=self.SetValue(self.Value+step); if e==nil and before!=self.Value { widget.Emit(Change,self.Value,"") }; ret true,true,e
+		}
+		if event.Kind==window.KeyUp and event.Code>=123 and event.Code<=126 and self.keyboardActive { self.keyboardActive=false; widget.Emit(Complete,self.Value,""); ret true,false,nil }
+		ret false,false,nil
+	}
+	fn Cancel(widget:Widget) { widget.Pressed=false; self.keyboardActive=false }
+	fn Focus(focused:bool,widget:Widget) { if !focused { self.Cancel(widget) } }
+	fn Paint(canvas:window.Canvas,widget:Widget) error
+	{
+		r=widget.Bounds; span=self.thumbSpan(widget); x=r.X+self.thumbStart(widget); y=r.Y
+		if self.Orientation==Vertical { x=r.X; y=r.Y+self.thumbStart(widget) }
+		e=canvas.FillRect(r.X,r.Y,r.Width,r.Height,window.RGBA(0.2,0.23,0.28,1.0))
+		if e!=nil { ret e }; width=span; height=r.Height; if self.Orientation==Vertical { width=r.Width; height=span }
+		ret canvas.FillRect(x,y,width,height,window.RGBA(0.3,0.65,1.0,1.0))
+	}
+}
+class RadioGroup
+{
+	box:Box
+	Selected:int64
+	buttons:[]Toggle
+	fn init(labels:[]string)
+	{
+		self.box=new Box; self.Base().AttachAccessibility(new StaticAccessibility("radiogroup")); self.buttons=new([]Toggle); self.Selected=-1
+		layout=new Stack(Vertical,8.0); layout.PointGap=true; self.Base().layout=layout; self.Base().defaultWidth=120.0; self.Base().defaultHeight=float64(len(labels))*28.0+maximum(0.0,float64(len(labels)-1))*8.0
+		for label=labels { button=new Toggle(label); button.policy=new RadioPolicy(self,len(self.buttons)); append(self.buttons,button); self.box.Add(button) }
+	}
+	fn Base() Widget { ret self.box.Base() }
+	fn Select(index:int64) error
+	{
+		if index<0 or index>=len(self.buttons) { ret error("gui: radio index outside group") }
+		self.Selected=index; for i=0; i<len(self.buttons); i+=1 { button=self.buttons[i]; button.SetValue(i==index) }; ret nil
+	}
+	fn Option(index:int64) Toggle { if index<0 or index>=len(self.buttons) { ret nil }; ret self.buttons[index] }
+}
+fn Panel() Box { box=new Box; theme=new Theme; box.Base().Background=theme.Panel; box.Base().defaultPadding=8.0; ret box }
+fn TextButton(text:string) Button { ret new Button(text) }
+fn IconButton(texture:window.Texture) Button
+{
+	button=new Button(""); icon=new Icon(texture); w=icon.Base()
+	w.Left=true; w.Right=true; w.Top=true; w.Bottom=true; button.Base().Add(icon); ret button
+}
+fn Checkbox(text:string) Toggle { ret new Toggle(text) }
+
+interface TogglePolicy { fn Activate(toggle:Toggle) }
+class RadioPolicy
+{
+	group:weak RadioGroup
+	index:int64
+	fn init(group:RadioGroup,index:int64) { self.group=group; self.index=index }
+	fn Activate(toggle:Toggle)
+	{
+		group=self.group; if group==nil { ret }; previous=group.Selected; group.Select(self.index)
+		if previous!=self.index { group.Base().Emit(Change,float64(self.index),"") }
+	}
+}
+
+extend class Icon
+{
+	// SetRegion selects a shared region, using its density for natural dimensions.
+	fn SetRegion(region:window.SpriteRegion)
+	{ self.widget.Image=nil; self.widget.Region=region; self.widget.Animation=nil; if region!=nil { self.widget.defaultWidth=region.PointWidth(); self.widget.defaultHeight=region.PointHeight() } }
+	// SetAnimation shares a clip with independent widget playback.
+	fn SetAnimation(clip:window.SpriteAnimation)
+	{ self.SetRegion(nil); self.widget.Animation=clip; if clip!=nil { r=clip.regions[0]; self.widget.defaultWidth=r.PointWidth(); self.widget.defaultHeight=r.PointHeight() } }
+}
+fn RegionIcon(region:window.SpriteRegion) Icon { icon=new Icon(nil); icon.SetRegion(region); ret icon }
+fn AnimatedIcon(clip:window.SpriteAnimation) Icon { icon=new Icon(nil); icon.SetAnimation(clip); ret icon }

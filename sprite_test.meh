@@ -1,0 +1,130 @@
+@dot window
+@inc test
+@inc image
+@inc math
+@impl objc NativeSpriteChecks "tests/sprite.m"
+extern fn NativeSpriteChecks() error
+
+fn testSpriteGPU(t:test.Tester)
+{
+	e = NativeSpriteChecks()
+	if e != nil { t.fail(e.str()) }
+	else { t.expect(true, "sprite readback, batching, resource ownership and capacity reuse") }
+}
+
+fn testSprites(t:test.Tester)
+{
+	app, e = new Application("Sprite checks", 320, 240, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	img, e = image.New(8, 4)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	texture, e = canvas.UploadImage(img)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	full, e = texture.FullRegion()
+	t.expect(e == nil and full.Width() == 8 and full.Height() == 4, "full texture region")
+	region, e = texture.Region(3, 1, 2, 3)
+	t.expect(e == nil and region.x == 3 and region.y == 1 and region.Width() == 2 and region.Height() == 3, "arbitrary atlas region")
+	bad, e = texture.Region(7, 0, 2, 1)
+	t.expect(e != nil, "reject region past edge")
+	bad, e = texture.Region(-1, 0, 1, 1)
+	t.expect(e != nil, "reject negative region")
+	bad, e = texture.Region(0, 0, 0, 1)
+	t.expect(e != nil, "reject empty region")
+	bad, e = texture.Region(9223372036854775807, 0, 1, 1)
+	t.expect(e != nil, "region bounds do not overflow")
+	invalidSheet, e = new SpriteSheet(texture, 3, 2)
+	t.expect(e != nil, "reject indivisible sheet")
+	invalidSheet, e = new SpriteSheet(texture, 0, 2)
+	t.expect(e != nil, "reject zero cell")
+	invalidSheet, e = new SpriteSheet(nil, 2, 2)
+	t.expect(e != nil, "reject nil sheet texture")
+	sheet, e = new SpriteSheet(texture, 2, 2)
+	t.expect(e == nil and sheet.Columns() == 4 and sheet.Rows() == 2 and sheet.Count() == 8, "sheet dimensions")
+	frame, e = sheet.Frame(5)
+	t.expect(e == nil and frame.x == 2 and frame.y == 2 and frame.Width() == 2, "zero-based row-major indexing")
+	bad, e = sheet.Frame(-1)
+	t.expect(e != nil, "reject negative frame")
+	bad, e = sheet.Frame(8)
+	t.expect(e != nil, "reject frame at count")
+	invalid, e = new Sprite(nil, 1.0, 1.0)
+	t.expect(e != nil, "reject nil sprite region")
+	invalid, e = new Sprite(full, -1.0, 1.0)
+	t.expect(e != nil, "reject negative scene dimensions")
+	sprite, e = new Sprite(full, 0.2, 0.1)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	x, y = sprite.Position()
+	px, py = sprite.Pivot()
+	t.expect(x == 0 and y == 0 and px == 0.5 and py == 0.5 and sprite.Rotation() == 0 and sprite.Visible() and sprite.Layer() == 0, "sprite defaults")
+	t.expect(sprite.MoveTo(0.2, 0.3) == nil and sprite.Move(0.1, -0.1) == nil, "explicit movement")
+	x, y = sprite.Position()
+	t.expect(math.Abs(x - 0.3) < 0.000001 and math.Abs(y - 0.2) < 0.000001, "relative movement")
+	t.expect(sprite.SetPivot(0.0, 1.0) == nil, "custom pivot")
+	a, b = sprite.Position()
+	t.expect(a == x and b == y, "pivot preserves unrotated placement")
+	t.expect(sprite.RotateTo(-90.0) == nil and sprite.Rotation() == 270.0 and sprite.Rotate(450.0) == nil and sprite.Rotation() == 0, "normalise clockwise degrees")
+	t.expect(sprite.Resize(0.4, 0.2) == nil and sprite.SetRegion(frame) == nil and sprite.Region() == frame, "resize and select sheet frame")
+	nan = math.Sqrt(-1.0)
+	infinity = math.Exp(1000.0)
+	t.expect(sprite.MoveTo(nan, 0.0) != nil and sprite.Move(infinity, 0.0) != nil and sprite.Resize(0.0, 1.0) != nil and sprite.Resize(infinity, 1.0) != nil and sprite.RotateTo(nan) != nil and sprite.Rotate(infinity) != nil and sprite.SetPivot(1.1, 0.5) != nil and sprite.SetRegion(nil) != nil, "reject invalid changes")
+	a, b = sprite.Position()
+	w, h = sprite.Size()
+	px, py = sprite.Pivot()
+	t.expect(a == x and b == y and w == 0.4 and h == 0.2 and px == 0 and py == 1 and sprite.Rotation() == 0 and sprite.Region() == frame, "invalid changes leave state untouched")
+	invalidEngine, e = new SpriteEngine(nil)
+	t.expect(e != nil, "reject nil canvas")
+	engine, e = new SpriteEngine(canvas)
+	if e != nil { t.fail(e.str()); app.Close(); ret }
+	t.expect(engine.Add(nil) != nil and engine.Add(sprite) == nil and engine.Add(sprite) != nil and engine.Count() == 1, "membership validation")
+	t.expect(engine.Draw() != nil, "require open frame")
+	other, e = new Sprite(full, 0.1, 0.1)
+	t.expect(e == nil and engine.Add(other) == nil, "second member")
+	sprite.SetLayer(int16(32767))
+	other.SetLayer(int16(-32768))
+	canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0))
+	t.expect(engine.Draw() == nil and engine.ordered[0] == other and engine.ordered[1] == sprite, "signed layer extremes")
+	before = engine.sortCount
+	sprite.Move(0.01, 0.0)
+	sprite.Rotate(30.0)
+	sprite.SetVisible(false)
+	sprite.SetRegion(region)
+	t.expect(engine.Draw() == nil and engine.sortCount == before, "transforms, visibility and regions do not sort")
+	other.SetLayer(int16(32767))
+	t.expect(engine.Draw() == nil and engine.ordered[0] == sprite and engine.ordered[1] == other, "equal layers retain original addition order after changes")
+	t.expect(engine.Remove(sprite) and !engine.Remove(sprite) and engine.Add(sprite) == nil, "remove and re-add")
+	t.expect(engine.Draw() == nil and engine.ordered[0] == other and engine.ordered[1] == sprite, "re-add gets new addition order")
+	second, e = new SpriteEngine(canvas)
+	t.expect(e == nil and second.Add(sprite) == nil and second.Draw() == nil, "independent membership on same canvas")
+	foreign = new Texture
+	foreign.handle = canvas.handle + 1
+	foreign.id = texture.id
+	foreignRegion = new SpriteRegion
+	foreignRegion.texture = foreign
+	foreignRegion.width = 1
+	foreignRegion.height = 1
+	// A foreign region can only enter through SetRegion with a live foreign texture.
+	// Test Add's canvas check using an internal fixture without a second application.
+	foreignSprite, e = new Sprite(full, 0.1, 0.1)
+	foreignSprite.region = foreignRegion
+	t.expect(engine.Add(foreignSprite) != nil, "reject foreign canvas membership")
+	foreign.id = 0
+	sprite.SetVisible(true)
+	sprite.MoveTo(1e100, 0.0)
+	t.expect(engine.Draw() != nil, "reject unsafe GPU transform")
+	sprite.MoveTo(0.1, 0.1)
+	t.expect(engine.Draw() == nil, "recover after invalid submission")
+	texture.Close()
+	t.expect(engine.Draw() != nil, "visible closed texture rejects whole draw")
+	sprite.SetVisible(false)
+	other.SetVisible(false)
+	t.expect(engine.Draw() == nil and canvas.Present() == nil, "hidden closed textures omitted; submitted snapshots survive closure")
+	bad, e = sheet.Frame(0)
+	t.expect(e != nil and sprite.SetRegion(full) != nil, "closed texture rejects new regions")
+	engine.Clear()
+	t.expect(engine.Count() == 0 and len(engine.ordered) == 0, "clear releases memberships and cached references")
+	app.Close()
+	t.expect(second.Draw() != nil, "shutdown invalidates engine")
+	invalidEngine, e = new SpriteEngine(canvas)
+	t.expect(e != nil, "reject stale canvas constructor")
+}

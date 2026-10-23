@@ -14,7 +14,7 @@ struct CollisionLine
 }
 
 struct Opening { Bottom:int64; Top:int64; Low:int64 }
-struct MoveCheck { Fits:bool; Floor:int64; Ceiling:int64 }
+struct MoveCheck { Fits:bool; Floor:int64; Ceiling:int64; Dropoff:int64 }
 
 // Collision reuses the map block grid and stable line indices for player checks.
 class Collision
@@ -81,6 +81,7 @@ class Collision
 		opening = self.Opening(index)
 		if opening.Top < result.Ceiling { result.Ceiling = opening.Top }
 		if opening.Bottom > result.Floor { result.Floor = opening.Bottom }
+		if opening.Low < result.Dropoff { result.Dropoff = opening.Low }
 		ret result
 	}
 
@@ -91,7 +92,7 @@ class Collision
 	{
 		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
-		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling
+		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
 		self.generation += 1
 		if self.generation == 2147483647 { self.generation = 1; for i = 0; i < len(self.seen); i += 1 { self.seen[i] = 0 } }
 		if len(self.level.Blocks) == 0
@@ -121,6 +122,7 @@ class Collision
 		result.Fits = result.Ceiling - result.Floor >= height and result.Ceiling - z >= height and result.Floor - z <= 24 * FracUnit
 		for actor = self.Actors
 		{
+			if ignore == -2 { break }
 			if actor.Removed or actor.ID == ignore or (actor.Flags & 2) == 0 { continue }
 			if absolute(x - actor.X) < radius + actor.Radius and absolute(y - actor.Y) < radius + actor.Radius { result.Fits = false; break }
 		}

@@ -1,0 +1,104 @@
+@mod engine
+
+// Fixed-point combat traces adapted from Chocolate Doom p_map.c and p_sight.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+struct ShotHit { Actor:int64; Distance:int64; X:int64; Y:int64; Z:int64; Slope:int64; Wall:bool }
+struct TargetInfo { ID:int64; X:int64; Y:int64; Z:int64; Height:int64; Radius:int64; Health:int64; Shadow:bool }
+fn approxDistance(dx:int64, dy:int64) int64 { ax = absolute(dx); ay = absolute(dy); if ax < ay { ret ax + ay - ax / 2 }; ret ax + ay - ay / 2 }
+
+extend class Session
+{
+	fn targetInfo(id:int64) TargetInfo
+	{
+		out = new TargetInfo; out.ID = id
+		if id == -1 { p = self.Player; out.X = p.X; out.Y = p.Y; out.Z = p.Z; out.Height = PlayerHeight; out.Radius = PlayerRadius; out.Health = self.Gear.Health; out.Shadow = self.Gear.Invisible > 0 }
+		else if id > 0 and id <= len(self.Actors)
+		{
+			actor = self.Actors[id - 1]; if actor.Removed { ret out }
+			out.X = actor.X; out.Y = actor.Y; out.Z = actor.Z; out.Height = actor.Height; out.Radius = actor.Radius; out.Health = actor.Health; out.Shadow = (actor.Flags & 0x40000) != 0
+		}
+		ret out
+	}
+	fn sight(x:int64, y:int64, z:int64, tx:int64, ty:int64, tz:int64) bool
+	{
+		for index = 0; index < len(self.level.Lines); index += 1
+		{
+			fraction = self.collision.Intercept(index,x,y,tx - x,ty - y); if fraction < 0 or fraction > FracUnit { continue }
+			line = self.level.Lines[index]; if line.Back < 0 or (line.Flags & 4) == 0 { ret false }
+			opening = self.collision.Opening(index); height = z + FixedMul(tz - z,fraction)
+			if height <= opening.Bottom or height >= opening.Top { ret false }
+		}
+		ret true
+	}
+	fn shotTarget(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, owner:int64, autoaim:bool) ShotHit
+	{
+		out = new ShotHit; out.Distance = range; out.Slope = slope
+		cosine = self.tables.Cos(angle); sine = self.tables.Sin(angle)
+		// Actor IDs are stable and break equal-distance ties in thinker order.
+		for index = -1; index < len(self.Actors); index += 1
+		{
+			id = index + 1; if index == -1 { id = -1 }; if id == owner { continue }
+			if id > 0 { actor = self.Actors[index]; if actor.Removed or (actor.Flags & 4) == 0 or actor.Health <= 0 { continue } }
+			target = self.targetInfo(id); if target.Health <= 0 { continue }
+			dx = target.X - x; dy = target.Y - y
+			forward = FixedMul(dx,cosine) + FixedMul(dy,sine); side = FixedMul(dx,sine) - FixedMul(dy,cosine)
+			if forward <= 0 or forward >= out.Distance or absolute(side) > target.Radius { continue }
+			shotSlope = slope
+			if autoaim
+			{
+				shotSlope = FixedDiv(target.Z + target.Height / 2 - z,forward)
+				if absolute(shotSlope - slope) > FracUnit * 5 / 8 { continue }
+			}
+			height = z + FixedMul(shotSlope,forward)
+			if height < target.Z or height > target.Z + target.Height or !self.sight(x,y,z,target.X,target.Y,height) { continue }
+			out.Actor = id; out.Distance = forward; out.Slope = shotSlope
+		}
+		out.X = x + FixedMul(out.Distance,cosine); out.Y = y + FixedMul(out.Distance,sine); out.Z = z + FixedMul(out.Distance,out.Slope)
+		if out.Actor == 0
+		{
+			fraction = FracUnit
+			for index = 0; index < len(self.level.Lines); index += 1
+			{
+				at = self.collision.Intercept(index,x,y,out.X - x,out.Y - y); if at <= 0 or at >= fraction { continue }
+				line = self.level.Lines[index]; height = z + FixedMul(out.Z - z,at); opening = self.collision.Opening(index)
+				if line.Back < 0 or (line.Flags & 4) == 0 or height <= opening.Bottom or height >= opening.Top { fraction = at; out.Wall = true }
+			}
+			if out.Wall { fraction -= 512; if fraction < 0 { fraction = 0 }; out.X = x + FixedMul(out.X - x,fraction); out.Y = y + FixedMul(out.Y - y,fraction); out.Z = z + FixedMul(out.Z - z,fraction) }
+		}
+		ret out
+	}
+	fn lineAttack(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, damage:int64, owner:int64) int64
+	{
+		hit = self.shotTarget(x,y,z,angle,range,slope,owner,false)
+		if hit.Actor == -1 { self.damagePlayer(damage,owner) }
+		else if hit.Actor > 0 { self.damageActor(self.Actors[hit.Actor - 1],damage,owner) }
+		if hit.Actor != 0 or hit.Wall
+		{
+			typeID = self.Catalog.TypeNames["MT_BLOOD"]
+			if hit.Wall or (hit.Actor > 0 and (self.Actors[hit.Actor - 1].Flags & 0x80000) != 0) { typeID = self.Catalog.TypeNames["MT_PUFF"] }
+			particle = self.spawnActor(typeID,hit.X,hit.Y,hit.Z); particle.MomZ = 2 * FracUnit
+		}
+		ret hit.Actor
+	}
+	fn noiseAlert()
+	{
+		sector = self.level.SubsectorSector(self.level.SubsectorAt(self.Player.X,self.Player.Y))
+		reached = integers(len(self.level.Sectors),0); reached[sector] = 2; queue = [sector]; at:int64 = 0
+		for at < len(queue)
+		{
+			sector = queue[at]; at += 1
+			for index = self.sectorLines[sector]
+			{
+				other = self.otherSector(index,sector); if other < 0 { continue }; opening = self.collision.Opening(index); if opening.Top <= opening.Bottom { continue }
+				remaining = reached[sector]; if (self.level.Lines[index].Flags & 64) != 0 { remaining -= 1 }
+				if remaining <= reached[other] { continue }; reached[other] = remaining; append(queue,other)
+			}
+		}
+		for actor = self.Actors
+		{
+			if actor.Removed or actor.Health <= 0 or actor.Ambush or self.Catalog.Types[actor.Type].See == 0 { continue }
+			sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); if reached[sector] > 0 { actor.Heard = true }
+		}
+	}
+}

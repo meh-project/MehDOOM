@@ -1,0 +1,26 @@
+@mod engine
+
+// Player sector effects translated from Chocolate Doom p_spec.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn sectorEffects() bool
+	{
+		if self.Gear.Health <= 0 { ret false }
+		index = self.level.SubsectorSector(self.level.SubsectorAt(self.Player.X,self.Player.Y)); sector = self.level.Sectors[index]
+		if self.Player.Z != sector.Floor { ret false }
+		if sector.Special == 9
+		{
+			sector.Special = 0; self.level.Sectors[index] = sector; self.Gear.Secrets += 1; ret true
+		}
+		if (self.Time & 31) != 0 { ret false }; special = sector.Special; damage:int64 = 0
+		if special == 7 and self.Gear.Suit == 0 { damage = 5 }
+		if special == 5 and self.Gear.Suit == 0 { damage = 10 }
+		if special == 4 or special == 16 { if self.Gear.Suit == 0 or self.random.Play() < 5 { damage = 20 } }
+		if special == 11 { self.Gear.Invulnerable = 0; damage = 20 }
+		if damage == 0 { ret false }; self.damagePlayer(damage,0)
+		if special == 11 and self.Gear.Health <= 10 { self.Exit = 1 }
+		ret true
+	}
+}

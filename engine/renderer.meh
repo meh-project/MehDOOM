@@ -36,6 +36,9 @@ class Renderer
 {
 	Frame:Framebuffer
 	Depth:[]int64
+	ExtraLight:int64
+	Fullbright:bool
+	fuzz:int64
 	Projection:Projection
 	level:Map; resources:Resources; sides:[]RenderSide
 	sky:WallTexture

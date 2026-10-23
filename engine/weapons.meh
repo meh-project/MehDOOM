@@ -1,0 +1,142 @@
+@mod engine
+
+// Weapon state timing and attack quantities translated from Chocolate Doom
+// d_items.c and p_pspr.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later.
+struct WeaponInfo { Ammo:int64; Up:int64; Down:int64; Ready:int64; Attack:int64; Flash:int64 }
+fn weaponInfo(catalog:ActorCatalog, weapon:int64) WeaponInfo
+{
+	rows = [["PUNCHUP","PUNCHDOWN","PUNCH","PUNCH1","NULL"], ["PISTOLUP","PISTOLDOWN","PISTOL","PISTOL1","PISTOLFLASH"],
+		["SGUNUP","SGUNDOWN","SGUN","SGUN1","SGUNFLASH1"], ["CHAINUP","CHAINDOWN","CHAIN","CHAIN1","CHAINFLASH1"],
+		["MISSILEUP","MISSILEDOWN","MISSILE","MISSILE1","MISSILEFLASH1"], ["PLASMAUP","PLASMADOWN","PLASMA","PLASMA1","PLASMAFLASH1"],
+		["BFGUP","BFGDOWN","BFG","BFG1","BFGFLASH1"], ["SAWUP","SAWDOWN","SAW","SAW1","NULL"],
+		["DSGUNUP","DSGUNDOWN","DSGUN","DSGUN1","DSGUNFLASH1"]]
+	row = rows[weapon - 1]; ammo = [-1,0,1,0,3,2,2,-1,1]; out = new WeaponInfo; out.Ammo = ammo[weapon - 1]
+	out.Up = catalog.StateNames["S_" + row[0]]; out.Down = catalog.StateNames["S_" + row[1]]; out.Ready = catalog.StateNames["S_" + row[2]]
+	out.Attack = catalog.StateNames["S_" + row[3]]; out.Flash = catalog.StateNames["S_" + row[4]]; ret out
+}
+
+extend class Session
+{
+	fn initWeapon()
+	{
+		info = weaponInfo(self.Catalog,self.Gear.Weapon); self.WeaponState = info.Ready; self.WeaponTics = 1; self.WeaponY = 32 * FracUnit
+	}
+	fn hasWeaponAmmo(weapon:int64) bool
+	{
+		info = weaponInfo(self.Catalog,weapon); if info.Ammo < 0 { ret true }; count:int64 = 1; if weapon == 7 { count = 40 }; if weapon == 9 { count = 2 }
+		ret self.Gear.Ammo[info.Ammo] >= count
+	}
+	fn checkWeaponAmmo() bool
+	{
+		if self.hasWeaponAmmo(self.Gear.Weapon) { ret true }
+		for weapon = [6,9,4,3,2,8,5,7,1]
+		{
+			if self.Gear.Weapons[weapon] != 0 and self.hasWeaponAmmo(weapon) { self.Gear.PendingWeapon = weapon; break }
+		}
+		self.setWeaponState(weaponInfo(self.Catalog,self.Gear.Weapon).Down); ret false
+	}
+	fn tickWeapon(input:TicInput) bool
+	{
+		self.firing = input.Fire; gear = self.Gear
+		if input.Weapon > 0 and input.Weapon <= 9
+		{
+			weapon = input.Weapon
+			if weapon == 1 and gear.Weapons[8] != 0 and gear.Weapon != 8 { weapon = 8 }
+			if weapon == 3 and self.Commercial and gear.Weapons[9] != 0 and gear.Weapon != 9 { weapon = 9 }
+			if gear.Weapons[weapon] != 0 and weapon != gear.Weapon { gear.PendingWeapon = weapon }
+		}
+		before = self.WeaponState; oldY = self.WeaponY; flash = self.FlashState
+		if self.WeaponTics > 0 { self.WeaponTics -= 1; if self.WeaponTics == 0 { self.setWeaponState(self.Catalog.States[self.WeaponState].Next) } }
+		if self.FlashTics > 0 { self.FlashTics -= 1; if self.FlashTics == 0 { self.setFlash(self.Catalog.States[self.FlashState].Next) } }
+		ret before != self.WeaponState or oldY != self.WeaponY or flash != self.FlashState
+	}
+	fn setFlash(index:int64)
+	{
+		for guard = 0; guard < len(self.Catalog.States); guard += 1
+		{
+			self.FlashState = index; if index == 0 { self.FlashTics = 0; self.ExtraLight = 0; ret }
+			state = self.Catalog.States[index]; self.FlashTics = state.Tics
+			if state.Action == "A_Light0" { self.ExtraLight = 0 }; if state.Action == "A_Light1" { self.ExtraLight = 1 }; if state.Action == "A_Light2" { self.ExtraLight = 2 }
+			if self.FlashTics != 0 { ret }; index = state.Next
+		}
+	}
+	fn setWeaponState(index:int64)
+	{
+		for guard = 0; guard < len(self.Catalog.States); guard += 1
+		{
+			self.WeaponState = index; if index == 0 { self.WeaponTics = -1; ret }
+			state = self.Catalog.States[index]; self.WeaponTics = state.Tics; self.weaponAction(state.Action)
+			if self.WeaponState != index or self.WeaponTics != 0 { ret }; index = state.Next
+		}
+	}
+	fn fireWeapon()
+	{
+		if self.Gear.Health <= 0 or !self.checkWeaponAmmo() { ret }
+		self.noiseAlert(); self.setWeaponState(weaponInfo(self.Catalog,self.Gear.Weapon).Attack)
+	}
+	fn weaponAction(action:string)
+	{
+		gear = self.Gear; info = weaponInfo(self.Catalog,gear.Weapon)
+		if action == "A_WeaponReady"
+		{
+			if gear.PendingWeapon != 0 or gear.Health <= 0 { self.setWeaponState(info.Down); ret }
+			if gear.Weapon == 8 and self.WeaponState == self.Catalog.StateNames["S_SAW"] { self.sound("SAWIDL",0,0,0) }
+			if self.firing
+			{
+				if !self.attackHeld or (gear.Weapon != 5 and gear.Weapon != 7) { self.attackHeld = true; self.fireWeapon() }
+			}
+			else { self.attackHeld = false }; ret
+		}
+		if action == "A_Lower"
+		{
+			self.WeaponY += 6 * FracUnit; if self.WeaponY < 128 * FracUnit { ret }; self.WeaponY = 128 * FracUnit
+			if gear.Health <= 0 { ret }; if gear.PendingWeapon != 0 { gear.Weapon = gear.PendingWeapon; gear.PendingWeapon = 0 }
+			if gear.Weapon == 8 { self.sound("SAWUP",0,0,0) }; self.setWeaponState(weaponInfo(self.Catalog,gear.Weapon).Up); ret
+		}
+		if action == "A_Raise" { self.WeaponY -= 6 * FracUnit; if self.WeaponY <= 32 * FracUnit { self.WeaponY = 32 * FracUnit; self.setWeaponState(info.Ready) }; ret }
+		if action == "A_ReFire"
+		{
+			if self.firing and gear.PendingWeapon == 0 and gear.Health > 0 { self.refire += 1; self.fireWeapon() }
+			else { self.refire = 0; _ = self.checkWeaponAmmo() }; ret
+		}
+		if action == "A_CheckReload" { _ = self.checkWeaponAmmo(); ret }
+		if action == "A_OpenShotgun2" { self.sound("DBOPN",0,0,0); ret }
+		if action == "A_LoadShotgun2" { self.sound("DBLOAD",0,0,0); ret }
+		if action == "A_CloseShotgun2" { self.sound("DBCLS",0,0,0); self.weaponAction("A_ReFire"); ret }
+		if action == "A_GunFlash" { self.setFlash(info.Flash); ret }
+		if action == "A_BFGsound" { self.sound("BFG",0,0,0); ret }
+		if action == "A_FirePistol" or action == "A_FireShotgun" or action == "A_FireShotgun2" or action == "A_FireCGun" or action == "A_Punch" or action == "A_Saw" { self.fireHitscan(action); ret }
+		if action == "A_FireMissile" or action == "A_FirePlasma" or action == "A_FireBFG"
+		{
+			name = "MT_ROCKET"; count:int64 = 1; if action == "A_FirePlasma" { name = "MT_PLASMA"; self.setFlash(info.Flash + (self.random.Play() & 1)) }; if action == "A_FireBFG" { name = "MT_BFG"; count = 40 }
+			gear.Ammo[info.Ammo] -= count; p = self.Player
+			hit = self.shotTarget(p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,1024 * FracUnit,FixedDiv(p.Pitch,160 * FracUnit),-1,true)
+			self.launchMissile(name,p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,hit.Slope,-1); ret
+		}
+	}
+	fn fireHitscan(action:string)
+	{
+		p = self.Player; gear = self.Gear; info = weaponInfo(self.Catalog,gear.Weapon); range = 2048 * FracUnit
+		count:int64 = 1; spread:int64 = 18; sound = "PISTOL"; melee = action == "A_Punch" or action == "A_Saw"
+		if melee { range = 64 * FracUnit; sound = "SAWFUL" }
+		if action == "A_FireShotgun" { count = 7; sound = "SHOTGN" }
+		if action == "A_FireShotgun2" { count = 20; spread = 19; sound = "DSHTGN" }
+		if !melee
+		{
+			if gear.Ammo[info.Ammo] <= 0 { ret }; cost:int64 = 1; if count == 20 { cost = 2 }; gear.Ammo[info.Ammo] -= cost; self.setFlash(info.Flash)
+			if action == "A_FireCGun" { self.setFlash(info.Flash + self.WeaponState - self.Catalog.StateNames["S_CHAIN1"]) }
+		}
+		hit = self.shotTarget(p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,range,FixedDiv(p.Pitch,160 * FracUnit),-1,true)
+		landed:int64 = 0
+		for pellet = 0; pellet < count; pellet += 1
+		{
+			damage = 5 * (self.random.Play() % 3 + 1); if melee { damage = 2 * (self.random.Play() % 10 + 1); if action == "A_Punch" and gear.Berserk { damage *= 10 } }
+			angle = p.Angle; if count > 1 or self.refire > 0 or melee { angle = Angle(angle + (self.random.Sub() << spread)) }
+			slope = hit.Slope; if count == 20 { slope += self.random.Sub() << 5 }
+			target = self.lineAttack(p.X,p.Y,p.Z + 32 * FracUnit,angle,range,slope,damage,-1); if target != 0 { landed = target }
+		}
+		if action == "A_Punch" { if landed != 0 { self.sound("PUNCH",0,0,0) } }
+		else { if action == "A_Saw" and landed != 0 { sound = "SAWHIT" }; self.sound(sound,0,0,0) }
+	}
+}

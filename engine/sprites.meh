@@ -54,8 +54,9 @@ extend class Renderer
 		x1 = clamp((left + FracUnit - 1) >> 16,0,320); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,319)
 		y1 = clamp((top + FracUnit - 1) >> 16,0,200); y2 = clamp((top + patch.Height * scale - 1) >> 16,-1,199)
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
-		light = self.Projection.ScaleLight[clamp(sector.Light >> 4,0,15) * 48 + clamp(scale >> 12,0,47)]
-		if (state.Frame & 32768) != 0 { light = 0 }
+		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + clamp(scale >> 12,0,47)]
+		if (state.Frame & 32768) != 0 or self.Fullbright { light = 0 }
+		fuzzOffsets = [1,-1,1,-1,1,1,-1,1,1,-1,1,1,1,-1,1,1,1,-1,-1,-1,-1,1,-1,-1,1,1,1,1,-1,1,-1,1,1,-1,-1,1,1,-1,-1,-1,-1,1,1,1,1,-1,1,1,-1,1]
 		for x = x1; x <= x2; x += 1
 		{
 			px = (x * FracUnit - left) / scale; if frame.Flip { px = patch.Width - 1 - px }; if px < 0 or px >= patch.Width { continue }
@@ -64,7 +65,12 @@ extend class Renderer
 				pixel = y * 320 + x; if self.Depth[pixel] >= scale { continue }
 				py = (y * FracUnit - top) / scale; if py < 0 or py >= patch.Height { continue }; source = py * patch.Width + px
 				if patch.Mask[source] == 0 { continue }
-				self.Frame.Pixels[pixel] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])]; self.Depth[pixel] = scale
+				if (actor.Flags & 0x40000) != 0
+				{
+					neighbour = clamp(y + fuzzOffsets[self.fuzz],0,199) * 320 + x; self.fuzz = (self.fuzz + 1) % 50
+					self.Frame.Pixels[pixel] = self.resources.Colormap[6 * 256 + int(self.Frame.Pixels[neighbour])]
+				}
+				else { self.Frame.Pixels[pixel] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }; self.Depth[pixel] = scale
 			}
 		}
 		ret nil

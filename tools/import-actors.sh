@@ -38,7 +38,7 @@ for my $chunk (0..4) {
 	for my $index ($chunk*32..$chunk*32+31) {
 		last if $index>@types-1; my ($name,$values)=@{$types[$index]};
 		my @nums=map { number($values->[$_]) } (0,1,2,3,5,7,8,10,11,12,13,15,16,17,18,19,21,22);
-		my @sounds=map { my $s=$values->[$_]; $s =~ s/^sfx_//; $s=$s eq 'None'?'':uc($s); '"'.$s.'"' } (4,6,9,14,20);
+		my @sounds=map { my $s=$values->[$_]; $s =~ s/^sfx_//; $s=($s eq 'None' or $s eq '0')?'':uc($s); '"'.$s.'"' } (4,6,9,14,20);
 		print $out "\tcatalog.addType(\"$name\",[".join(',',@nums)."],[".join(',',@sounds)."] )\n";
 	}
 	print $out "}\n\n";

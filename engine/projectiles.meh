@@ -1,0 +1,91 @@
+@mod engine
+
+// Missile movement and impact actions adapted from Chocolate Doom p_mobj.c,
+// p_enemy.c and p_pspr.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn launchMissile(name:string, x:int64, y:int64, z:int64, angle:int64, slope:int64, owner:int64) Actor
+	{
+		missile = self.spawnActor(self.Catalog.TypeNames[name],x,y,z); kind = self.Catalog.Types[missile.Type]
+		missile.Owner = owner; missile.LastOwner = owner; missile.Angle = Angle(angle)
+		missile.MomX = FixedMul(kind.Speed,self.tables.Cos(angle)); missile.MomY = FixedMul(kind.Speed,self.tables.Sin(angle)); missile.MomZ = FixedMul(kind.Speed,slope)
+		self.actorSound(missile,kind.SeeSound); ret missile
+	}
+	fn enemyMissile(actor:Actor, name:string, offset:int64)
+	{
+		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }
+		distance = approxDistance(target.X - actor.X,target.Y - actor.Y); slope = FixedDiv(target.Z - actor.Z,distance)
+		missile = self.launchMissile(name,actor.X,actor.Y,actor.Z + 32 * FracUnit,actor.Angle + offset,slope,actor.ID); missile.Target = actor.Target
+	}
+	fn chargeSkull(actor:Actor)
+	{
+		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }
+		actor.Flags = actor.Flags | 0x1000000; self.actorSound(actor,self.Catalog.Types[actor.Type].AttackSound)
+		actor.MomX = FixedMul(20 * FracUnit,self.tables.Cos(actor.Angle)); actor.MomY = FixedMul(20 * FracUnit,self.tables.Sin(actor.Angle))
+		ticks = approxDistance(target.X - actor.X,target.Y - actor.Y) / (20 * FracUnit); if ticks < 1 { ticks = 1 }; actor.MomZ = (target.Z + target.Height / 2 - actor.Z) / ticks
+	}
+	fn impactMissile(actor:Actor)
+	{
+		actor.MomX = 0; actor.MomY = 0; actor.MomZ = 0
+		if (actor.Flags & 0x1000000) != 0 { actor.Flags = actor.Flags & ~0x1000000; self.setActorState(actor,self.Catalog.Types[actor.Type].See); ret }
+		actor.Flags = actor.Flags & ~0x10000; kind = self.Catalog.Types[actor.Type]; self.actorSound(actor,kind.DeathSound); self.setActorState(actor,kind.Death)
+		if actor.Tics > 0 { actor.Tics -= self.random.Play() & 3; if actor.Tics < 1 { actor.Tics = 1 } }
+	}
+	fn tickMissile(actor:Actor)
+	{
+		kind = self.Catalog.Types[actor.Type]; speed = absolute(actor.MomX); if absolute(actor.MomY) > speed { speed = absolute(actor.MomY) }
+		steps = speed / (8 * FracUnit) + 1; if steps > 16 { steps = 16 }
+		dx = actor.MomX / steps; dy = actor.MomY / steps; dz = actor.MomZ / steps
+		for step = 0; step < steps; step += 1
+		{
+			x = actor.X + dx; y = actor.Y + dy; z = actor.Z + dz
+			check = self.collision.CheckBody(x,y,z,actor.Radius,actor.Height,-2)
+			if !check.Fits or z < check.Floor or z + actor.Height > check.Ceiling { self.impactMissile(actor); ret }
+			for id = -1; id <= len(self.Actors); id += 1
+			{
+				if id == 0 or id == actor.ID or id == actor.Owner { continue }
+				if id > 0 { other = self.Actors[id - 1]; if other.Removed or (other.Flags & 4) == 0 or other.Health <= 0 { continue } }
+				target = self.targetInfo(id); if target.Health <= 0 { continue }
+				if absolute(target.X - x) >= actor.Radius + target.Radius or absolute(target.Y - y) >= actor.Radius + target.Radius or z > target.Z + target.Height or z + actor.Height < target.Z { continue }
+				damage = kind.Damage * (self.random.Play() % 8 + 1); owner = actor.Owner; if (actor.Flags & 0x1000000) != 0 { owner = actor.ID }
+				if id == -1 { self.damagePlayer(damage,owner) }
+				else if owner <= 0 or self.Actors[owner - 1].Type != self.Actors[id - 1].Type { self.damageActor(self.Actors[id - 1],damage,owner) }
+				self.impactMissile(actor); ret
+			}
+			actor.X = x; actor.Y = y; actor.Z = z
+		}
+	}
+	fn homeMissile(actor:Actor)
+	{
+		if (self.Time & 3) != 0 or !self.seesTarget(actor) { ret }
+		target = self.targetInfo(actor.Target); desired = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y)
+		delta = Fixed(desired - actor.Angle); limit = Angle90 * 3 / 16; delta = clamp(delta,-limit,limit); actor.Angle = Angle(actor.Angle + delta)
+		speed = self.Catalog.Types[actor.Type].Speed; actor.MomX = FixedMul(speed,self.tables.Cos(actor.Angle)); actor.MomY = FixedMul(speed,self.tables.Sin(actor.Angle))
+		ticks = approxDistance(target.X - actor.X,target.Y - actor.Y) / speed; if ticks < 1 { ticks = 1 }; slope = (target.Z + 40 * FracUnit - actor.Z) / ticks
+		if slope < actor.MomZ { actor.MomZ -= FracUnit / 8 } else { actor.MomZ += FracUnit / 8 }
+	}
+	fn bfgSpray(actor:Actor)
+	{
+		origin = self.targetInfo(actor.Owner)
+		for ray = 0; ray < 40; ray += 1
+		{
+			angle = Angle(actor.Angle - Angle90 / 2 + Angle90 * ray / 40)
+			hit = self.shotTarget(origin.X,origin.Y,origin.Z + 32 * FracUnit,angle,1024 * FracUnit,0,actor.Owner,true)
+			if hit.Actor <= 0 { continue }; damage:int64 = 0
+			for roll = 0; roll < 15; roll += 1 { damage += (self.random.Play() & 7) + 1 }
+			target = self.Actors[hit.Actor - 1]; _ = self.spawnActor(self.Catalog.TypeNames["MT_EXTRABFG"],target.X,target.Y,target.Z + target.Height / 4)
+			self.damageActor(target,damage,actor.Owner)
+		}
+	}
+	fn painSkull(actor:Actor, angle:int64)
+	{
+		count:int64 = 0; skullType = self.Catalog.TypeNames["MT_SKULL"]
+		for other = self.Actors { if other.Type == skullType and !other.Removed { count += 1 } }; if count > 20 { ret }
+		distance = 4 * FracUnit + (actor.Radius + self.Catalog.Types[skullType].Radius) * 3 / 2
+		x = actor.X + FixedMul(distance,self.tables.Cos(angle)); y = actor.Y + FixedMul(distance,self.tables.Sin(angle))
+		skull = self.spawnActor(skullType,x,y,actor.Z + 8 * FracUnit); skull.Target = actor.Target; skull.Angle = Angle(angle); skull.Alert = true
+		check = self.collision.CheckBody(x,y,skull.Z,skull.Radius,skull.Height,skull.ID)
+		if !check.Fits { self.damageActor(skull,10000,actor.ID); ret }; self.chargeSkull(skull)
+	}
+}

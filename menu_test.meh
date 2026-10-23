@@ -100,3 +100,12 @@ fn testEpisodeCompletion(t:test.Tester)
 	changed, e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.current == "E1M8" and preview.session.Exit == 0 and preview.WantsCapture(), "new game after completion restarts the launch map")
 }
+
+fn testDeathRestart(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	game = new engine.Game; game.Episodes = 1; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.Handle(menuKey(36)); preview.session.damagePlayer(1000,0)
+	changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50 and preview.Menu.Screen == app.MenuClosed,"Enter after death restarts the current map with a fresh inventory")
+}

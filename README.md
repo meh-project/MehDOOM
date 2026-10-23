@@ -31,7 +31,7 @@ moving floors; obstructed lifts reverse. Door and floor thinkers share their
 original activation order and prevent competing actions on the same sector.
 Platform movement and rider clipping match 2,000 samples from the pinned C routines.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
-facing and apply the original 18-tick arrival pause. Teleport fog awaits sprite rendering.
+facing and apply the original 18-tick arrival pause, with animated teleport fog.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 World sprites, solid decorations, original object animations, pickups, keys and
@@ -39,9 +39,16 @@ the original status bar are implemented. Objects use the pinned 967 states and
 137 object definitions; sprite masks and world depth clip them against geometry.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
-This is not yet a complete game. Combat, active monsters, other
-map specials (including boss and damage-sector exits), original intermissions
-and finales, save/load and acceptance checks remain.
+Weapons fire with the original animation states, ammunition costs and damage
+quantities. Former humans, shotgun guards, imps and demons detect, chase and
+attack; projectile enemies, lost souls and several DOOM II attacks are also wired.
+Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
+infighting, damaging floors and several boss exits. Death supports restarting
+the current map. Combat timing is deterministic in headless input checks.
+This is not yet a complete game. Advanced monster/boss behaviour (including
+arch-viles and the Icon of Sin), remaining map specials, automap, original
+intermissions and finales, save/load, music and full acceptance checks remain.
+Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
 with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
@@ -58,7 +65,7 @@ mehc build
 ```
 
 `--check` validates the selected map and its textures headlessly. Without it,
-the application previews the IWAD's title screen in a resizable 960 × 720 window,
+the application opens the title and main menu in a resizable 960 × 720 window,
 using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
 to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
 Select New Game to enter the selected map from the player start. Use WASD to walk
@@ -73,9 +80,13 @@ Controls use held key state and fixed
 pauses the world and clears held controls. Walk over items to collect them;
 locked doors report the required key. New Game restarts the map selected at launch.
 Use E on an exit switch to advance; transitions currently load the next map directly.
+Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
+2 pistol, 3 shotgun/super shotgun, 4 chaingun, 5 rockets, 6 plasma and 7 BFG;
+8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
 
-Options provides free look, invert mouse, sensitivity, always run, fullscreen
-FPS display and sound volume (0 mutes). With always run enabled, Shift walks. Use Up/Down to select,
+Options provides free look, invert mouse, sensitivity, always run, fullscreen,
+FPS display and sound volume (0 mutes). With always run enabled, Shift walks.
+Use Up/Down to select,
 Left/Right or Enter to change a setting, and Escape to return; mouse selection
 also works. FPS counts presented frames, so it falls while the view is idle.
 Settings are saved atomically beneath
@@ -117,6 +128,8 @@ mehc test menu_test.meh
 mehc test settings_test.meh
 mehc test sound_test.meh
 mehc test actors_test.meh
+mehc test combat_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test combat_wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test sound_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test actors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
@@ -138,8 +151,8 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
 The reference check requires the pinned Chocolate Doom source at
 `reference/chocolate-doom/`. It compiles an independent test oracle in `/tmp`
 and cleans it up afterwards. The game does not link the C engine. Literal
-lookup tables are reproducible with `bash tools/import-tables.sh`; initialisers
-for original objects and states with `bash tools/import-actors.sh`. Initialisers
+lookup tables are reproducible with `bash tools/import-tables.sh`; original
+object and state tables with `bash tools/import-actors.sh`. Initialisers
 are split into small chunks to accommodate the installed ARM64 compiler.
 `MEHDOOM_RENDER_ALL=1` checks every campaign map at eight view angles; otherwise
 the renderer test uses representative maps. Set `MEHDOOM_RENDER_DUMP` to an

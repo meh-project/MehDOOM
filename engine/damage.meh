@@ -1,0 +1,69 @@
+@mod engine
+
+// Damage, armour and death rules adapted from Chocolate Doom p_inter.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn damagePlayer(damage:int64, owner:int64)
+	{
+		gear = self.Gear; if gear.Health <= 0 or gear.Invulnerable > 0 { ret }
+		if self.Skill == 1 { damage /= 2 }; if damage <= 0 { ret }
+		if gear.ArmorType != 0
+		{
+			saved = damage / 3; if gear.ArmorType == 2 { saved = damage / 2 }; if saved > gear.Armor { saved = gear.Armor }
+			gear.Armor -= saved; damage -= saved; if gear.Armor == 0 { gear.ArmorType = 0 }
+		}
+		gear.Health -= damage; gear.Damage += damage; if gear.Damage > 100 { gear.Damage = 100 }
+		if gear.Health <= 0
+		{
+			gear.Health = 0; self.Player.MomX = 0; self.Player.MomY = 0; self.Player.MomZ = 0; self.sound("PLDETH",0,0,0)
+			self.Message = "YOU DIED - ENTER TO RESTART"; self.messageTime = -1
+		}
+		else { self.sound("PLPAIN",0,0,0) }
+	}
+	fn damageActor(actor:Actor, damage:int64, owner:int64)
+	{
+		if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 { ret }
+		kind = self.Catalog.Types[actor.Type]; actor.Health -= damage
+		if owner != 0
+		{
+			source = self.targetInfo(owner); angle = self.tables.PointAngle(source.X,source.Y,actor.X,actor.Y)
+			thrust = damage * (FracUnit / 8) * 100 / kind.Mass; actor.MomX += FixedMul(thrust,self.tables.Cos(angle)); actor.MomY += FixedMul(thrust,self.tables.Sin(angle))
+		}
+		actor.LastOwner = owner
+		if actor.Health <= 0
+		{
+			actor.Flags = (actor.Flags & ~(4 | 512 | 0x4000 | 0x1000000)) | 0x100000; actor.Height /= 4
+			if (kind.Flags & 0x400000) != 0 and owner == -1 { self.Gear.Kills += 1 }
+			state = kind.Death; if actor.Health < -kind.Health and kind.XDeath != 0 { state = kind.XDeath }
+			self.setActorState(actor,state); if actor.Tics > 0 { actor.Tics -= self.random.Play() & 3; if actor.Tics < 1 { actor.Tics = 1 } }
+			drop:int64 = 0; if kind.Name == "MT_POSSESSED" or kind.Name == "MT_WOLFSS" { drop = 2007 }; if kind.Name == "MT_SHOTGUY" { drop = 2001 }; if kind.Name == "MT_CHAINGUY" { drop = 2002 }
+			if drop > 0 { item = self.spawnActor(self.Catalog.Numbers[drop] - 1,actor.X,actor.Y,0); item.Flags = item.Flags | 0x20000 }
+			ret
+		}
+		actor.Reaction = 0
+		if owner != 0 and owner != actor.ID and (owner == -1 or self.Actors[owner - 1].Type != actor.Type)
+		{
+			actor.Target = owner; actor.Alert = true
+		}
+		if self.random.Play() < kind.PainChance and kind.Pain != 0 { actor.Flags = actor.Flags | 64; self.setActorState(actor,kind.Pain) }
+		else if actor.Alert and actor.State == kind.Spawn and kind.See != 0 { self.setActorState(actor,kind.See) }
+	}
+	fn radiusAttack(source:Actor, damage:int64)
+	{
+		for id = -1; id <= len(self.Actors); id += 1
+		{
+			if id == 0 or id == source.ID { continue }
+			if id > 0
+			{
+				actor = self.Actors[id - 1]; kind = self.Catalog.Types[actor.Type]
+				if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 or kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER" { continue }
+			}
+			target = self.targetInfo(id); distance = absolute(target.X - source.X); dy = absolute(target.Y - source.Y); if dy > distance { distance = dy }
+			distance = (distance - target.Radius) >> 16; if distance < 0 { distance = 0 }; if distance >= damage { continue }
+			if !self.sight(source.X,source.Y,source.Z + 8 * FracUnit,target.X,target.Y,target.Z + target.Height / 2) { continue }
+			if id == -1 { self.damagePlayer(damage - distance,source.LastOwner) }; if id > 0 { self.damageActor(self.Actors[id - 1],damage - distance,source.LastOwner) }
+		}
+	}
+}

@@ -33,6 +33,7 @@ fn testTitlePresentation(t:test.Tester)
 	if e != nil { t.fail(e.str()) }
 	else { t.expect(true, "title and menu pixels survive palette conversion, nearest presentation and 4:3 correction") }
 	mapPixels = bytes(0)
+	mapAngle:int64 = 0
 	for key = [36, 123, 124, 53]
 	{
 		if e != nil { break }
@@ -48,9 +49,26 @@ fn testTitlePresentation(t:test.Tester)
 		if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
 		if e != nil { t.fail(e.str()); break }
 		t.expect(changed, "Enter, turning and Escape update the presented frame")
-		if key == 36 { mapPixels = binary.Clone(preview.Frame.Pixels); t.expect(preview.Frame != title, "Enter opens the selected map") }
+		if key == 36
+		{
+			mapPixels = binary.Clone(preview.Frame.Pixels); mapAngle = preview.Listener().Angle; t.expect(preview.Frame != title, "Enter opens the selected map")
+			patch,patchError = resources.Patch("PISGA0"); if patchError != nil { t.fail(patchError.str()); break }
+			matched = true; checked:int64 = 0
+			// R_DrawPSprite uses sx=1, sy=32 at rest. WAD weapon offsets already
+			// position the gun around the centre of the 320-pixel view.
+			for py = 0; py < patch.Height; py += 1
+			{
+				for px = 0; px < patch.Width; px += 1
+				{
+					x = 1 - patch.Left + px; y = 32 - patch.Top + py; source = py * patch.Width + px
+					if x < 120 or x >= 200 or y < 0 or y >= 168 or patch.Mask[source] == 0 { continue }
+					checked += 1; if preview.Frame.Pixels[y * 320 + x] != patch.Pixels[source] { matched = false }
+				}
+			}
+			t.expect(matched and checked > 0,"initial pistol is centred and visible above the status bar")
+		}
 		if key == 123 { t.expect(!binary.Equal(mapPixels, preview.Frame.Pixels), "left changes the camera view") }
-		if key == 124 { t.expect(binary.Equal(mapPixels, preview.Frame.Pixels), "right restores the original view exactly") }
+		if key == 124 { t.expect(preview.Listener().Angle == mapAngle, "right restores the original camera angle while world animation advances") }
 		if key == 53 { t.expect(preview.Menu.Screen == app.MenuMain and !preview.WantsCapture(), "Escape opens the menu and releases capture") }
 	}
 	if e == nil

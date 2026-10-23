@@ -1,0 +1,181 @@
+@mod engine
+
+// Enemy state actions and chase decisions adapted from Chocolate Doom p_enemy.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn actorSound(actor:Actor, name:string)
+	{
+		if name == "" { ret }
+		if name == "POSIT1" or name == "POSIT2" or name == "POSIT3" { name = "POSIT" + (1 + self.random.Play() % 3).str() }
+		if name == "BGSIT1" or name == "BGSIT2" { name = "BGSIT" + (1 + self.random.Play() % 2).str() }
+		if name == "PODTH1" or name == "PODTH2" or name == "PODTH3" { name = "PODTH" + (1 + self.random.Play() % 3).str() }
+		if name == "BGDTH1" or name == "BGDTH2" { name = "BGDTH" + (1 + self.random.Play() % 2).str() }
+		self.sound(name,10000 + actor.ID,actor.X,actor.Y)
+	}
+	fn faceTarget(actor:Actor)
+	{
+		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }
+		actor.Angle = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y)
+		if target.Shadow { actor.Angle = Angle(actor.Angle + (self.random.Sub() << 21)) }
+	}
+	fn seesTarget(actor:Actor) bool
+	{
+		target = self.targetInfo(actor.Target); ret target.Health > 0 and self.sight(actor.X,actor.Y,actor.Z + actor.Height * 3 / 4,target.X,target.Y,target.Z + target.Height / 2)
+	}
+	fn meleeRange(actor:Actor) bool
+	{
+		target = self.targetInfo(actor.Target)
+		ret target.Health > 0 and approxDistance(target.X - actor.X,target.Y - actor.Y) < 44 * FracUnit + target.Radius and self.seesTarget(actor)
+	}
+	fn hurtTarget(actor:Actor, damage:int64)
+	{
+		if actor.Target == -1 { self.damagePlayer(damage,actor.ID) }
+		else if actor.Target > 0 { self.damageActor(self.Actors[actor.Target - 1],damage,actor.ID) }
+	}
+	fn moveActor(actor:Actor, x:int64, y:int64) bool
+	{
+		if self.Gear.Health > 0 and absolute(x - self.Player.X) < actor.Radius + PlayerRadius and absolute(y - self.Player.Y) < actor.Radius + PlayerRadius { ret false }
+		check = self.collision.CheckBody(x,y,actor.Z,actor.Radius,actor.Height,actor.ID)
+		if !check.Fits { ret false }
+		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { ret false }
+		actor.X = x; actor.Y = y
+		actor.Floor = check.Floor
+		if (actor.Flags & 0x4000) == 0 { actor.Z = check.Floor }; ret true
+	}
+	fn walkActor(actor:Actor) bool
+	{
+		if actor.MoveDirection >= 8 { ret false }
+		xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
+		kind = self.Catalog.Types[actor.Type]; dx = kind.Speed * xspeed[actor.MoveDirection]; dy = kind.Speed * yspeed[actor.MoveDirection]
+		if self.moveActor(actor,actor.X + dx,actor.Y + dy) { ret true }
+		// Monsters can use ordinary manual doors, without borrowing player keys.
+		index = self.collision.UseTarget(actor.X,actor.Y,dx * 8,dy * 8)
+		if index >= 0 and self.level.Lines[index].Special == 1 { ret self.activate(index,false) }
+		ret false
+	}
+	fn tryWalk(actor:Actor, direction:int64) bool
+	{
+		actor.MoveDirection = direction; if !self.walkActor(actor) { ret false }; actor.MoveCount = self.random.Play() & 15; ret true
+	}
+	fn newChaseDirection(actor:Actor)
+	{
+		target = self.targetInfo(actor.Target); old = actor.MoveDirection; opposite:int64 = 8; if old < 8 { opposite = (old + 4) & 7 }
+		dx = target.X - actor.X; dy = target.Y - actor.Y; horizontal:int64 = 8; vertical:int64 = 8
+		if dx > 10 * FracUnit { horizontal = 0 }; if dx < -10 * FracUnit { horizontal = 4 }
+		if dy > 10 * FracUnit { vertical = 2 }; if dy < -10 * FracUnit { vertical = 6 }
+		if horizontal != 8 and vertical != 8
+		{
+			direction:int64 = 1; if dx < 0 { direction = 3 }; if dy < 0 { direction = 7; if dx < 0 { direction = 5 } }
+			if direction != opposite and self.tryWalk(actor,direction) { ret }
+		}
+		if self.random.Play() > 200 or absolute(dy) > absolute(dx) { swap = horizontal; horizontal = vertical; vertical = swap }
+		for direction = [horizontal,vertical,old] { if direction != 8 and direction != opposite and self.tryWalk(actor,direction) { ret } }
+		reverse = (self.random.Play() & 1) == 0
+		for index = 0; index < 8; index += 1 { direction = index; if reverse { direction = 7 - index }; if direction != opposite and self.tryWalk(actor,direction) { ret } }
+		if opposite != 8 and self.tryWalk(actor,opposite) { ret }; actor.MoveDirection = 8
+	}
+	fn chaseActor(actor:Actor)
+	{
+		kind = self.Catalog.Types[actor.Type]; target = self.targetInfo(actor.Target)
+		if actor.Reaction > 0 { actor.Reaction -= 1 }
+		if actor.MoveDirection < 8
+		{
+			actor.Angle = actor.Angle & (7 << 29); delta = Fixed(actor.Angle - actor.MoveDirection * (Angle90 / 2))
+			if delta > 0 { actor.Angle = Angle(actor.Angle - Angle90 / 2) }; if delta < 0 { actor.Angle = Angle(actor.Angle + Angle90 / 2) }
+		}
+		if target.Health <= 0 { actor.Alert = false; actor.Target = 0; self.setActorState(actor,kind.Spawn); ret }
+		if (actor.Flags & 128) != 0 { actor.Flags = actor.Flags & ~128; if self.Skill != 5 { self.newChaseDirection(actor) }; ret }
+		if kind.Melee != 0 and self.meleeRange(actor) { self.actorSound(actor,kind.AttackSound); self.setActorState(actor,kind.Melee); ret }
+		if kind.Missile != 0 and (self.Skill == 5 or actor.MoveCount == 0) and self.seesTarget(actor)
+		{
+			distance = approxDistance(target.X - actor.X,target.Y - actor.Y) - 64 * FracUnit; if kind.Melee == 0 { distance -= 128 * FracUnit }; distance >>= 16
+			allowed = actor.Reaction == 0
+			if kind.Name == "MT_VILE" and distance > 896 { allowed = false }
+			if kind.Name == "MT_UNDEAD" { if distance < 196 { allowed = false }; distance /= 2 }
+			if kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER" or kind.Name == "MT_SKULL" { distance /= 2 }
+			if distance > 200 { distance = 200 }; if kind.Name == "MT_CYBORG" and distance > 160 { distance = 160 }
+			if (actor.Flags & 64) != 0 { allowed = true; actor.Flags = actor.Flags & ~64; distance = 0 }
+			if allowed and self.random.Play() >= distance { self.setActorState(actor,kind.Missile); actor.Flags = actor.Flags | 128; ret }
+		}
+		actor.MoveCount -= 1; if actor.MoveCount < 0 or !self.walkActor(actor) { self.newChaseDirection(actor) }
+		if kind.ActiveSound != "" and self.random.Play() < 3 { self.actorSound(actor,kind.ActiveSound) }
+	}
+	fn actorAction(actor:Actor, action:string)
+	{
+		kind = self.Catalog.Types[actor.Type]
+		if action == "A_Look"
+		{
+			if self.Gear.Health <= 0 { ret }; actor.Target = -1
+			angle = Angle(self.tables.PointAngle(actor.X,actor.Y,self.Player.X,self.Player.Y) - actor.Angle)
+			visible = self.seesTarget(actor)
+			if (!actor.Heard or actor.Ambush) and (!visible or (angle > Angle90 and angle < Angle270 and approxDistance(self.Player.X - actor.X,self.Player.Y - actor.Y) > 64 * FracUnit)) { actor.Target = 0; ret }
+			actor.Alert = true; self.actorSound(actor,kind.SeeSound); self.setActorState(actor,kind.See); ret
+		}
+		if action == "A_Chase" or action == "A_VileChase" { self.chaseActor(actor); ret }
+		if action == "A_FaceTarget" { self.faceTarget(actor); ret }
+		if action == "A_Pain" { self.actorSound(actor,kind.PainSound); ret }
+		if action == "A_Scream" { self.actorSound(actor,kind.DeathSound); ret }
+		if action == "A_XScream" { self.actorSound(actor,"SLOP"); ret }
+		if action == "A_Fall" { actor.Flags = (actor.Flags & ~2) | 0x400; ret }
+		if action == "A_Explode" { self.radiusAttack(actor,128); ret }
+		if action == "A_BossDeath" or action == "A_KeenDie" { self.bossDeath(actor,action == "A_KeenDie"); ret }
+		if action == "A_Metal" or action == "A_BabyMetal" or action == "A_Hoof"
+		{
+			name = "METAL"; if action == "A_BabyMetal" { name = "BSPWLK" }; if action == "A_Hoof" { name = "HOOF" }; self.actorSound(actor,name); self.chaseActor(actor); ret
+		}
+		if action == "A_PosAttack" or action == "A_SPosAttack" or action == "A_CPosAttack"
+		{
+			self.faceTarget(actor); target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }; count:int64 = 1; sound = "PISTOL"
+			if action == "A_SPosAttack" { count = 3; sound = "SHOTGN" }; if action == "A_CPosAttack" { sound = "SHOTGN" }
+			self.actorSound(actor,sound); distance = approxDistance(target.X - actor.X,target.Y - actor.Y); slope = FixedDiv(target.Z + target.Height / 2 - actor.Z - 32 * FracUnit,distance)
+			for pellet = 0; pellet < count; pellet += 1 { angle = Angle(actor.Angle + (self.random.Sub() << 20)); damage = 3 * (self.random.Play() % 5 + 1); _ = self.lineAttack(actor.X,actor.Y,actor.Z + 32 * FracUnit,angle,2048 * FracUnit,slope,damage,actor.ID) }; ret
+		}
+		if action == "A_CPosRefire" or action == "A_SpidRefire"
+		{
+			self.faceTarget(actor); if self.random.Play() < 40 { ret }; if !self.seesTarget(actor) { self.setActorState(actor,kind.See) }; ret
+		}
+		if action == "A_SargAttack" { self.faceTarget(actor); if self.meleeRange(actor) { self.hurtTarget(actor,4 * (self.random.Play() % 10 + 1)) }; ret }
+		if action == "A_TroopAttack" or action == "A_HeadAttack" or action == "A_BruisAttack"
+		{
+			self.faceTarget(actor); name = "MT_TROOPSHOT"; damage = 3 * (self.random.Play() % 8 + 1)
+			if action == "A_HeadAttack" { name = "MT_HEADSHOT"; damage = 10 * (self.random.Play() % 6 + 1) }; if action == "A_BruisAttack" { name = "MT_BRUISERSHOT"; damage = 10 * (self.random.Play() % 8 + 1) }
+			if self.meleeRange(actor) { self.actorSound(actor,"CLAW"); self.hurtTarget(actor,damage) } else { self.enemyMissile(actor,name,0) }; ret
+		}
+		if action == "A_CyberAttack" { self.faceTarget(actor); self.enemyMissile(actor,"MT_ROCKET",0); ret }
+		if action == "A_BspiAttack" { self.faceTarget(actor); self.enemyMissile(actor,"MT_ARACHPLAZ",0); ret }
+		if action == "A_SkullAttack" { self.faceTarget(actor); self.chargeSkull(actor); ret }
+		if action == "A_SkelWhoosh" { self.faceTarget(actor); self.actorSound(actor,"SKESWG"); ret }
+		if action == "A_SkelFist" { self.faceTarget(actor); if self.meleeRange(actor) { self.actorSound(actor,"SKEPCH"); self.hurtTarget(actor,6 * (self.random.Play() % 10 + 1)) }; ret }
+		if action == "A_SkelMissile" { self.faceTarget(actor); self.enemyMissile(actor,"MT_TRACER",0); ret }
+		if action == "A_Tracer" { self.homeMissile(actor); ret }
+		if action == "A_FatRaise" { self.faceTarget(actor); self.actorSound(actor,"MANATK"); ret }
+		if action == "A_FatAttack1" or action == "A_FatAttack2" or action == "A_FatAttack3"
+		{
+			self.faceTarget(actor); spread = Angle90 / 8; first = spread; second = spread * 2
+			if action == "A_FatAttack2" { first = -spread; second = -spread * 3 }; if action == "A_FatAttack3" { first = -spread / 2; second = spread / 2 }
+			self.enemyMissile(actor,"MT_FATSHOT",first); self.enemyMissile(actor,"MT_FATSHOT",second); ret
+		}
+		if action == "A_BFGSpray" { self.bfgSpray(actor); ret }
+		if action == "A_PainAttack" { self.faceTarget(actor); self.painSkull(actor,actor.Angle); ret }
+		if action == "A_PainDie" { actor.Flags = actor.Flags & ~2; for offset = [Angle90,Angle180,Angle270] { self.painSkull(actor,actor.Angle + offset) }; ret }
+	}
+	fn bossDeath(actor:Actor, keen:bool)
+	{
+		if self.Gear.Health <= 0 { ret }; kind = self.Catalog.Types[actor.Type]
+		for other = self.Actors { if other != actor and !other.Removed and other.Type == actor.Type and other.Health > 0 { ret } }
+		if keen
+		{
+			actor.Flags = actor.Flags & ~2; for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startDoor(sector,1,2 * FracUnit) } }; ret
+		}
+		name = self.level.Name
+		if (name == "E2M8" and kind.Name == "MT_CYBORG") or (name == "E3M8" and kind.Name == "MT_SPIDER") { self.Exit = 1; ret }
+		if (name == "E1M8" and kind.Name == "MT_BRUISER") or (name == "E4M8" and kind.Name == "MT_SPIDER") or (name == "MAP07" and kind.Name == "MT_FATSO")
+		{
+			line = new Line; line.Front = 0
+			for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startFloor(sector,line,FloorLowest) } }; ret
+		}
+		if name == "E4M6" and kind.Name == "MT_CYBORG" { for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startDoor(sector,1,8 * FracUnit) } } }
+	}
+}

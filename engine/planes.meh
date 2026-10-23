@@ -56,7 +56,7 @@ extend class Renderer
 				continue
 			}
 			flat, e = self.resources.Flat(plane.Name); if e != nil { ret e }
-			height = absolute(Fixed(plane.Height - self.view.Z)); light = clamp(plane.Light >> 4, 0, 15)
+			height = absolute(Fixed(plane.Height - self.view.Z)); light = clamp((plane.Light >> 4) + self.ExtraLight, 0, 15)
 			plane.Top[plane.MinX] = 255; plane.Top[plane.MaxX + 2] = 255
 			for x = plane.MinX; x <= plane.MaxX + 1; x += 1
 			{
@@ -95,6 +95,7 @@ extend class Renderer
 
 	fn flatSpan(y:int64, x1:int64, x2:int64, xfrac:int64, yfrac:int64, xstep:int64, ystep:int64, flat:[]byte, light:int64)
 	{
+		if self.Fullbright { light = 0 }
 		// Preserve Chocolate Doom's packed 6.10 stepping, including carries.
 		position = ((xfrac << 10) & 0xffff0000) | ((yfrac >> 6) & 0xffff)
 		step = ((xstep << 10) & 0xffff0000) | ((ystep >> 6) & 0xffff)

@@ -123,6 +123,17 @@ fn testLookAndRecapture(t:test.Tester)
 	click = new Event; click.Kind = MouseDown; click.X = -0.1; click.Y = 0.3; changed, e = preview.Handle(click)
 	t.expect(!preview.WantsCapture(), "viewport margin click does not capture")
 	click.X = 0.5; changed, e = preview.Handle(click); changed, e = preview.Handle(frame)
-	t.expect(preview.WantsCapture() and preview.session.Player.Angle == angle, "recapture discards stale motion and the capture click")
+	t.expect(preview.WantsCapture() and preview.session.Player.Angle == angle and !preview.input.Read().Fire, "recapture discards stale motion and the capture click")
 	changed, e = preview.Handle(inputKey(53, KeyDown, false)); t.expect(!preview.WantsCapture() and preview.Menu.Screen == app.MenuMain, "Escape opens main menu and releases capture")
+}
+
+fn testFiringAndWeaponInput(t:test.Tester)
+{
+	input = new app.HeldInput; settings = new app.Settings
+	event = new Event; event.Kind = MouseDown; event.Code = 0; input.Handle(event); t.expect(input.Read().Fire,"left mouse press holds fire")
+	event.Kind = MouseUp; input.Handle(event); t.expect(!input.Read().Fire,"left mouse release stops fire")
+	input.Handle(inputKey(20,KeyDown,false)); sample = input.TakeMouse(input.Read(),settings)
+	t.expect(sample.Weapon == 3 and input.TakeMouse(input.Read(),settings).Weapon == 0,"weapon selection is consumed once across catch-up ticks")
+	input.Handle(inputKey(20,KeyDown,true)); sample = input.TakeMouse(input.Read(),settings); t.expect(sample.Weapon == 0,"typing repeat does not repeat weapon changes")
+	event.Kind = MouseDown; input.Handle(event); input.Reset(); t.expect(!input.Read().Fire,"focus and menu resets release held firing")
 }

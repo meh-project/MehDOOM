@@ -11,6 +11,8 @@ class Actor
 	State:int64; Tics:int64; Removed:bool; Ambush:bool
 	Alert:bool; Reaction:int64; MoveDirection:int64; MoveCount:int64
 	MomX:int64; MomY:int64; MomZ:int64; Owner:int64
+	Target:int64; LastOwner:int64; Heard:bool
+	Floor:int64
 }
 
 extend class Session
@@ -38,7 +40,9 @@ extend class Session
 	{
 		kind = self.Catalog.Types[typeID]; actor = new Actor; actor.ID = len(self.Actors) + 1; actor.Type = typeID
 		actor.X = x; actor.Y = y; actor.Flags = kind.Flags; actor.Radius = kind.Radius; actor.Height = kind.Height; actor.Health = kind.Health; actor.Reaction = kind.Reaction
+		actor.MoveDirection = 8
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]; actor.Z = sector.Floor
+		actor.Floor = sector.Floor
 		if (kind.Flags & 256) != 0 { actor.Z = sector.Ceiling - kind.Height }; if z != 0 { actor.Z = z }
 		actor.State = kind.Spawn; state = self.Catalog.States[kind.Spawn]; actor.Tics = state.Tics
 		append(self.Actors,actor); ret actor
@@ -49,9 +53,40 @@ extend class Session
 		for actor = self.Actors
 		{
 			if actor.Removed { continue }
+			missile = (actor.Flags & (0x10000 | 0x1000000)) != 0
+			if missile { self.tickMissile(actor); dirty = true; if actor.Removed { continue } }
+			else if actor.MomX != 0 or actor.MomY != 0
+			{
+				actor.MomX = clamp(actor.MomX,-30 * FracUnit,30 * FracUnit); actor.MomY = clamp(actor.MomY,-30 * FracUnit,30 * FracUnit)
+				dx = actor.MomX; dy = actor.MomY; moving = true
+				if absolute(dx) > 15 * FracUnit or absolute(dy) > 15 * FracUnit { moving = self.moveActor(actor,actor.X + dx / 2,actor.Y + dy / 2); dx -= dx / 2; dy -= dy / 2 }
+				if !moving or !self.moveActor(actor,actor.X + dx,actor.Y + dy) { actor.MomX = 0; actor.MomY = 0 }
+				actor.MomX = FixedMul(actor.MomX,0xe800); actor.MomY = FixedMul(actor.MomY,0xe800)
+				if absolute(actor.MomX) < 0x1000 { actor.MomX = 0 }; if absolute(actor.MomY) < 0x1000 { actor.MomY = 0 }; dirty = true
+			}
 			sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
+			floor = sector.Floor; ceiling = sector.Ceiling
+			if (actor.Flags & 4) != 0
+			{
+				check = self.collision.CheckBody(actor.X,actor.Y,actor.Z,actor.Radius,actor.Height,-2); floor = check.Floor; ceiling = check.Ceiling
+			}
+			if !missile and actor.Z == actor.Floor { actor.Z = floor }; actor.Floor = floor
 			if (actor.Flags & 256) != 0 { actor.Z = sector.Ceiling - actor.Height }
-			else if (actor.Flags & 512) == 0 { actor.Z = sector.Floor }
+			else if !missile
+			{
+				actor.Z += actor.MomZ
+				if actor.Z <= floor { actor.Z = floor; actor.MomZ = 0 } else if (actor.Flags & 512) == 0 { actor.MomZ -= FracUnit }; if actor.MomZ != 0 { dirty = true }
+				if actor.Z + actor.Height > ceiling { actor.Z = ceiling - actor.Height; if actor.MomZ > 0 { actor.MomZ = 0 } }
+				if (actor.Flags & 0x4000) != 0 and actor.Alert
+				{
+					target = self.targetInfo(actor.Target); difference = target.Z + actor.Height / 2 - actor.Z
+					if approxDistance(target.X - actor.X,target.Y - actor.Y) < 3 * absolute(difference)
+					{
+						if difference > 0 { actor.Z += 4 * FracUnit } else { actor.Z -= 4 * FracUnit }
+						actor.Z = clamp(actor.Z,sector.Floor,sector.Ceiling - actor.Height); dirty = true
+					}
+				}
+			}
 			if actor.Tics > 0
 			{
 				actor.Tics -= 1
@@ -66,8 +101,32 @@ extend class Session
 		{
 			if index == 0 { actor.Removed = true; actor.State = 0; ret }
 			actor.State = index; state = self.Catalog.States[index]; actor.Tics = state.Tics
-			if actor.Tics != 0 { ret }; index = state.Next
+			self.actorAction(actor,state.Action)
+			if actor.Removed or actor.State != index or actor.Tics != 0 { ret }; index = state.Next
 		}
 		actor.Removed = true
+	}
+}
+
+extend class Session
+{
+	// Only actors touching the changed sector participate in obstruction checks.
+	// Unrelated closed spaces elsewhere in the map must not stall a mover.
+	fn sectorActorsFit(sector:int64) bool
+	{
+		for actor = self.Actors
+		{
+			if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 { continue }
+			touches = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)) == sector
+			if !touches
+			{
+				self.collision.radius = actor.Radius
+				for index = self.sectorLines[sector] { if self.collision.crossesBox(index,actor.X,actor.Y) { touches = true; break } }
+			}
+			if !touches { continue }
+			check = self.collision.CheckBody(actor.X,actor.Y,actor.Z,actor.Radius,actor.Height,-2)
+			if check.Ceiling - check.Floor < actor.Height { ret false }
+		}
+		ret true
 	}
 }

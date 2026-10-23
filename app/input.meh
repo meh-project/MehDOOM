@@ -9,10 +9,13 @@ class HeldInput
 	run:bool
 	mouseX:float64
 	mouseY:float64
+	fire:bool
+	weapon:int64
 	fn init() { self.keys = bytes(128) }
-	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false; self.mouseX = 0.0; self.mouseY = 0.0 }
+	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false; self.mouseX = 0.0; self.mouseY = 0.0; self.fire = false; self.weapon = 0 }
 	fn Handle(event:window.Event)
 	{
+		if (event.Kind == window.MouseDown or event.Kind == window.MouseUp) and event.Code == 0 { self.fire = event.Kind == window.MouseDown; ret }
 		if event.Kind == window.RelativeMotion
 		{
 			if event.RelativeX == event.RelativeX and event.RelativeX >= -10000.0 and event.RelativeX <= 10000.0 { self.mouseX += event.RelativeX }
@@ -24,6 +27,10 @@ class HeldInput
 		if event.Code >= 128 or event.Kind == window.ModifiersChanged { ret }
 		if event.Kind == window.KeyUp { self.keys[int(event.Code)] = 0 }
 		else if !event.Repeat { self.keys[int(event.Code)] = 1 }
+		if event.Kind == window.KeyDown and !event.Repeat
+		{
+			codes = [18,19,20,21,23,22,26,28,25]; for index = 0; index < 9; index += 1 { if event.Code == uint64(codes[index]) { self.weapon = index + 1 } }
+		}
 	}
 	fn Read() engine.TicInput
 	{
@@ -32,10 +39,11 @@ class HeldInput
 		if self.keys[1] != 0 or self.keys[125] != 0 { out.Forward -= 1 }
 		if self.keys[2] != 0 { out.Side += 1 }; if self.keys[0] != 0 { out.Side -= 1 }
 		if self.keys[123] != 0 { out.Turn += 1 }; if self.keys[124] != 0 { out.Turn -= 1 }
-		out.Use = self.keys[14] != 0; ret out
+		out.Use = self.keys[14] != 0; out.Fire = self.fire; ret out
 	}
 	fn TakeMouse(input:engine.TicInput, settings:Settings) engine.TicInput
 	{
+		input.Weapon = self.weapon; self.weapon = 0
 		// Positive native X turns right; positive native Y looks down.
 		yaw = self.mouseX * float64(settings.Sensitivity) * float64(engine.Angle90) / 2250.0
 		pitch = -self.mouseY * float64(settings.Sensitivity) * float64(engine.FracUnit) / 5.0

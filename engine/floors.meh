@@ -165,7 +165,7 @@ extend class Session
 		if (direction > 0 and world.Floor > destination) or (direction < 0 and world.Floor < destination) { world.Floor = destination; past = true }
 		p = self.Player; oldZ = p.Z; oldFloor = p.Floor; oldCeiling = p.Ceiling
 		self.level.Sectors[sector] = world
-		fits = self.clipPlayerHeight()
+		fits = self.clipPlayerHeight(); fits = self.sectorActorsFit(sector) and fits
 		if !fits
 		{
 			world.Floor = old; self.level.Sectors[sector] = world; p.Z = oldZ; p.Floor = oldFloor; p.Ceiling = oldCeiling

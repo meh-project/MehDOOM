@@ -1,0 +1,9 @@
+@mod app
+@inc engine
+
+fn drawWeapon(frame:engine.Framebuffer, resources:engine.Resources, catalog:engine.ActorCatalog, stateIndex:int64, y:int64, x:int64) error
+{
+	if stateIndex == 0 { ret nil }; state = catalog.States[stateIndex]
+	sprite,e = resources.Sprite(state.Sprite,state.Frame,1); if e != nil { ret e }
+	patch,e = resources.Patch(sprite.Name); if e != nil { ret e }; frame.DrawPatch(patch,x,y); ret nil
+}

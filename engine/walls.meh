@@ -86,7 +86,7 @@ extend class Renderer
 		if Angle(normal - angle1) < Angle180 { offset = -offset }
 		offset = Fixed(offset + side.XOffset + seg.Offset)
 		centerAngle = Angle(Angle90 + view.Angle - normal)
-		light = front.Light >> 4
+		light = (front.Light >> 4) + self.ExtraLight
 		if v1.Y == v2.Y { light -= 1 }
 		else if v1.X == v2.X { light += 1 }
 		light = clamp(light, 0, 15)
@@ -157,6 +157,7 @@ extend class Renderer
 
 	fn wallColumn(texture:WallTexture, x:int64, top:int64, bottom:int64, column:int64, mid:int64, scale:int64, light:int64, masked:bool)
 	{
+		if self.Fullbright { light = 0 }
 		top = clamp(top, 0, 200); bottom = clamp(bottom, -1, 199)
 		if bottom < top { ret }
 		step = 0xffffffff / scale

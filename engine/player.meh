@@ -5,7 +5,7 @@
 // 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
 // TicInput is one platform-independent input sample for a 35 Hz simulation tick.
-struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64 }
+struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64; Fire:bool; Weapon:int64 }
 
 // Player owns the fixed-point single-player movement state.
 class Player

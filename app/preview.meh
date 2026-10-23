@@ -75,6 +75,12 @@ class Preview
 			if event.Kind == window.KeyDown or event.Kind == window.MouseDown { self.Menu.Open(); ret self.redraw() }
 			ret false, nil
 		}
+		if self.session.Gear.Health <= 0 and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14)
+		{
+			level = self.initial.CopyWorld(); e:error
+			if self.current != self.initial.Name { level,e = self.resources.LoadLevel(self.current); if e != nil { ret false,e } }
+			e = self.startLevel(level,nil); if e != nil { ret false,e }; self.AudioReset = true; self.clearInput(); ret self.redraw()
+		}
 		if event.Kind == window.MouseDown and event.Code == 0 and !self.captured
 		{
 			if event.X < 0.0 or event.X >= 1.0 or event.Y < 0.0 or event.Y >= 0.75 { ret false, nil }
@@ -119,10 +125,7 @@ class Preview
 		if action == ActionNewGame
 		{
 			self.AudioReset = true
-			level = self.initial.CopyWorld()
-			world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, level.Name)); if e != nil { ret false, e }
-			self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = level.Name; self.Menu.HasGame = true
-			self.session.ConfigureGame(self.skill,self.game.Commercial)
+			e = self.startLevel(self.initial.CopyWorld(),nil); if e != nil { ret false,e }; self.Menu.HasGame = true
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
@@ -138,6 +141,12 @@ class Preview
 	}
 
 	fn clearInput() { self.input.Reset(); self.clock.Reset(); self.session.ClearControls() }
+	fn startLevel(level:engine.Map, gear:engine.Inventory) error
+	{
+		world,e = new engine.Renderer(level,self.resources,engine.SkyName(self.game,level.Name)); if e != nil { ret e }
+		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
+		self.session.ConfigureGame(self.skill,self.game.Commercial); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; ret nil
+	}
 
 	fn finishLevel() bool, error
 	{
@@ -151,10 +160,8 @@ class Preview
 			ret self.redraw()
 		}
 		level, e = self.resources.LoadLevel(name); if e != nil { ret false, e }
-		world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, name)); if e != nil { ret false, e }
 		gear = self.session.Gear; gear.NextLevel()
-		self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = name
-		self.session.ConfigureGame(self.skill,self.game.Commercial); self.session.Gear = gear
+		e = self.startLevel(level,gear); if e != nil { ret false,e }
 		self.clearInput(); self.fpsElapsed = 0.0; self.presented = 0
 		ret self.redraw()
 	}
@@ -165,7 +172,19 @@ class Preview
 		base = self.title
 		if self.Menu.HasGame
 		{
+			self.world.ExtraLight = self.session.ExtraLight
+			gear = self.session.Gear; self.world.Fullbright = gear.Invulnerable > 4 * 35 or (gear.Invulnerable & 8) != 0 or gear.Infrared > 4 * 35 or (gear.Infrared & 8) != 0
 			e = self.world.RenderActors(self.session.Player.Camera(),self.session.Actors,self.session.Catalog); if e != nil { ret false, e }; base = self.world.Frame
+			if gear.Invulnerable > 4 * 35 or (gear.Invulnerable & 8) != 0 { for i = 0; i < 64000; i += 1 { base.Pixels[i] = self.resources.Colormap[32 * 256 + int(base.Pixels[i])] } }
+			if self.resources.HasLump("PISGA0")
+			{
+				bob = engine.Fixed(engine.FixedMul(self.session.Player.MomX,self.session.Player.MomX) + engine.FixedMul(self.session.Player.MomY,self.session.Player.MomY)) >> 2
+				if bob > 16 * engine.FracUnit { bob = 16 * engine.FracUnit }
+				x = 1 + (engine.FixedMul(bob,self.world.Projection.Tables.Sine[(128 * self.session.Time + 2048) & 8191]) >> 16)
+				y = (self.session.WeaponY >> 16) + (engine.FixedMul(bob,self.world.Projection.Tables.Sine[(128 * self.session.Time) & 4095]) >> 16)
+				e = drawWeapon(base,self.resources,self.session.Catalog,self.session.WeaponState,y,x); if e != nil { ret false,e }
+				e = drawWeapon(base,self.resources,self.session.Catalog,self.session.FlashState,y,x); if e != nil { ret false,e }
+			}
 			e = drawHUD(base,self.resources,self.session.Gear); if e != nil { ret false,e }
 			e = DrawText(base, self.resources, self.session.Message, 0, 0); if e != nil { ret false, e }
 		}

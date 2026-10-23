@@ -160,3 +160,20 @@ fn testFloorFinishingTexture(t:test.Tester)
 	changed = session.Tick(new engine.TicInput)
 	t.expect(changed and level.Sectors[1].FloorFlat == level.Sectors[0].FloorFlat and level.Sectors[1].Special == level.Sectors[0].Special,"terminal texture and special changes request a redraw even when the floor no longer moves")
 }
+
+fn testActorOnLift(t:test.Tester)
+{
+	level,resources,session = liftRoom(t,62); if session == nil { ret }
+	actor = session.spawnActor(session.Catalog.Numbers[2035] - 1,128 * engine.FracUnit,0,0)
+	_ = session.activate(6,false)
+	for tick = 0; tick < 16; tick += 1
+	{
+		_ = session.Tick(new engine.TicInput)
+		if actor.Z != level.Sectors[1].Floor { t.fail("grounded actor did not ride the descending lift"); ret }
+	}
+	t.expect(actor.Z == 0,"solid world objects ride descending platforms")
+	sector = level.Sectors[1]; sector.Ceiling = 48 * engine.FracUnit; level.Sectors[1] = sector
+	for tick = 0; tick < 125; tick += 1 { _ = session.Tick(new engine.TicInput); if session.floors[0] != nil and session.floors[0].Direction == 1 { break } }
+	for tick = 0; tick < 16; tick += 1 { _ = session.Tick(new engine.TicInput); if session.floors[0].Direction == -1 { break } }
+	t.expect(session.floors[0].Direction == -1 and level.Sectors[1].Floor <= 6 * engine.FracUnit,"rising platform reverses when a barrel would be crushed")
+}

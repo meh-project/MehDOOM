@@ -23,6 +23,10 @@ class Session
 	Gear:Inventory
 	Skill:int64
 	Commercial:bool
+	WeaponState:int64; WeaponTics:int64; WeaponY:int64
+	FlashState:int64; FlashTics:int64
+	ExtraLight:int64
+	firing:bool; attackHeld:bool; refire:int64
 	level:Map; collision:Collision; tables:Tables
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
@@ -40,6 +44,7 @@ class Session
 		self.floors = new([]FloorMotion); self.sectorFloor = integers(len(level.Sectors), 0)
 		self.thinkers = new([]SectorThinker); self.random = new Random
 		self.Catalog = new ActorCatalog; self.Gear = new Inventory; self.Skill = 3; self.spawnThings()
+		self.initWeapon()
 		self.sectorLines = new([][]int64); self.buttons = new([]Button)
 		for sector = level.Sectors { append(self.sectorLines, new([]int64)) }
 		for i = 0; i < len(level.Lines); i += 1
@@ -53,14 +58,15 @@ class Session
 		}
 	}
 
-	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false }
+	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false; self.firing = false; self.attackHeld = false }
 
 	fn Tick(input:TicInput) bool
 	{
 		if self.Exit != 0 { ret false }
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
-		self.Player.Input(input, self.Time)
+		if self.Gear.Health > 0 { self.Player.Input(input, self.Time) }
+		else { input = new TicInput; if self.Player.ViewHeight > 6 * FracUnit { self.Player.ViewHeight -= FracUnit }; self.Player.ViewZ = self.Player.Z + self.Player.ViewHeight }
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
 		if self.Exit != 0 { self.Time += 1; ret true }
 		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input); self.teleported = false
@@ -80,8 +86,10 @@ class Session
 		}
 		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
 		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
+		dirty = self.tickWeapon(input) or dirty
 		dirty = self.tickActors() or dirty
 		dirty = self.collectPickups() or dirty
+		dirty = self.sectorEffects() or dirty
 		for i = 0; i < len(self.buttons); i += 1
 		{
 			button = self.buttons[i]; if button.Timer == 0 { continue }; button.Timer -= 1
@@ -211,7 +219,7 @@ class Session
 		else { sector.Ceiling -= door.Speed; if sector.Ceiling < sector.Floor { sector.Ceiling = sector.Floor; finished = true } }
 		self.level.Sectors[door.Sector] = sector
 		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
-		if door.Direction < 0 and check.Ceiling - self.Player.Z < PlayerHeight
+		if door.Direction < 0 and (check.Ceiling - self.Player.Z < PlayerHeight or !self.sectorActorsFit(door.Sector))
 		{
 			sector.Ceiling = old; self.level.Sectors[door.Sector] = sector
 			if door.Kind != 2 { door.Direction = 1; self.doorSound(door) }; ret false

@@ -42,7 +42,7 @@ fn main()
 		settings, settingsError = app.LoadSettings(settingsPath)
 		if settingsError != nil { eprintln("mehdoom: " + settingsError.str()) }; preview.Configure(settings)
 	}
-	app, e = new Application("MehDOOM — renderer preview", 960, 720, true)
+	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
 	sound, soundError = new audio.Output(resources)
 	if soundError != nil { eprintln("mehdoom: " + soundError.str()) }

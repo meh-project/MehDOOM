@@ -15,7 +15,7 @@ fn testTitlePresentation(t:test.Tester)
 	if e != nil { t.fail(e.str()); ret }
 	patch, e = resources.Patch("TITLEPIC")
 	if e != nil { t.fail(e.str()); ret }
-	frame = new engine.Framebuffer; frame.DrawPatch(patch, patch.Left, patch.Top)
+	frame = new engine.Framebuffer; frame.FitPatch(patch)
 	e = frame.Convert(resources.Palettes, 0)
 	if e != nil { t.fail(e.str()); ret }
 	app, e = new Application("Title presentation checks", 960, 720, false)

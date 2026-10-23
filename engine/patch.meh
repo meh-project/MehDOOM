@@ -84,6 +84,35 @@ class Framebuffer
 		}
 	}
 
+	// FitPatch centres a complete title image, preserving its native pixel
+	// proportions before the framebuffer's 4:3 display correction.
+	fn FitPatch(patch:Patch)
+	{
+		if patch.Width <= ScreenWidth and patch.Height <= ScreenHeight
+		{
+			self.DrawPatch(patch, (ScreenWidth - patch.Width) / 2 + patch.Left,
+				(ScreenHeight - patch.Height) / 2 + patch.Top)
+			ret
+		}
+		width = ScreenWidth; height = patch.Height * width / patch.Width
+		if height > ScreenHeight
+		{
+			height = ScreenHeight; width = patch.Width * height / patch.Height
+		}
+		if width < 1 { width = 1 }; if height < 1 { height = 1 }
+		left = (ScreenWidth - width) / 2; top = (ScreenHeight - height) / 2
+		for y = 0; y < height; y += 1
+		{
+			sy = (y * 2 + 1) * patch.Height / (height * 2)
+			for x = 0; x < width; x += 1
+			{
+				sx = (x * 2 + 1) * patch.Width / (width * 2)
+				source = sy * patch.Width + sx
+				if patch.Mask[source] != 0 { self.Pixels[(top + y) * ScreenWidth + left + x] = patch.Pixels[source] }
+			}
+		}
+	}
+
 	fn Convert(palettes:[]byte, palette:int64) error
 	{
 		if palette < 0 or palette >= len(palettes) / 768 or len(palettes) % 768 != 0

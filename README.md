@@ -29,7 +29,8 @@ mehc build
 `--check` validates the selected map and its textures headlessly. Without it,
 the application previews the IWAD's title screen in a resizable 960 × 720 window,
 using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
-to quit. Options include `-skill 1..5`, `-warp EPISODE MAP`
+to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
+Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
 

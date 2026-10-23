@@ -32,7 +32,7 @@ fn main()
 	title, e = resources.Patch("TITLEPIC")
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
 	frame = new engine.Framebuffer
-	frame.DrawPatch(title, title.Left, title.Top)
+	frame.FitPatch(title)
 	e = frame.Convert(resources.Palettes, 0)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
 	app, e = new Application("MehDOOM — title preview", 960, 720, true)

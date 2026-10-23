@@ -49,6 +49,39 @@ fn testPatch(t:test.Tester)
 	t.expect(frame.Convert(palettes, 2) != nil and frame.Convert(bytes(767), 0) != nil, "reject invalid palette or truncated palette data")
 }
 
+fn testFitTitle(t:test.Tester)
+{
+	patch = new engine.Patch
+	patch.Width = 560; patch.Height = 200
+	patch.Pixels = bytes(560 * 200); patch.Mask = bytes(560 * 200)
+	for y = 0; y < 200; y += 1
+	{
+		for x = 0; x < 560; x += 1
+		{
+			index = y * 560 + x; patch.Mask[index] = 1
+			patch.Pixels[index] = 10
+			if x >= 280 { patch.Pixels[index] = 20 }
+			if y == 0 { patch.Pixels[index] = 30 }
+			if y == 199 { patch.Pixels[index] = 40 }
+		}
+	}
+	frame = new engine.Framebuffer; frame.FitPatch(patch)
+	t.expect(frame.Pixels[42 * 320] == 0 and frame.Pixels[157 * 320] == 0, "centre widescreen title with top and bottom margins")
+	t.expect(frame.Pixels[43 * 320] == 30 and frame.Pixels[43 * 320 + 319] == 30, "retain full top edge")
+	t.expect(frame.Pixels[156 * 320] == 40 and frame.Pixels[156 * 320 + 319] == 40, "retain full bottom edge")
+	t.expect(frame.Pixels[100 * 320] == 10 and frame.Pixels[100 * 320 + 159] == 10 and frame.Pixels[100 * 320 + 160] == 20 and frame.Pixels[100 * 320 + 319] == 20, "fit both halves of 560-pixel artwork instead of clipping its right side")
+	patch.Width = 200; patch.Height = 560
+	frame.Clear(0); frame.FitPatch(patch)
+	t.expect(frame.Pixels[0] == 0 and frame.Pixels[319] == 0 and frame.Pixels[124] != 0 and frame.Pixels[199 * 320 + 194] != 0, "fit tall artwork within the frame")
+	patch.Width = 320; patch.Height = 200; patch.Left = 7; patch.Top = -9
+	frame.Clear(0); frame.FitPatch(patch)
+	for i = 0; i < 64000; i += 1
+	{
+		if frame.Pixels[i] != patch.Pixels[i] { t.fail("classic title must retain every original pixel regardless of patch anchor"); ret }
+	}
+	t.expect(true, "classic title remains pixel-exact")
+}
+
 fn testClassicResources(t:test.Tester)
 {
 	path, ok = os.Getenv("MEHDOOM_TEST_IWAD")

@@ -1,0 +1,10 @@
+@dot window
+@inc test
+@impl objc NativePointerChecks "tests/pointer.m"
+extern fn NativePointerChecks() error
+
+fn testPointerLifecycle(t:test.Tester)
+{
+	e = NativePointerChecks(); if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "relative motion, capture failures, focus/sleep release, recapture and shutdown")
+}

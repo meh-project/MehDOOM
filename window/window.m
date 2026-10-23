@@ -48,6 +48,9 @@ struct MehWindowState {
 	BOOL suspended, sleeping, pendingFrame, wakeQueued, preferInput, hasBaseline;
 	double timestamp, targetTimestamp, deliveredTimestamp;
 	NSInteger frameGeneration;
+	BOOL mouseCaptured, fullscreenChanging, fullscreenTarget;
+	CGPoint mouseRestore;
+	double captureSince;
 };
 
 static MehWindowState *mehWindowState;
@@ -136,6 +139,8 @@ static MehWindowState *mehStateForHandle(uint64_t handle)
 		? mehWindowState : NULL;
 }
 
+#include "pointer.m"
+
 static void mehRequestQuit(MehWindowState *state)
 {
 	if (state != NULL && !state->closed && !state->cleaning) {
@@ -170,11 +175,13 @@ static void mehNotifyViewport(MehCanvasView *canvas) { if (mehWindowState && meh
 - (void)visibilityChanged:(NSNotification *)notification
 {
 	(void)notification;
+	if (![_state->window isVisible] || [_state->window isMiniaturized] || [NSApp isHidden]) { mehReleaseMouse(_state); }
 	mehRefreshFrames(_state);
 }
 - (void)sleepChanged:(NSNotification *)notification
 {
 	_state->sleeping = [[notification name] isEqualToString:NSWorkspaceWillSleepNotification];
+	if (_state->sleeping) { mehReleaseMouse(_state); }
 	mehResetFrames(_state);
 	mehRefreshFrames(_state);
 }
@@ -185,7 +192,13 @@ static void mehNotifyViewport(MehCanvasView *canvas) { if (mehWindowState && meh
 	(void)notification;
 	_state->resizeGeneration++;
 }
-- (void)windowDidResignKey:(NSNotification *)notification { (void)notification; mehPostWindowEvent(_state,13,0); }
+- (void)windowDidResignKey:(NSNotification *)notification { (void)notification; mehReleaseMouse(_state); mehPostWindowEvent(_state,13,0); }
+- (void)windowWillEnterFullScreen:(NSNotification *)notification { (void)notification; mehReleaseMouse(_state); _state->fullscreenChanging=YES; _state->fullscreenTarget=YES; }
+- (void)windowWillExitFullScreen:(NSNotification *)notification { (void)notification; mehReleaseMouse(_state); _state->fullscreenChanging=YES; _state->fullscreenTarget=NO; }
+- (void)windowDidEnterFullScreen:(NSNotification *)notification { (void)notification; _state->fullscreenChanging=NO; mehPostWindowEvent(_state,12,0); }
+- (void)windowDidExitFullScreen:(NSNotification *)notification { (void)notification; _state->fullscreenChanging=NO; mehPostWindowEvent(_state,12,0); }
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)window { (void)window; _state->fullscreenChanging=NO; mehPostWindowEvent(_state,12,0); }
+- (void)windowDidFailToExitFullScreen:(NSWindow *)window { (void)window; _state->fullscreenChanging=NO; mehPostWindowEvent(_state,12,0); }
 - (BOOL)windowShouldClose:
 (NSWindow *)sender
 {
@@ -197,6 +210,7 @@ static void mehNotifyViewport(MehCanvasView *canvas) { if (mehWindowState && meh
 - (void)windowWillClose:(NSNotification *)notification
 {
 	(void)notification;
+	mehReleaseMouse(_state);
 	_state->closed = YES;
 }
 
@@ -490,6 +504,7 @@ void windowResolveQuit(uint64_t handle, bool approve)
 		state->quitRequested = NO;
 		state->cleaning = NO;
 		if (approve) {
+			mehReleaseMouse(state);
 			mehCloseGUIs(handle); windowStopFrames(handle);
 			[state->canvas shutdown];
 			state->closed = YES;
@@ -547,6 +562,14 @@ static Event mehDispatchEvent(MehWindowState *state, NSEvent *nativeEvent)
 {
 	Event event = mehEventFromNative(nativeEvent);
 	BOOL ownWindow = [nativeEvent window] == state->window;
+	if (state->mouseCaptured && ownWindow && event.Kind==1) {
+		if ([nativeEvent timestamp]<=state->captureSince) { return (Event){0}; }
+		CGEventRef raw=[nativeEvent CGEvent];
+		event.Kind=16;
+		event.RelativeX=raw?CGEventGetIntegerValueField(raw,kCGMouseEventDeltaX):[nativeEvent deltaX];
+		event.RelativeY=raw?CGEventGetIntegerValueField(raw,kCGMouseEventDeltaY):[nativeEvent deltaY];
+		return event;
+	}
 	NSView *canvas = state->canvas ?: [state->window contentView];
 	NSPoint point = [canvas convertPoint:[nativeEvent locationInWindow] fromView:nil];
 	BOOL inside = ownWindow && NSPointInRect(point, [canvas bounds]);
@@ -645,6 +668,7 @@ void windowNext(uint64_t handle, double deadline, meh_ret_windowNext *out)
 	out->f7 = event.TargetTimestamp;
 	out->f8=event.PointX; out->f9=event.PointY; out->f10=event.ScrollX; out->f11=event.ScrollY;
 	out->f12=event.ClickCount; out->f13=event.Repeat;
+	out->f14=event.RelativeX; out->f15=event.RelativeY;
 }
 
 void windowClose(uint64_t handle)
@@ -652,6 +676,7 @@ void windowClose(uint64_t handle)
 	@autoreleasepool {
 		MehWindowState *state = mehStateForHandle(handle);
 		if (state == NULL) { return; }
+		mehReleaseMouse(state);
 		mehCloseGUIs(handle); windowStopFrames(handle);
 		[mehClassMessage("NSNotificationCenter", "defaultCenter") removeObserver:state->delegate];
 		[[mehClassMessage("NSWorkspace", "sharedWorkspace") notificationCenter] removeObserver:state->delegate];

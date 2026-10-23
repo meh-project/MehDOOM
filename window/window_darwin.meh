@@ -1,8 +1,13 @@
 @mod window
 @link darwin framework AppKit
+@link darwin framework CoreGraphics
 
 extern fn windowOpen(name:string, width:int64, height:int64, focus:bool) uint64, error
-extern fn windowNext(handle:uint64, deadline:float64) int64, float64, float64, uint64, uint64, float64, float64, float64, float64, float64, float64, float64, int64, bool
+extern fn windowNext(handle:uint64, deadline:float64) int64, float64, float64, uint64, uint64, float64, float64, float64, float64, float64, float64, float64, int64, bool, float64, float64
+extern fn windowMouseCapture(handle:uint64, captured:bool) error
+extern fn windowMouseCaptured(handle:uint64) bool
+extern fn windowFullscreen(handle:uint64) bool
+extern fn windowToggleFullscreen(handle:uint64) error
 extern fn windowRequestQuit(handle:uint64)
 extern fn windowResolveQuit(handle:uint64, approve:bool)
 extern fn windowClose(handle:uint64)
@@ -26,6 +31,8 @@ struct Event
 	Timestamp:float64
 	Delta:float64
 	TargetTimestamp:float64
+	RelativeX:float64
+	RelativeY:float64
 }
 
 const MouseMoved:int64 = 1
@@ -42,6 +49,7 @@ const ViewportChanged:int64 = 12
 const Activation:int64 = 13
 const GUIWake:int64 = 14
 const ModifiersChanged:int64 = 15
+const RelativeMotion:int64 = 16
 const Command:uint64 = 1048576
 const Option:uint64 = 524288
 const Control:uint64 = 262144
@@ -81,6 +89,10 @@ class Application
 		ret windowStartFrames(self.handle)
 	}
 	fn StopFrames() { windowStopFrames(self.handle) }
+	fn SetMouseCapture(captured:bool) error { ret windowMouseCapture(self.handle, captured) }
+	fn MouseCaptured() bool { ret windowMouseCaptured(self.handle) }
+	fn Fullscreen() bool { ret windowFullscreen(self.handle) }
+	fn ToggleFullscreen() error { ret windowToggleFullscreen(self.handle) }
 
 	fn Next() Event { ret self.nextUntil(-1.0) }
 
@@ -99,7 +111,7 @@ class Application
 		if self.cleaning { ret new Event }
 		for
 		{
-			kind, x, y, code, modifiers, timestamp, delta, target, px, py, sx, sy, clicks, repeat = windowNext(self.handle, deadline)
+			kind, x, y, code, modifiers, timestamp, delta, target, px, py, sx, sy, clicks, repeat, rx, ry = windowNext(self.handle, deadline)
 			if kind == 8
 			{
 				self.cleaning = true
@@ -125,6 +137,8 @@ class Application
 				event.Timestamp = timestamp
 				event.Delta = delta
 				event.TargetTimestamp = target
+				event.RelativeX = rx
+				event.RelativeY = ry
 				ret event
 			}
 		}

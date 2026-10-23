@@ -1,0 +1,51 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 src/m_fixed.c and src/tables.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+const FracUnit:int64 = 65536
+const Angle90:int64 = 0x40000000
+const Angle180:int64 = 0x80000000
+const Angle270:int64 = 0xc0000000
+
+// Fixed wraps an intermediate to the engine's signed 32-bit representation.
+fn Fixed(value:int64) int64
+{
+	value = value & 0xffffffff
+	if value >= 0x80000000 { value -= 0x100000000 }
+	ret value
+}
+
+// Angle wraps an intermediate to an unsigned 32-bit binary angle.
+fn Angle(value:int64) int64 { ret value & 0xffffffff }
+
+// FixedMul multiplies two signed 16.16 values with an arithmetic shift.
+fn FixedMul(a:int64, b:int64) int64
+{
+	ret Fixed((Fixed(a) * Fixed(b)) >> 16)
+}
+
+// FixedDiv divides signed 16.16 values, saturating before overflow or zero.
+fn FixedDiv(a:int64, b:int64) int64
+{
+	a = Fixed(a); b = Fixed(b)
+	aa = a; bb = b
+	if aa < 0 { aa = -aa }; if bb < 0 { bb = -bb }
+	if (aa >> 14) >= bb
+	{
+		if (a ^ b) < 0 { ret -2147483648 }
+		ret 2147483647
+	}
+	ret Fixed((a * FracUnit) / b)
+}
+
+// SlopeDiv preserves the C routine's unsigned shift and 0..2048 saturation.
+fn SlopeDiv(numerator:int64, denominator:int64) int64
+{
+	numerator = Angle(numerator); denominator = Angle(denominator)
+	if denominator < 512 { ret 2048 }
+	value = Angle(numerator << 3) / (denominator >> 8)
+	if value > 2048 { ret 2048 }
+	ret value
+}

@@ -1,0 +1,39 @@
+@inc engine
+@inc os
+@inc strings
+@inc test
+
+fn testCReference(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_REFERENCE_SAMPLES")
+	if !ok { t.skip("run bash tools/check-reference.sh for the pinned C comparison"); ret }
+	text, e = os.Readfile(path)
+	if e != nil { t.fail(e.str()); ret }
+	tables = new engine.Tables
+	rng = new engine.Random
+	count:int64 = 0
+	for line = strings.Split(text, "\n")
+	{
+		if line == "" { continue }
+		fields = strings.Split(line, " ")
+		if len(fields) != 3 and len(fields) != 4 { t.fail("malformed reference row"); ret }
+		a, ok = parseInt(fields[1]); if !ok { t.fail("malformed reference index"); ret }
+		b, ok = parseInt(fields[2]); if !ok { t.fail("malformed reference value"); ret }
+		actual:int64 = 0; expected = b
+		if fields[0] == "M" or fields[0] == "D"
+		{
+			if len(fields) != 4 { t.fail("malformed reference arithmetic"); ret }
+			expected, ok = parseInt(fields[3]); if !ok { t.fail("malformed reference result"); ret }
+			if fields[0] == "M" { actual = engine.FixedMul(a, b) }
+			else { actual = engine.FixedDiv(a, b) }
+		}
+		else if fields[0] == "S" { actual = tables.Sine[a] }
+		else if fields[0] == "T" { actual = tables.Tangent[a] }
+		else if fields[0] == "A" { actual = tables.TanToAngle[a] }
+		else if fields[0] == "R" { actual = rng.Play() }
+		else { t.fail("unknown reference sample"); ret }
+		t.expect(actual == expected, line)
+		count += 1
+	}
+	t.expect(count == 17210, "all arithmetic, table and random samples compared")
+}

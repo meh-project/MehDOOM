@@ -1,0 +1,164 @@
+@mod engine
+@inc os
+@inc strings
+
+// Checked translation of Chocolate Doom 3.1.1 src/w_wad.c and w_file.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+const MaxWADBytes:int64 = 268435456
+
+struct Lump
+{
+	Name:string
+	Offset:int64
+	Size:int64
+}
+
+// WAD owns immutable archive bytes and a validated directory.
+class WAD
+{
+	Path:string
+	IWAD:bool
+	data:[]byte
+	lumps:[]Lump
+	lookup:map[string]int64
+
+	fn Count() int64 { ret len(self.lumps) }
+
+	fn Entry(index:int64) Lump, error
+	{
+		if index < 0 or index >= len(self.lumps) { ret new Lump, error(self.Path + ": lump index out of bounds") }
+		ret self.lumps[index], nil
+	}
+
+	fn Find(name:string) int64
+	{
+		index, ok = self.lookup[strings.ToUpper(name)]
+		if !ok { ret -1 }
+		ret index
+	}
+
+	fn Read(index:int64) []byte, error
+	{
+		entry, e = self.Entry(index)
+		if e != nil { ret bytes(0), e }
+		ret self.data[entry.Offset:entry.Offset + entry.Size], nil
+	}
+
+	fn Require(name:string) []byte, error
+	{
+		index = self.Find(name)
+		if index < 0 { ret bytes(0), error(self.Path + ": missing lump " + name) }
+		ret self.Read(index)
+	}
+}
+
+fn hasBytes(data:[]byte, at:int64, count:int64) bool
+{
+	ret at >= 0 and count >= 0 and at <= len(data) and count <= len(data) - at
+}
+
+// Internal reads are used only after the containing record has been checked.
+fn u16(data:[]byte, at:int64) int64
+{
+	ret int(data[at]) | (int(data[at + 1]) << 8)
+}
+
+fn s16(data:[]byte, at:int64) int64
+{
+	n = u16(data, at); if n >= 32768 { n -= 65536 }; ret n
+}
+
+fn u32(data:[]byte, at:int64) int64
+{
+	ret u16(data, at) | (u16(data, at + 2) << 16)
+}
+
+fn name8(data:[]byte, at:int64) string
+{
+	count:int64 = 0
+	for count < 8 and data[at + count] != 0 { count += 1 }
+	ret strings.ToUpper(str(data, at, count))
+}
+
+// ParseWAD checks every directory range before publishing the archive.
+fn ParseWAD(data:[]byte, path:string) WAD, error
+{
+	if len(data) < 12 or len(data) > MaxWADBytes { ret nil, error(path + ": invalid WAD size (expected 12 bytes to 256 MiB)") }
+	signature = str(data, 0, 4)
+	if signature != "IWAD" and signature != "PWAD" { ret nil, error(path + ": expected IWAD or PWAD signature") }
+	count = u32(data, 4); directory = u32(data, 8)
+	if count == 0 or count > (len(data) - 12) / 16 or directory < 12 or !hasBytes(data, directory, count * 16)
+	{ ret nil, error(path + ": WAD directory is outside the file") }
+	out = new WAD
+	out.Path = path; out.IWAD = signature == "IWAD"; out.data = data
+		out.lumps = new([]Lump); out.lookup = new(map[string]int64)
+	for i = 0; i < count; i += 1
+	{
+		at = directory + i * 16
+		entry = new Lump
+		entry.Name = name8(data, at + 8); entry.Offset = u32(data, at); entry.Size = u32(data, at + 4)
+		if !hasBytes(data, entry.Offset, entry.Size)
+		{ ret nil, error(format("{}: lump {} ({}) is outside the file", path, i, entry.Name)) }
+		append(out.lumps, entry)
+		// As in W_CheckNumForName, the last directory entry wins.
+		out.lookup[entry.Name] = i
+	}
+	ret out, nil
+}
+
+// OpenWAD reads a bounded snapshot without mapping untrusted file offsets.
+fn OpenWAD(path:string) WAD, error
+{
+	fd, e = os.OpenFd(path, "r", 0)
+	if e != nil { ret nil, error(path + ": " + e.str()) }
+	size, e = os.Seek(fd, 0, 2)
+	if e == nil and (size < 12 or size > MaxWADBytes) { e = error("invalid WAD size (expected 12 bytes to 256 MiB)") }
+	if e == nil { position, seekError = os.Seek(fd, 0, 0); e = seekError }
+	data = bytes(0)
+	if e == nil
+	{
+		data = bytes(size); at:int64 = 0
+		chunk = bytes(65536)
+		for at < size and e == nil
+		{
+			if size - at < len(chunk) { chunk = bytes(size - at) }
+			count, readError = os.Read(fd, chunk); e = readError
+			if e == nil and count <= 0 { e = error("file truncated while reading WAD") }
+			if e == nil
+			{
+				for i = 0; i < count; i += 1 { data[at + i] = chunk[i] }
+			}
+			at += count
+		}
+	}
+	closeError = os.Close(fd)
+	if e == nil { e = closeError }
+	if e != nil { ret nil, error(path + ": " + e.str()) }
+	ret ParseWAD(data, path)
+}
+
+// Game identifies the classic map namespace from archive contents.
+struct Game
+{
+	Commercial:bool
+	Episodes:int64
+	Title:string
+}
+
+// Identify rejects patches and archives without a supported classic campaign.
+fn Identify(wad:WAD) Game, error
+{
+	game = new Game
+	if !wad.IWAD { ret game, error(wad.Path + ": expected an IWAD, not a patch WAD") }
+	if wad.Find("MAP01") >= 0
+	{
+		game.Commercial = true; game.Title = "DOOM II"; ret game, nil
+	}
+	if wad.Find("E1M1") < 0 { ret game, error(wad.Path + ": no DOOM E1M1 or DOOM II MAP01 campaign") }
+	game.Episodes = 1; game.Title = "DOOM Shareware"
+	if wad.Find("E3M1") >= 0 { game.Episodes = 3; game.Title = "DOOM" }
+	if wad.Find("E4M1") >= 0 { game.Episodes = 4; game.Title = "Ultimate DOOM" }
+	ret game, nil
+}

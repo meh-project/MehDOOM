@@ -1,0 +1,215 @@
+@mod engine
+
+// Checked translation of Chocolate Doom 3.1.1 src/doom/p_setup.c and doomdata.h.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+struct Vertex { X:int64; Y:int64 }
+struct Thing { X:int64; Y:int64; Angle:int64; Type:int64; Flags:int64 }
+struct Side
+{
+	XOffset:int64; YOffset:int64
+	Top:string; Bottom:string; Middle:string
+	Sector:int64
+}
+struct Line
+{
+	V1:int64; V2:int64; Flags:int64; Special:int64; Tag:int64
+	Front:int64; Back:int64
+}
+struct Sector
+{
+	Floor:int64; Ceiling:int64
+	FloorFlat:string; CeilingFlat:string
+	Light:int64; Special:int64; Tag:int64
+}
+struct Seg
+{
+	V1:int64; V2:int64; Angle:int64; Line:int64; Side:int64; Offset:int64
+}
+struct Subsector { Count:int64; First:int64 }
+struct Node
+{
+	X:int64; Y:int64; DX:int64; DY:int64
+	Bounds:[]int64
+	Front:int64; Back:int64
+}
+
+// Map replaces on-disk pointer relationships with validated stable indices.
+class Map
+{
+	Name:string
+	Vertices:[]Vertex
+	Things:[]Thing
+	Sides:[]Side
+	Lines:[]Line
+	Sectors:[]Sector
+	Segs:[]Seg
+	Subsectors:[]Subsector
+	Nodes:[]Node
+	Reject:[]byte
+	BlockX:int64; BlockY:int64; BlockWidth:int64; BlockHeight:int64
+	Blocks:[][]int64
+}
+
+fn mapError(wad:WAD, name:string, lump:string, reason:string) error
+{
+	ret error(wad.Path + ": " + name + "/" + lump + ": " + reason)
+}
+
+fn mapLump(wad:WAD, base:int64, offset:int64, name:string, recordSize:int64, allowEmpty:bool) []byte, error
+{
+	entry, e = wad.Entry(base + offset)
+	if e != nil { ret bytes(0), e }
+	if entry.Name != name { ret bytes(0), error(wad.Path + ": expected map lump " + name + ", found " + entry.Name) }
+	if entry.Size % recordSize != 0 or (!allowEmpty and entry.Size == 0)
+	{ ret bytes(0), error(wad.Path + ": " + name + ": invalid record length") }
+	ret wad.Read(base + offset)
+}
+
+// LoadMap validates all classic map records and cross-references before use.
+fn LoadMap(wad:WAD, name:string) Map, error
+{
+	base = wad.Find(name)
+	if base < 0 { ret nil, error(wad.Path + ": missing map " + name) }
+	out = new Map
+	out.Name = name
+	out.Vertices = new([]Vertex); out.Things = new([]Thing)
+	out.Sides = new([]Side); out.Lines = new([]Line); out.Sectors = new([]Sector)
+	out.Segs = new([]Seg); out.Subsectors = new([]Subsector); out.Nodes = new([]Node)
+	data, e = mapLump(wad, base, 4, "VERTEXES", 4, false)
+	if e != nil { ret nil, e }
+	for at = 0; at < len(data); at += 4
+	{
+		v = new Vertex; v.X = s16(data, at) * FracUnit; v.Y = s16(data, at + 2) * FracUnit
+		append(out.Vertices, v)
+	}
+	data, e = mapLump(wad, base, 8, "SECTORS", 26, false)
+	if e != nil { ret nil, e }
+	for at = 0; at < len(data); at += 26
+	{
+		s = new Sector
+		s.Floor = s16(data, at) * FracUnit; s.Ceiling = s16(data, at + 2) * FracUnit
+		s.FloorFlat = name8(data, at + 4); s.CeilingFlat = name8(data, at + 12)
+		s.Light = s16(data, at + 20); s.Special = s16(data, at + 22); s.Tag = s16(data, at + 24)
+		append(out.Sectors, s)
+	}
+	data, e = mapLump(wad, base, 3, "SIDEDEFS", 30, false)
+	if e != nil { ret nil, e }
+	for at = 0; at < len(data); at += 30
+	{
+		s = new Side
+		s.XOffset = s16(data, at) * FracUnit; s.YOffset = s16(data, at + 2) * FracUnit
+		s.Top = name8(data, at + 4); s.Bottom = name8(data, at + 12); s.Middle = name8(data, at + 20)
+		s.Sector = u16(data, at + 28)
+		if s.Sector >= len(out.Sectors) { ret nil, mapError(wad, name, "SIDEDEFS", format("record {} references invalid sector {}", at / 30, s.Sector)) }
+		append(out.Sides, s)
+	}
+	data, e = mapLump(wad, base, 2, "LINEDEFS", 14, false)
+	if e != nil { ret nil, e }
+	for at = 0; at < len(data); at += 14
+	{
+		line = new Line
+		line.V1 = u16(data, at); line.V2 = u16(data, at + 2)
+		line.Flags = u16(data, at + 4); line.Special = u16(data, at + 6); line.Tag = u16(data, at + 8)
+		line.Front = u16(data, at + 10); line.Back = u16(data, at + 12)
+		if line.Back == 65535 { line.Back = -1 }
+		if line.V1 >= len(out.Vertices) or line.V2 >= len(out.Vertices) or line.Front >= len(out.Sides) or line.Back >= len(out.Sides)
+		{ ret nil, mapError(wad, name, "LINEDEFS", format("record {} has invalid vertex or sidedef", at / 14)) }
+		if (line.Flags & 4) != 0 and line.Back < 0
+		{ ret nil, mapError(wad, name, "LINEDEFS", format("two-sided record {} has no back sidedef", at / 14)) }
+		append(out.Lines, line)
+	}
+	data, e = mapLump(wad, base, 5, "SEGS", 12, false)
+	if e != nil { ret nil, e }
+	for at = 0; at < len(data); at += 12
+	{
+		seg = new Seg
+		seg.V1 = u16(data, at); seg.V2 = u16(data, at + 2); seg.Angle = u16(data, at + 4) << 16
+		seg.Line = u16(data, at + 6); seg.Side = u16(data, at + 8); seg.Offset = s16(data, at + 10) * FracUnit
+		if seg.V1 >= len(out.Vertices) or seg.V2 >= len(out.Vertices) or seg.Line >= len(out.Lines) or seg.Side > 1
+		{ ret nil, mapError(wad, name, "SEGS", format("record {} has invalid vertex, linedef or side", at / 12)) }
+		line = out.Lines[seg.Line]
+		if seg.Side == 1 and line.Back < 0 { ret nil, mapError(wad, name, "SEGS", "back seg has no sidedef") }
+		append(out.Segs, seg)
+	}
+	data, e = mapLump(wad, base, 6, "SSECTORS", 4, false)
+	if e != nil { ret nil, e }
+	for at = 0; at < len(data); at += 4
+	{
+		s = new Subsector; s.Count = u16(data, at); s.First = u16(data, at + 2)
+		if s.Count == 0 or s.First + s.Count > len(out.Segs)
+		{ ret nil, mapError(wad, name, "SSECTORS", format("record {} has invalid seg range", at / 4)) }
+		append(out.Subsectors, s)
+	}
+	data, e = mapLump(wad, base, 7, "NODES", 28, true)
+	if e != nil { ret nil, e }
+	if len(data) == 0 and len(out.Subsectors) != 1 { ret nil, mapError(wad, name, "NODES", "missing BSP tree") }
+	for at = 0; at < len(data); at += 28
+	{
+		n = new Node
+		n.X = s16(data, at) * FracUnit; n.Y = s16(data, at + 2) * FracUnit
+		n.DX = s16(data, at + 4) * FracUnit; n.DY = s16(data, at + 6) * FracUnit
+		n.Bounds = new([]int64)
+		for b = 0; b < 8; b += 1 { append(n.Bounds, s16(data, at + 8 + b * 2) * FracUnit) }
+		n.Front = u16(data, at + 24); n.Back = u16(data, at + 26)
+		// Classic BSP nodes are stored after their children. Enforcing this
+		// catches cycles without recursive traversal of untrusted input.
+		for child = [n.Front, n.Back]
+		{
+			if ((child & 32768) != 0 and (child & 32767) >= len(out.Subsectors)) or ((child & 32768) == 0 and child >= at / 28)
+			{ ret nil, mapError(wad, name, "NODES", format("record {} has invalid or cyclic child {}", at / 28, child)) }
+		}
+		append(out.Nodes, n)
+	}
+	data, e = mapLump(wad, base, 1, "THINGS", 10, false)
+	if e != nil { ret nil, e }
+	playerStart = false
+	for at = 0; at < len(data); at += 10
+	{
+		thing = new Thing
+		thing.X = s16(data, at) * FracUnit; thing.Y = s16(data, at + 2) * FracUnit
+		thing.Angle = s16(data, at + 4); thing.Type = u16(data, at + 6); thing.Flags = u16(data, at + 8)
+		if thing.Type == 1 { playerStart = true }
+		append(out.Things, thing)
+	}
+	if !playerStart { ret nil, mapError(wad, name, "THINGS", "missing player 1 start") }
+	data, e = mapLump(wad, base, 9, "REJECT", 1, true)
+	if e != nil { ret nil, e }
+	expected = (len(out.Sectors) * len(out.Sectors) + 7) / 8
+	// Classic IWADs can have short REJECT tables. Missing bits conservatively
+	// permit sight checks; never read beyond the lump.
+	out.Reject = bytes(expected)
+	for i = 0; i < len(data) and i < expected; i += 1 { out.Reject[i] = data[i] }
+	data, e = mapLump(wad, base, 10, "BLOCKMAP", 2, false)
+	if e != nil { ret nil, e }
+	e = loadBlocks(out, data)
+	if e != nil { ret nil, mapError(wad, name, "BLOCKMAP", e.str()) }
+	ret out, nil
+}
+
+fn loadBlocks(out:Map, data:[]byte) error
+{
+	if len(data) < 8 { ret error("truncated blockmap header") }
+	out.BlockX = s16(data, 0) * FracUnit; out.BlockY = s16(data, 2) * FracUnit
+	out.BlockWidth = u16(data, 4); out.BlockHeight = u16(data, 6)
+	count = out.BlockWidth * out.BlockHeight
+	if count == 0 or count > (len(data) - 8) / 2 { ret error("block grid outside lump") }
+	out.Blocks = new([][]int64)
+	for block = 0; block < count; block += 1
+	{
+		at = u16(data, 8 + block * 2) * 2
+		if at < 8 + count * 2 or !hasBytes(data, at, 2) or u16(data, at) != 0 { ret error("invalid block list offset or header") }
+		at += 2; lines = new([]int64); terminated = false
+		for hasBytes(data, at, 2)
+		{
+			line = u16(data, at); at += 2
+			if line == 65535 { terminated = true; break }
+			if line >= len(out.Lines) { ret error("block list references invalid linedef") }
+			append(lines, line)
+		}
+		if !terminated { ret error("unterminated block list") }
+		append(out.Blocks, lines)
+	}
+	ret nil
+}

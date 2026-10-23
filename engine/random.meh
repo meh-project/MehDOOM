@@ -1,0 +1,40 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 src/doom/m_random.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+// Random keeps gameplay and cosmetic random streams independent.
+class Random
+{
+	table:[]int64
+	play:int64
+	misc:int64
+
+	fn init() { self.table = randomTable() }
+	fn Play() int64 { self.play = (self.play + 1) & 255; ret self.table[self.play] }
+	fn Misc() int64 { self.misc = (self.misc + 1) & 255; ret self.table[self.misc] }
+	fn Sub() int64 { first = self.Play(); ret first - self.Play() }
+	fn Clear() { self.play = 0; self.misc = 0 }
+	fn State() int64, int64 { ret self.play, self.misc }
+	fn Restore(play:int64, misc:int64) error
+	{
+		if play < 0 or play > 255 or misc < 0 or misc > 255 { ret error("random: invalid stream index") }
+		self.play = play; self.misc = misc; ret nil
+	}
+}
+
+// Tables owns exact reference lookup tables once per engine instance.
+class Tables
+{
+	Sine:[]int64
+	Tangent:[]int64
+	TanToAngle:[]int64
+	fn init()
+	{
+		self.Sine = fineSine(); self.Tangent = fineTangent(); self.TanToAngle = tanToAngle()
+	}
+	fn Sin(angle:int64) int64 { ret self.Sine[Angle(angle) >> 19] }
+	fn Cos(angle:int64) int64 { ret self.Sine[(Angle(angle) >> 19) + 2048] }
+}
+

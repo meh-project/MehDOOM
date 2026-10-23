@@ -1,0 +1,21 @@
+@inc engine
+@inc test
+
+fn testOptions(t:test.Tester)
+{
+	for args = [new([]string), ["-iwad"], ["-iwad", "x", "-skill", "0"], ["-iwad", "x", "-skill", "6"], ["-iwad", "x", "-skill", "0xff"], ["-iwad", "x", "-warp", "-1"], ["-iwad", "x", "-sound"], ["-iwad", "x", "--check", "--check"]]
+	{
+		options, e = engine.ParseOptions(args); t.expect(e != nil, "reject unsupported or incomplete arguments")
+	}
+	options, e = engine.ParseOptions(["--help"]); t.expect(e == nil and options.Help, "help needs no WAD")
+	options, e = engine.ParseOptions(["-iwad", "path with spaces/DOOM.WAD", "-skill", "5", "-warp", "4", "9", "--check"])
+	t.expect(e == nil and options.IWAD == "path with spaces/DOOM.WAD" and options.Skill == 5 and options.Check, "supported options retain values")
+	game = new engine.Game; game.Episodes = 4
+	name, e = engine.StartMap(options, game); t.expect(e == nil and name == "E4M9", "Ultimate DOOM warp")
+	game.Episodes = 3; name, e = engine.StartMap(options, game); t.expect(e != nil, "unavailable episode")
+	game.Commercial = true; name, e = engine.StartMap(options, game); t.expect(e != nil, "DOOM II rejects episode and map")
+	options, e = engine.ParseOptions(["-iwad", "doom2.wad", "-warp", "1"])
+	name, e = engine.StartMap(options, game); t.expect(e == nil and name == "MAP01", "zero-padded DOOM II warp")
+	options.Warp = [32]; name, e = engine.StartMap(options, game); t.expect(e == nil and name == "MAP32", "DOOM II secret map")
+	options.Warp = [33]; name, e = engine.StartMap(options, game); t.expect(e != nil, "classic campaign bounds")
+}

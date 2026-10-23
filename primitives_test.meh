@@ -1,0 +1,45 @@
+@inc engine
+@inc test
+
+fn testFixed(t:test.Tester)
+{
+	inputs = [0, 1, -1, 65536, -65536, 2147483647, -2147483648]
+	for a = inputs
+	{
+		t.expect(engine.Fixed(a) == a, "signed fixed representation")
+		t.expect(engine.FixedMul(a, 65536) == a, "fixed identity")
+	}
+	t.expect(engine.Fixed(0xffffffff) == -1 and engine.Fixed(0x80000000) == -2147483648, "explicit signed narrowing")
+	t.expect(engine.FixedMul(-1, 32768) == -1, "arithmetic shift rounds negative products down")
+	t.expect(engine.FixedMul(2147483647, 2147483647) == -65536, "multiplication wraps at 32 bits")
+	t.expect(engine.FixedDiv(65536, 131072) == 32768, "fraction division")
+	t.expect(engine.FixedDiv(-1, 131072) == 0, "division truncates towards zero")
+	t.expect(engine.FixedDiv(1, 0) == 2147483647 and engine.FixedDiv(-1, 0) == -2147483648, "zero divisor saturation")
+	t.expect(engine.FixedDiv(-2147483648, 65536) == -2147483648, "minimum fixed boundary")
+	t.expect(engine.Angle(-1) == 0xffffffff and engine.Angle(0xffffffff + 1) == 0, "binary angle wrapping")
+	t.expect(engine.SlopeDiv(1, 511) == 2048 and engine.SlopeDiv(512, 512) == 2048, "slope boundary")
+}
+
+fn testRandom(t:test.Tester)
+{
+	rng = new engine.Random
+	for expected = [8, 109, 220, 222, 241, 149, 107, 75] { t.expect(rng.Play() == expected, "reference gameplay stream") }
+	t.expect(rng.Misc() == 8, "cosmetic stream remains independent")
+	play, misc = rng.State()
+	value = rng.Play(); e = rng.Restore(play, misc)
+	t.expect(e == nil and rng.Play() == value, "stream continuation after restore")
+	t.expect(rng.Restore(-1, 0) != nil and rng.Restore(0, 256) != nil, "reject corrupt saved random state")
+	rng.Clear()
+	for i = 0; i < 256; i += 1 { value = rng.Play() }
+	play, misc = rng.State()
+	t.expect(play == 0 and misc == 0 and rng.Play() == 8, "stream wraps after 256 calls")
+	rng.Clear(); t.expect(rng.Sub() == -101, "subrandom preserves call order")
+}
+
+fn testTables(t:test.Tester)
+{
+	tables = new engine.Tables
+	t.expect(len(tables.Sine) == 10240 and len(tables.Tangent) == 4096 and len(tables.TanToAngle) == 2049, "complete reference tables")
+	t.expect(tables.Sin(0) == 25 and tables.Cos(0) == 65535, "reference half-step sampling")
+	t.expect(tables.Sin(engine.Angle90) == 65535 and tables.Sin(engine.Angle180) == -25, "reference quadrants")
+}

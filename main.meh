@@ -1,9 +1,31 @@
 @dot window
+@inc engine
 @link darwin framework AppKit
 @impl objc windowOpen "window/window.m"
 
 fn main()
 {
+	options, e = engine.ParseOptions(argv)
+	if e != nil { eprintln("mehdoom: " + e.str()); exit(2) }
+	if options.Help
+	{
+		println("Usage: mehdoom -iwad FILE [-skill 1..5] [-warp EPISODE MAP | MAP] [--check]")
+		println("--check validates the selected map without opening a window.")
+		ret
+	}
+	wad, e = engine.OpenWAD(options.IWAD)
+	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	game, e = engine.Identify(wad)
+	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	mapName, e = engine.StartMap(options, game)
+	if e != nil { eprintln("mehdoom: " + e.str()); exit(2) }
+	level, e = engine.LoadMap(wad, mapName)
+	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if options.Check
+	{
+		println("{} {}: {} vertices, {} lines, {} sectors, {} things", game.Title, mapName, len(level.Vertices), len(level.Lines), len(level.Sectors), len(level.Things))
+		ret
+	}
 	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
 	canvas, e = app.Canvas()

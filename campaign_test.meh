@@ -1,0 +1,31 @@
+@inc engine
+@inc test
+
+fn testCampaignRouting(t:test.Tester)
+{
+	game = new engine.Game; game.Episodes = 4
+	for episode = 1; episode <= 4; episode += 1
+	{
+		for number = 1; number <= 9; number += 1
+		{
+			current = format("E{}M{}", episode, number); expected = format("E{}M{}", episode, number + 1)
+			if number == 8 { expected = "" }; if number == 9 { returns = [4,6,7,3]; expected = format("E{}M{}", episode, returns[episode - 1]) }
+			next, e = engine.NextMap(game, current, false); t.expect(e == nil and next == expected, current + " normal route")
+			next, e = engine.NextMap(game, current, true); expected = format("E{}M9", episode); if number == 8 { expected = "" }
+			t.expect(e == nil and next == expected, current + " secret route")
+		}
+	}
+	game.Commercial = true
+	for number = 1; number <= 32; number += 1
+	{
+		options = new engine.Options; options.Warp = [number]; current, e = engine.StartMap(options, game)
+		options.Warp = [number + 1]; if number >= 31 { options.Warp = [16] }
+		expected = ""; if number != 30 { expected, e = engine.StartMap(options, game) }
+		next, e = engine.NextMap(game, current, false); t.expect(e == nil and next == expected, current + " normal route")
+	}
+	for pair = [[15,31],[31,32]]
+	{
+		next, e = engine.NextMap(game, "MAP" + pair[0].str(), true); t.expect(e == nil and next == "MAP" + pair[1].str(), "DOOM II secret route")
+	}
+	for invalid = ["MAP00","MAP33","MAPXX","E1M1",""] { next, e = engine.NextMap(game, invalid, false); t.expect(e != nil, "reject invalid campaign map") }
+}

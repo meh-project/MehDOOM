@@ -151,3 +151,22 @@ fn testCampaignMechanics(t:test.Tester)
 	}
 	t.expect(distance > 128 * engine.FracUnit, name + " deterministic walking, running, turning and use remain within walkable geometry")
 }
+
+fn testExitSpecials(t:test.Tester)
+{
+	for special = [11,51,52,124]
+	{
+		level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+		line = level.Lines[6]; line.Special = special; level.Lines[6] = line
+		side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+		session = new engine.Session(level, new engine.Tables); crossed = special == 52 or special == 124
+		t.expect(!session.activate(6, !crossed) and session.Exit == 0, "exit requires the correct activation type")
+		if crossed { _ = session.activate(6, true) }
+		else { input = new engine.TicInput; input.Use = true; _ = session.Tick(input) }
+		expected:int64 = 1; if special == 51 or special == 124 { expected = 2 }
+		t.expect(session.Exit == expected, "normal and secret exits request the correct transition")
+		if !crossed { t.expect(level.Lines[6].Special == 0 and level.Sides[line.Front].Top == "SW2TEST", "exit button changes texture and consumes its special") }
+		time = session.Time; _ = session.Tick(new engine.TicInput)
+		t.expect(session.Time == time and !session.activate(6, crossed), "completed session stops simulating and cannot exit twice")
+	}
+}

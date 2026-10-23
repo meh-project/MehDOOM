@@ -1,0 +1,29 @@
+@mod engine
+
+// Campaign routing follows Chocolate Doom 3.1.1 g_game.c G_DoCompleted.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+// NextMap returns an empty name at an episode or campaign ending.
+fn NextMap(game:Game, current:string, secret:bool) string, error
+{
+	options = new Options
+	if game.Commercial
+	{
+		if len(current) != 5 or current[0:3] != "MAP" { ret "", error("invalid campaign map: " + current) }
+		number, ok = decimalOption(current[3:5]); if !ok or number > 32 { ret "", error("invalid campaign map: " + current) }
+		if number == 30 { ret "", nil }
+		next = number + 1
+		if number == 31 or number == 32 { next = 16 }
+		if secret and number == 15 { next = 31 }; if secret and number == 31 { next = 32 }
+		options.Warp = [next]; ret StartMap(options, game)
+	}
+	if len(current) != 4 or current[0] != 69 or current[2] != 77 { ret "", error("invalid campaign map: " + current) }
+	episode = int(current[1]) - 48; number = int(current[3]) - 48
+	if episode < 1 or episode > game.Episodes or number < 1 or number > 9 { ret "", error("invalid campaign map: " + current) }
+	if number == 8 { ret "", nil }
+	next = number + 1
+	if secret { next = 9 }
+	else if number == 9 { returns = [4,6,7,3]; next = returns[episode - 1] }
+	options.Warp = [episode, next]; ret StartMap(options, game)
+}

@@ -16,6 +16,7 @@ class Session
 	Player:Player
 	Message:string
 	Time:int64
+	Exit:int64 // 0: playing, 1: normal exit, 2: secret exit.
 	level:Map; collision:Collision; tables:Tables
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	buttons:[]Button
@@ -43,10 +44,12 @@ class Session
 
 	fn Tick(input:TicInput) bool
 	{
+		if self.Exit != 0 { ret false }
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
 		self.Player.Input(input, self.Time)
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
+		if self.Exit != 0 { self.Time += 1; ret true }
 		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input)
 		if oldx != self.Player.X or oldy != self.Player.Y
 		{
@@ -54,6 +57,7 @@ class Session
 			{
 				if self.level.Lines[i].Special == 0 or self.collision.LineSide(i, oldx, oldy) == self.collision.LineSide(i, self.Player.X, self.Player.Y) { continue }
 				if self.collision.Intercept(i, oldx, oldy, self.Player.X - oldx, self.Player.Y - oldy) >= 0 { dirty = self.activate(i, true) or dirty }
+				if self.Exit != 0 { break }
 			}
 		}
 		dirty = self.tickDoors() or dirty
@@ -79,6 +83,13 @@ class Session
 	fn activate(index:int64, crossed:bool) bool
 	{
 		line = self.level.Lines[index]; special = line.Special
+		if self.Exit != 0 { ret false }
+		if (!crossed and (special == 11 or special == 51)) or (crossed and (special == 52 or special == 124))
+		{
+			self.Exit = 1; if special == 51 or special == 124 { self.Exit = 2 }
+			if !crossed { line.Special = 0; self.level.Lines[index] = line; self.switchTexture(line.Front, false) }
+			ret true
+		}
 		kind:int64 = -1; speed = 2 * FracUnit; repeat = false; manual = false
 		if crossed
 		{

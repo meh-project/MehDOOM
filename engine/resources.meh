@@ -24,6 +24,13 @@ class Resources
 	patches:map[string]Patch
 	flats:map[string][]byte
 
+	// LoadLevel decodes and validates another map from the same resource archive.
+	fn LoadLevel(name:string) Map, error
+	{
+		level, e = LoadMap(self.wad, name); if e != nil { ret nil, e }
+		e = self.ValidateMap(level); if e != nil { ret nil, e }; ret level, nil
+	}
+
 	fn init(wad:WAD) error
 	{
 		self.wad = wad; self.Textures = new([]WallTexture)

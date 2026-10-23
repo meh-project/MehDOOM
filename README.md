@@ -21,10 +21,14 @@ Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Manual doors, tagged door switches and crossing-triggered doors update the
 world through stable sector thinker indices. Mouse turning and optional vertical
 free look, a DOOM-style main menu and persistent settings are available.
+Normal and secret exit switches and walkover exits load the next map using the
+original campaign routes, including returns from secret levels. Episode and
+campaign endings return to the main menu with a completion message.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 This is not yet a complete game. Sprites, combat, key/pickup collection, other
-map specials, campaign progression, save/load and acceptance checks remain.
+map specials (including boss and damage-sector exits), original intermissions
+and finales, save/load and acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 
 ## Build
@@ -51,6 +55,7 @@ Controls use held key state and fixed
 35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
 pauses the world and clears held controls. Locked doors report the required key;
 key collection is not implemented yet. New Game restarts the map selected at launch.
+Use E on an exit switch to advance; transitions currently load the next map directly.
 
 Options provides free look, invert mouse, sensitivity, always run, fullscreen
 and FPS display. With always run enabled, Shift walks. Use Up/Down to select,
@@ -86,10 +91,12 @@ mehc test wad_test.meh
 mehc test resources_test.meh
 mehc test renderer_test.meh
 mehc test mechanics_test.meh
+mehc test campaign_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh

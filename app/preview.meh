@@ -14,6 +14,7 @@ class Preview
 	title:engine.Framebuffer
 	resources:engine.Resources
 	initial:engine.Map
+	current:string
 	game:engine.Game
 	session:engine.Session
 	input:HeldInput
@@ -27,7 +28,7 @@ class Preview
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
-		self.resources = resources; self.game = game; self.initial = level.CopyWorld()
+		self.resources = resources; self.game = game; self.initial = level.CopyWorld(); self.current = level.Name
 		self.Settings = new Settings; self.Menu = new Menu(self.Settings)
 		self.input = new HeldInput; self.clock = new TicClock; self.active = true
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
@@ -90,6 +91,7 @@ class Preview
 		{
 			input = self.input.TakeMouse(self.input.Read(), self.Settings)
 			changed = self.session.Tick(input) or changed
+			if self.session.Exit != 0 { ret self.finishLevel() }
 		}
 		self.fpsElapsed += event.Delta
 		if self.fpsElapsed >= 0.5
@@ -108,7 +110,7 @@ class Preview
 		{
 			level = self.initial.CopyWorld()
 			world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, level.Name)); if e != nil { ret false, e }
-			self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.Menu.HasGame = true
+			self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = level.Name; self.Menu.HasGame = true
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
@@ -124,6 +126,23 @@ class Preview
 	}
 
 	fn clearInput() { self.input.Reset(); self.clock.Reset(); self.session.ClearControls() }
+
+	fn finishLevel() bool, error
+	{
+		name, e = engine.NextMap(self.game, self.current, self.session.Exit == 2)
+		if e != nil { ret false, e }
+		if name == ""
+		{
+			self.releaseInput(); self.Menu.HasGame = false; self.Menu.Open()
+			self.Menu.Status = "EPISODE COMPLETE"; if self.game.Commercial { self.Menu.Status = "CAMPAIGN COMPLETE" }
+			ret self.redraw()
+		}
+		level, e = self.resources.LoadLevel(name); if e != nil { ret false, e }
+		world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, name)); if e != nil { ret false, e }
+		self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = name
+		self.clearInput(); self.fpsElapsed = 0.0; self.presented = 0
+		ret self.redraw()
+	}
 	fn releaseInput() { self.captured = false; self.captureRequested = false; self.clearInput() }
 
 	fn redraw() bool, error

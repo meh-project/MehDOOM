@@ -139,7 +139,8 @@ class Menu
 			name = "M_NGAME"; if row == 1 { name = "M_OPTION" }; if row == 2 { name = "M_QUITG" }
 			patch, e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch, 97, 64 + i * 16)
 		}
-		ret self.drawSkull(resources, 65, 61 + self.Selected * 16)
+		e = self.drawSkull(resources, 65, 61 + self.Selected * 16); if e != nil { ret e }
+		ret DrawText(self.Frame, resources, self.Status, 60, 180)
 	}
 	fn drawSkull(resources:engine.Resources, x:int64, y:int64) error
 	{

@@ -1,0 +1,22 @@
+@mod audio
+@inc engine
+
+// PreviewOutput plays already-decoded resources without requiring an IWAD bank.
+class PreviewOutput
+{
+	open:bool
+	buffers:map[int64]uint64
+	fn init() error { self.buffers = new(map[int64]uint64); e = doomAudioOpen(false); if e != nil { ret e }; self.open = true; ret nil }
+	fn Stop() { if self.open { doomAudioStop(); _ = doomMusicControl(0,false) } }
+	fn PlaySound(sound:engine.SoundSample, key:int64) error
+	{
+		if !self.open { ret error("sound: preview output is closed") }; self.Stop(); buffer = self.buffers[key]; e:error
+		if buffer == 0 { buffer,e = doomAudioLoad(engine.SoundPCM(sound)); if e != nil { ret e }; self.buffers[key] = buffer }
+		ret doomAudioPlay(buffer,0,0.8,0)
+	}
+	fn PlayMusic(score:engine.MusicScore) error
+	{
+		if !self.open { ret error("music: preview output is closed") }; self.Stop(); e = doomMusicLoad(score.MIDI); if e != nil { ret e }; ret doomMusicControl(0.6,true)
+	}
+	fn Close() { if self.open { doomAudioClose(); self.open = false } }
+}

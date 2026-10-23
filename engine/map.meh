@@ -82,6 +82,13 @@ fn LoadMap(wad:WAD, name:string) Map, error
 {
 	base = wad.Find(name)
 	if base < 0 { ret nil, error(wad.Path + ": missing map " + name) }
+	ret LoadMapAt(wad,base)
+}
+
+// LoadMapAt preserves a selected map's directory position when names repeat.
+fn LoadMapAt(wad:WAD, base:int64) Map,error
+{
+	entry,e = wad.Entry(base); if e != nil { ret nil,e }; name = entry.Name
 	out = new Map
 	out.Name = name
 	out.Vertices = new([]Vertex); out.Things = new([]Thing)

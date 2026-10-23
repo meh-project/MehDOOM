@@ -127,3 +127,18 @@ fn testInvalidMapReferences(t:test.Tester)
 		t.expect(e != nil and level == nil, names[record] + " truncated record rejected")
 	}
 }
+
+fn testMapDirectorySelection(t:test.Tester)
+{
+	mapNames = ["E1M1","THINGS","LINEDEFS","SIDEDEFS","VERTEXES","SEGS","SSECTORS","NODES","SECTORS","REJECT","BLOCKMAP"]
+	names = new([]string); parts = new([][]byte)
+	for copy = 0; copy < 2; copy += 1
+	{
+		payloads = mapPayloads(); _ = binary.PutU16LE(payloads[8],2,128 + copy * 64)
+		for i = 0; i < len(mapNames); i += 1 { append(names,mapNames[i]); append(parts,payloads[i]) }
+	}
+	wad,e = engine.ParseWAD(testsupport.Archive(names,parts),"duplicate-maps.wad"); if e != nil { t.fail(e.str()); ret }
+	first,e = engine.LoadMapAt(wad,0); second,e = engine.LoadMap(wad,"E1M1"); if e != nil { t.fail(e.str()); ret }
+	t.expect(first.Sectors[0].Ceiling == 128 * engine.FracUnit and second.Sectors[0].Ceiling == 192 * engine.FracUnit,"inspector can select the first duplicate map while gameplay retains last-entry lookup")
+	bad,e = engine.LoadMapAt(wad,wad.Count()); t.expect(e != nil and bad == nil,"invalid map directory index returns an actionable error")
+}

@@ -1,0 +1,31 @@
+@inc inspector
+@inc window
+@inc os
+@inc test
+@impl objc windowOpen "tests/inspector.m"
+@impl objc doomAudioOpen "audio/audio.m"
+@impl objc inspectorPickWAD "inspector/picker.m"
+extern fn NativeInspectorSnapshot(handle:uint64, path:string) error
+
+fn testInspectorBrowser(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for graphical browser checks"); ret }
+	application,e = new window.Application("Inspector checks",1100,760,false); if e != nil { t.fail(e.str()); ret }
+	canvas,e = application.Canvas(); browser:inspector.Browser
+	if e == nil { browser,e = new inspector.Browser(canvas) }
+	if e == nil { e = browser.SetPath(path) }; if e == nil { e = browser.Draw() }
+	if e != nil { t.fail(e.str()) }
+	else
+	{
+		directory,dump = os.Getenv("MEHDOOM_INSPECTOR_DUMP")
+		if dump { snapshotError = NativeInspectorSnapshot(application.handle,os.PathJoin(directory,"browser.png")); if snapshotError != nil { t.fail(snapshotError.str()) } }
+		t.expect(browser.Preview != nil and browser.Preview.Name == "TITLEPIC","archive opens with the title-art preview")
+		e = browser.Search.SetText("DSPISTOL"); if e == nil { e = browser.Refresh() }; if e == nil { e = browser.Select(0) }; if e == nil { e = browser.Draw() }
+		if e != nil { t.fail(e.str()) } else { t.expect(len(browser.Rows) > 0 and browser.Preview.Sound != nil and browser.Play.Base().Enabled,"search selects a sound waveform and enables playback, preserving duplicate lumps") }
+		if dump { snapshotError = NativeInspectorSnapshot(application.handle,os.PathJoin(directory,"sound.png")); if snapshotError != nil { t.fail(snapshotError.str()) } }
+		e = browser.Search.SetText("E1M1"); if e == nil { e = browser.Refresh() }; if len(browser.Rows) == 0 { e = browser.Search.SetText("MAP01"); if e == nil { e = browser.Refresh() } }
+		if e == nil { e = browser.Select(0) }; if e == nil { e = browser.Draw() }; if e != nil { t.fail(e.str()) } else { t.expect(browser.Preview.Kind == "Map","map selection displays the top-down preview") }
+		e = browser.Search.SetText("NO_SUCH_LUMP"); if e == nil { e = browser.Refresh() }; if e == nil { e = browser.Draw() }; if e != nil { t.fail(e.str()) } else { t.expect(len(browser.Rows) == 0 and browser.Preview == nil and !browser.Export.Base().Enabled,"empty filters clear the preview and disable export") }
+	}
+	if browser != nil { browser.Close() }; application.Close()
+}

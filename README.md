@@ -100,6 +100,27 @@ Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
 
+## WAD Inspector
+
+`mehc build` also produces the separate graphical `wadinspect` application:
+
+```sh
+./wadinspect
+./wadinspect -iwad "/path/to/DOOM.WAD"
+```
+
+Use Open or paste a path and press Return. Search the directory by lump name;
+duplicate names remain separate entries with their original indices and offsets.
+Previews include patches at their original dimensions, flats, palettes, light
+maps, composite wall textures and classic DOOM maps. The Textures button switches
+to composite textures. Palette cycles through PLAYPAL, and Hex shows raw bytes.
+Archives without PLAYPAL use a clearly labelled greyscale image preview.
+
+Select a sound or music lump and click Play; Stop or focus loss silences playback.
+Export preview saves PNG, WAV or MIDI as appropriate. Export raw saves the exact
+lump bytes. The inspector reads IWADs and PWADs without modifying them; exports
+use a separate save dialogue and atomic replacement.
+
 ## Framework checks
 
 ```sh
@@ -110,6 +131,7 @@ mehc test framebuffer_test.meh
 mehc test keyboard_test.meh
 mehc test pointer_test.meh
 mehc test audio_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test inspector_gui_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 ```
 
@@ -134,6 +156,8 @@ mehc test settings_test.meh
 mehc test sound_test.meh
 mehc test music_test.meh
 mehc test hud_test.meh
+mehc test inspector_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test inspector_test.meh
 mehc test actors_test.meh
 mehc test combat_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test combat_wad_test.meh

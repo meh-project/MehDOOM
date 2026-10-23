@@ -1,0 +1,36 @@
+@mod inspector
+@inc gui
+@inc window
+@inc image
+@inc math
+
+class Picture
+{
+	widget:gui.Widget
+	texture:window.Texture
+	fn init() { self.widget = new gui.Widget; self.widget.AttachDrawable(self) }
+	fn Base() gui.Widget { ret self.widget }
+	fn Set(canvas:window.Canvas, img:image.Image) error
+	{
+		next:window.Texture; e:error
+		if img != nil { next,e = canvas.UploadImage(img); if e != nil { ret e } }
+		if self.texture != nil { self.texture.Close() }; self.texture = next; ret nil
+	}
+	fn Close() { if self.texture != nil { self.texture.Close(); self.texture = nil } }
+	fn Paint(canvas:window.Canvas, widget:gui.Widget) error
+	{
+		r = widget.Bounds; clip = gui.Intersect(r,widget.Clip); e = canvas.Space(gui.PointUnits,clip.X,clip.Y,clip.Width,clip.Height); if e != nil { ret e }
+		for y = 0.0; y < r.Height; y += 24.0
+		{
+			for x = 0.0; x < r.Width; x += 24.0
+			{
+				shade = 0.10; if (int(x / 24.0) + int(y / 24.0)) % 2 != 0 { shade = 0.14 }
+				e = canvas.FillRect(r.X + x,r.Y + y,24,24,window.RGBA(shade,shade,shade,1)); if e != nil { ret e }
+			}
+		}
+		if self.texture == nil { ret nil }
+		width = float64(self.texture.Width()); height = float64(self.texture.Height()); scale = r.Width / width; if r.Height / height < scale { scale = r.Height / height }
+		if scale >= 1.0 { scale = math.Floor(scale) }; if scale > 8.0 { scale = 8.0 }; width *= scale; height *= scale
+		ret canvas.DrawImageSampled(self.texture,r.X + (r.Width - width) / 2,r.Y + (r.Height - height) / 2,width,height,window.NearestSampling)
+	}
+}

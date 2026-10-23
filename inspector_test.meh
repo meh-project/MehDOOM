@@ -1,0 +1,52 @@
+@testinc inspector
+@inc engine
+@inc testsupport
+@inc binary
+@inc os
+@inc test
+
+fn testInspectorArchive(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; patch,e = resources.wad.Require("TITLEPIC")
+	palette = bytes(768); for i = 0; i < 256; i += 1 { palette[i * 3] = byte(i) }
+	data = testsupport.Archive(["TEST","TEST","PLAYPAL","F_START","FLAT","F_END","PICTURE"],[strbytes("first"),strbytes("last"),palette,bytes(0),bytes(4096),bytes(0),patch])
+	file,path,e = os.CreateTemp("","wadinspect-*.wad",0o600); if e != nil { t.fail(e.str()); ret }; _,e = file.write(data); _ = file.close()
+	archive,e = new inspector.Archive(path); _ = os.Remove(path); if e != nil { t.fail(e.str()); ret }
+	rows = archive.Filter("te",false); t.expect(len(rows) == 2 and rows[0] == 0 and rows[1] == 1,"search retains duplicate lump names and directory order")
+	first,e = archive.Preview(0,false,0); second,e = archive.Preview(1,false,0)
+	t.expect(first.Raw != nil and str(first.Raw) == "first" and str(second.Raw) == "last","selection reads the exact directory entry instead of last-name lookup")
+	flat,e = archive.Preview(4,false,0); t.expect(e == nil and flat.Kind == "Flat" and flat.Image.Width() == 64,"flat namespace produces a palette preview")
+	picture,e = archive.Preview(6,false,0); t.expect(e == nil and picture.Kind == "Patch" and picture.Image.Width() == 128,"patch preview retains original dimensions")
+	png,e = picture.Export(); t.expect(e == nil and png[0] == 137 and png[1] == 80,"image export produces PNG bytes")
+	bad,e = archive.Preview(99,false,0); t.expect(e != nil,"out-of-range selections fail safely")
+}
+
+fn testInspectorExports(t:test.Tester)
+{
+	sound = new engine.SoundSample; sound.Rate = 11025; sound.Samples = bytes(32)
+	preview = new inspector.Preview; preview.Sound = sound; data,e = preview.Export()
+	rate,_ = binary.U32LE(data,24); t.expect(e == nil and str(data[0:4]) == "RIFF" and str(data[8:12]) == "WAVE" and rate == 44100,"sound export is a playable 44.1 kHz WAV")
+	file,path,e = os.CreateTemp("","wadinspect-export-*",0o600); if e != nil { t.fail(e.str()); ret }; _ = file.close()
+	e = inspector.WriteAtomic(path,strbytes("replacement")); if e != nil { t.fail(e.str()); ret }; loaded,e = os.Readfile(path); t.expect(e == nil and loaded == "replacement","export atomically replaces the selected file"); _ = os.Remove(path)
+	t.expect(inspector.Hex(strbytes("ABC"),16) == "00000000  41 42 43                                         ABC\n","hex preview shows offsets, bytes and readable text")
+}
+
+fn testIWADInspector(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for real previews"); ret }
+	archive,e = new inspector.Archive(path); if e != nil { t.fail(e.str()); ret }; map = "E1M1"; music = "D_E1M1"; if archive.WAD.Find("MAP01") >= 0 { map = "MAP01"; music = "D_RUNNIN" }
+	for name = ["TITLEPIC","STBAR","PLAYPAL","COLORMAP","DSPISTOL",music,map]
+	{
+		preview,e = archive.Preview(archive.WAD.Find(name),false,0); if e != nil { t.fail(e.str()); ret }; data,e = preview.Export(); t.expect(e == nil and len(data) > 0,"preview and export " + name)
+	}
+	preview,e = archive.Preview(0,true,0); t.expect(e == nil and preview.Image != nil,"composite wall-texture preview")
+}
+
+fn testInspectorSourceProtection(t:test.Tester)
+{
+	original = testsupport.Archive(["TEST"],[strbytes("keep this archive")])
+	file,path,e = os.CreateTemp("","wadinspect-source-*.wad",0o600); if e != nil { t.fail(e.str()); ret }; _,e = file.write(original); _ = file.close()
+	archive,e = new inspector.Archive(path); if e != nil { t.fail(e.str()); _ = os.Remove(path); ret }
+	e = archive.Export(path,strbytes("lump data")); t.expect(e != nil,"export cannot overwrite its source WAD")
+	data,e = os.Readfile(path); t.expect(e == nil and binary.Equal(strbytes(data),original),"rejected export leaves the archive byte-for-byte intact"); _ = os.Remove(path)
+}

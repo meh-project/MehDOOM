@@ -1,0 +1,169 @@
+@mod inspector
+@inc engine
+@inc image
+@inc strings
+@inc canvaspng
+@inc binary
+@inc os
+
+// Archive preserves directory indices, including duplicate lump names.
+class Archive
+{
+	WAD:engine.WAD
+	Resources:engine.Resources
+	Palette:[]byte
+	PaletteFromWAD:bool
+	Flats:[]byte
+	fn init(path:string) error
+	{
+		wad,e = engine.OpenWAD(path); if e != nil { ret e }; self.WAD = wad
+		self.Palette = bytes(768); for i = 0; i < 256; i += 1 { for c = 0; c < 3; c += 1 { self.Palette[i * 3 + c] = byte(i) } }
+		if wad.Find("PLAYPAL") >= 0 { palette,e = wad.Require("PLAYPAL"); if e != nil { ret e }; if len(palette) >= 768 { self.Palette = palette; self.PaletteFromWAD = true } }
+		resources,resourceError = new engine.Resources(wad); if resourceError == nil { self.Resources = resources }
+		self.Flats = bytes(wad.Count()); flat = false
+		for i = 0; i < wad.Count(); i += 1
+		{
+			entry,e = wad.Entry(i); name = entry.Name
+			if name == "F_START" or name == "FF_START" or name == "F1_START" or name == "F2_START" { flat = true; continue }
+			if name == "F_END" or name == "FF_END" or name == "F1_END" or name == "F2_END" { flat = false; continue }
+			if flat and entry.Size == 4096 { self.Flats[i] = 1 }
+		}
+		ret nil
+	}
+	fn Filter(query:string, textures:bool) []int64
+	{
+		query = strings.ToUpper(strings.Trim(query)); out = new([]int64)
+		if textures
+		{
+			if self.Resources == nil { ret out }
+			for i = 0; i < len(self.Resources.Textures); i += 1 { if strings.Contains(self.Resources.Textures[i].Name,query) { append(out,i) } }; ret out
+		}
+		for i = 0; i < self.WAD.Count(); i += 1 { entry,e = self.WAD.Entry(i); if strings.Contains(entry.Name,query) { append(out,i) } }; ret out
+	}
+	fn Label(index:int64, texture:bool) string
+	{
+		if texture { item = self.Resources.Textures[index]; ret item.Name + "   " + item.Width.str() + " x " + item.Height.str() }
+		entry,e = self.WAD.Entry(index); ret format("{}  {}  ({} B)",index,entry.Name,entry.Size)
+	}
+	fn Export(path:string, data:[]byte) error
+	{
+		source,e = os.AbsPath(self.WAD.Path); if e != nil { ret e }; destination,e = os.AbsPath(path); if e != nil { ret e }
+		if source == destination { ret error("choose a different export file; the source WAD is read-only") }
+		if os.Exists(source)
+		{
+			same,e = os.SameFile(source,destination); if e != nil { ret e }; if same { ret error("choose a different export file; it points to the source WAD") }
+		}
+		ret WriteAtomic(path,data)
+	}
+	fn Preview(index:int64, texture:bool, palette:int64) Preview,error
+	{
+		out = new Preview
+		if texture
+		{
+			if self.Resources == nil or index < 0 or index >= len(self.Resources.Textures) { ret nil,error("texture selection is outside the archive") }
+			item = self.Resources.Textures[index]; decoded,e = self.Resources.Texture(item.Name); if e != nil { ret nil,e }
+			out.Name = item.Name; out.Kind = "Wall texture"; out.Text = format("{} x {} pixels\n{} patch placements",decoded.Width,decoded.Height,len(decoded.Patches))
+			for patch = decoded.Patches { out.Text += format("\n{} at {}, {}",patch.Name,patch.X,patch.Y) }
+			previewImage,e = indexedImage(decoded.Width,decoded.Height,decoded.Pixels,decoded.Mask,self.Palette,palette); out.Image = previewImage; ret out,e
+		}
+		entry,e = self.WAD.Entry(index); if e != nil { ret nil,e }; data,e = self.WAD.Read(index); if e != nil { ret nil,e }
+		out.Name = entry.Name; out.Raw = data; out.Kind = "Binary"; out.Text = format("Directory index: {}\nOffset: {} bytes\nLength: {} bytes",index,entry.Offset,entry.Size)
+		if mapName(entry.Name)
+		{
+			level,e = engine.LoadMapAt(self.WAD,index); if e != nil { ret nil,e }; out.Kind = "Map"
+			out.Text += format("\n{} vertices, {} lines, {} sectors, {} things",len(level.Vertices),len(level.Lines),len(level.Sectors),len(level.Things))
+			previewImage,e = mapImage(level); out.Image = previewImage; ret out,e
+		}
+		if len(data) >= 4 and ((data[0] == 77 and data[1] == 85 and data[2] == 83 and data[3] == 26) or str(data[0:4]) == "MThd")
+		{
+			score,e = engine.DecodeMusic(data,self.WAD.Path + ": " + entry.Name); out.Score = score; if e != nil { ret nil,e }; out.Kind = "Music"
+			out.Text += "\nMIDI preview and export"
+			if out.Score.Ticks > 0 { out.Text += format("\n{} MUS events; {:.2f} seconds at 140 Hz",out.Score.Events,float64(out.Score.Ticks) / 140.0) }; ret out,nil
+		}
+		if len(entry.Name) >= 2 and entry.Name[0:2] == "DS"
+		{
+			sound,e = engine.DecodeSound(data,self.WAD.Path + ": " + entry.Name); out.Sound = sound; if e != nil { ret nil,e }; out.Kind = "Sound"
+			out.Text += format("\n{} Hz, {} samples, {:.3f} seconds\nExport: 44.1 kHz mono WAV",out.Sound.Rate,len(out.Sound.Samples),float64(len(out.Sound.Samples)) / float64(out.Sound.Rate))
+			previewImage,e = waveImage(out.Sound); out.Image = previewImage; ret out,e
+		}
+		if entry.Name == "PLAYPAL"
+		{
+			if len(data) < 768 or len(data) % 768 != 0 { ret nil,error(self.WAD.Path + ": PLAYPAL: incomplete palette") }
+			out.Kind = "Palette"; out.Text += format("\n{} palettes; preview palette {}",len(data) / 768,palette)
+			pixels = bytes(256 * 256); for y = 0; y < 256; y += 1 { for x = 0; x < 256; x += 1 { pixels[y * 256 + x] = byte((y / 16) * 16 + x / 16) } }
+			previewImage,e = indexedImage(256,256,pixels,bytes(0),data,palette); out.Image = previewImage; ret out,e
+		}
+		if entry.Name == "COLORMAP" and len(data) > 0 and len(data) % 256 == 0
+		{
+			out.Kind = "Light maps"; height = len(data) / 256 * 4; pixels = bytes(256 * height)
+			for y = 0; y < height; y += 1 { for x = 0; x < 256; x += 1 { pixels[y * 256 + x] = data[(y / 4) * 256 + x] } }
+			previewImage,e = indexedImage(256,height,pixels,bytes(0),self.Palette,palette); out.Image = previewImage; ret out,e
+		}
+		if self.Flats[index] != 0 { out.Kind = "Flat"; previewImage,e = indexedImage(64,64,data,bytes(0),self.Palette,palette); out.Image = previewImage; ret out,e }
+		patch,patchError = engine.DecodePatch(data,self.WAD.Path + ": " + entry.Name)
+		if patchError == nil
+		{
+			out.Kind = "Patch"; out.Text += format("\n{} x {} pixels; offsets {}, {}",patch.Width,patch.Height,patch.Left,patch.Top)
+			previewImage,e = indexedImage(patch.Width,patch.Height,patch.Pixels,patch.Mask,self.Palette,palette); out.Image = previewImage; ret out,e
+		}
+		ret out,nil
+	}
+}
+
+class Preview
+{
+	Name:string; Kind:string; Text:string; Raw:[]byte
+	Image:image.Image
+	Sound:engine.SoundSample
+	Score:engine.MusicScore
+	fn Extension() string { if self.Sound != nil { ret ".wav" }; if self.Score != nil { ret ".mid" }; if self.Image != nil { ret ".png" }; ret ".lmp" }
+	fn Export() []byte,error
+	{
+		if self.Sound != nil { ret waveFile(self.Sound),nil }; if self.Score != nil { ret self.Score.MIDI,nil }
+		if self.Image != nil { ret canvaspng.Encode(self.Image) }; ret self.Raw,nil
+	}
+}
+fn mapName(name:string) bool
+{
+	if len(name) == 4 { ret name[0] == 69 and name[1] >= 49 and name[1] <= 57 and name[2] == 77 and name[3] >= 49 and name[3] <= 57 }
+	if len(name) == 5 { ret name[0:3] == "MAP" and name[3] >= 48 and name[3] <= 57 and name[4] >= 48 and name[4] <= 57 }; ret false
+}
+fn indexedImage(width:int64, height:int64, pixels:[]byte, mask:[]byte, palettes:[]byte, palette:int64) image.Image,error
+{
+	if palette < 0 or palette >= len(palettes) / 768 { ret nil,error("selected palette is outside PLAYPAL") }
+	out,e = image.New(width,height); if e != nil { ret nil,e }; rgba = out.Pixels()
+	for i = 0; i < len(pixels); i += 1
+	{
+		colour = palette * 768 + int(pixels[i]) * 3
+		for channel = 0; channel < 3; channel += 1 { rgba[i * 4 + channel] = palettes[colour + channel] }
+		if len(mask) == 0 or mask[i] != 0 { rgba[i * 4 + 3] = 255 }
+	}
+	ret out,nil
+}
+fn hex(value:int64, width:int64) string
+{
+	digits = strbytes("0123456789ABCDEF"); text = bytes(width)
+	for index = width - 1; index >= 0; index -= 1 { text[index] = digits[value & 15]; value >>= 4 }; ret str(text)
+}
+fn Hex(data:[]byte, maximum:int64) string
+{
+	out = ""; count = len(data); if count > maximum { count = maximum }
+	for at = 0; at < count; at += 16
+	{
+		out += hex(at,8) + "  "; ascii = ""
+		for index = 0; index < 16; index += 1
+		{
+			if at + index >= count { out += "   "; continue }; value = data[at + index]; out += hex(int(value),2) + " "
+			if value >= 32 and value <= 126 { text = bytes(1); text[0] = value; ascii += str(text) } else { ascii += "." }
+		}
+		out += " " + ascii + "\n"
+	}
+	if len(data) > count { out += format("... {} more bytes",len(data) - count) }; ret out
+}
+fn WriteAtomic(path:string, data:[]byte) error
+{
+	file,temporary,e = os.CreateTemp(os.Dir(path),".wadinspect-*",0o600); if e != nil { ret e }; at:int64 = 0
+	for at < len(data) and e == nil { written,writeError = file.write(data[at:len(data)]); e = writeError; if e == nil and written <= 0 { e = error("incomplete export write") }; at += written }
+	if e == nil { e = file.flush() }; closeError = file.close(); if e == nil { e = closeError }
+	if e == nil { e = os.Rename(temporary,path) }; if e != nil { _ = os.Remove(temporary); ret error(path + ": " + e.str()) }; ret nil
+}

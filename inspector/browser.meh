@@ -1,0 +1,156 @@
+@mod inspector
+@inc gui
+@inc window
+@inc audio
+@inc engine
+
+extern fn inspectorPickWAD() string
+extern fn inspectorSavePath(name:string) string
+extern fn inspectorMinimum()
+fn SetMinimum() { inspectorMinimum() }
+
+class Browser
+{
+	Archive:Archive
+	Preview:Preview
+	Rows:[]int64
+	Selected:int64
+	Textures:bool
+	Palette:int64
+	HexMode:bool
+	UI:gui.GUI
+	Path:gui.TextField
+	Search:gui.TextField
+	List:gui.ListView
+	Details:gui.TextField
+	Heading:gui.Label
+	Status:gui.Label
+	Picture:Picture
+	Open:gui.Button; Mode:gui.Button; Play:gui.Button; Stop:gui.Button
+	Export:gui.Button; Raw:gui.Button; HexButton:gui.Button; PaletteButton:gui.Button
+	canvas:window.Canvas
+	player:audio.PreviewOutput
+	fn init(canvas:window.Canvas) error
+	{
+		self.canvas = canvas; ui,e = new gui.GUI(canvas); if e != nil { ret e }; self.UI = ui; self.Selected = -1; self.Rows = new([]int64)
+		self.Path = new gui.TextField; self.Path.Placeholder = "IWAD or PWAD path"; self.Path.Base().ID = "path"
+		self.Search = new gui.TextField; self.Search.Placeholder = "Search names"; self.Search.Base().ID = "search"
+		self.List = new gui.ListView; self.List.Base().ID = "list"; self.List.RowHeight = 26
+		self.Details = gui.TextArea(""); self.Details.ReadOnly = true; self.Details.Wrap = false
+		self.Heading = new gui.Label("Open a WAD to browse its contents"); self.Status = new gui.Label("Images, maps, textures, sound, music and raw data"); self.Picture = new Picture
+		self.Open = new gui.Button("Open…"); self.Open.Base().ID = "open"
+		self.Mode = new gui.Button("Textures"); self.Mode.Base().ID = "mode"
+		self.Play = new gui.Button("Play"); self.Play.Base().ID = "play"
+		self.Stop = new gui.Button("Stop"); self.Stop.Base().ID = "stop"
+		self.Export = new gui.Button("Export preview…"); self.Export.Base().ID = "export"
+		self.Raw = new gui.Button("Export raw…"); self.Raw.Base().ID = "raw"
+		self.HexButton = new gui.Button("Hex"); self.HexButton.Base().ID = "hex"
+		self.PaletteButton = new gui.Button("Palette 0"); self.PaletteButton.Base().ID = "palette"
+		controls:[]gui.Control = [self.Path,self.Search,self.List,self.Details,self.Heading,self.Status,self.Picture,self.Open,self.Mode,self.Play,self.Stop,self.Export,self.Raw,self.HexButton,self.PaletteButton]
+		for control = controls { e = self.UI.Root().Add(control); if e != nil { self.Close(); ret e } }
+		self.Heading.Base().ContentWidth = false; self.Status.Base().ContentWidth = false; self.enabled(); ret nil
+	}
+	fn enabled()
+	{
+		self.Play.Base().SetEnabled(self.Preview != nil and (self.Preview.Sound != nil or self.Preview.Score != nil))
+		self.Stop.Base().SetEnabled(self.player != nil)
+		self.Export.Base().SetEnabled(self.Preview != nil); self.Raw.Base().SetEnabled(self.Preview != nil and !self.Textures)
+		self.HexButton.Base().SetEnabled(self.Preview != nil and !self.Textures)
+		self.Mode.Base().SetEnabled(self.Archive != nil and self.Archive.Resources != nil)
+		self.PaletteButton.Base().SetEnabled(self.Archive != nil and len(self.Archive.Palette) > 768)
+	}
+	fn SetPath(path:string) error
+	{
+		archive,e = new Archive(path); if e != nil { self.Status.SetText(e.str()); ret e }
+		self.stopAudio(); if self.player != nil { self.player.Close(); self.player = nil }
+		self.Archive = archive; self.Textures = false; self.Palette = 0; self.Preview = nil; self.HexMode = false; self.Mode.SetText("Textures"); self.PaletteButton.SetText("Palette 0"); self.HexButton.SetText("Hex")
+		e = self.Path.SetText(path); if e != nil { ret e }; e = self.Search.SetText(""); if e != nil { ret e }; e = self.Refresh()
+		if e == nil
+		{
+			index = archive.WAD.Find("TITLEPIC"); row:int64 = 0
+			for i = 0; i < len(self.Rows); i += 1 { if self.Rows[i] == index { row = i; break } }
+			if len(self.Rows) > 0 { _ = self.List.Select(row,false); _ = self.List.ScrollTo(float64(row) * 26); e = self.Select(row) }
+		}
+		ret e
+	}
+	fn Refresh() error
+	{
+		if self.Archive == nil { ret nil }; self.Rows = self.Archive.Filter(self.Search.Text(),self.Textures); labels = new([]string)
+		for index = self.Rows { append(labels,self.Archive.Label(index,self.Textures)) }
+		e = self.List.SetLabels(labels); if e != nil { ret e }; self.Selected = -1; self.Preview = nil; e = self.Picture.Set(self.canvas,nil)
+		self.Heading.SetText("Select a resource"); _ = self.Details.SetText(""); self.Status.SetText(format("{} resources shown — {}",len(self.Rows),self.Archive.WAD.Path)); self.enabled(); ret e
+	}
+	fn Select(row:int64) error
+	{
+		if row < 0 or row >= len(self.Rows) { ret error("selection is outside the filtered list") }; self.Selected = self.Rows[row]
+		preview,e = self.Archive.Preview(self.Selected,self.Textures,self.Palette)
+		if e != nil { self.Preview = nil; _ = self.Picture.Set(self.canvas,nil); _ = self.Details.SetText(e.str()); self.Status.SetText(e.str()); self.enabled(); ret nil }
+		self.Preview = preview; self.Heading.SetText(preview.Name + " — " + preview.Kind); self.enabled()
+		text = preview.Text
+		if !self.Archive.PaletteFromWAD and (preview.Kind == "Patch" or preview.Kind == "Flat" or preview.Kind == "Wall texture" or preview.Kind == "Light maps") { text += "\nGreyscale preview: no PLAYPAL in this archive" }
+		if self.HexMode or (preview.Image == nil and preview.Sound == nil and preview.Score == nil) { text += "\n\n" + Hex(preview.Raw,4096) }
+		if self.HexMode { e = self.Picture.Set(self.canvas,nil) } else { e = self.Picture.Set(self.canvas,preview.Image) }
+		if e == nil { e = self.Details.SetText(text) }
+		self.Status.SetText(format("{} — {} resources shown",self.Archive.WAD.Path,len(self.Rows))); ret e
+	}
+	fn stopAudio() { if self.player != nil { self.player.Stop() } }
+	fn playAudio() error
+	{
+		if self.Preview == nil { ret nil }
+		if self.player == nil { player,e = new audio.PreviewOutput; if e != nil { ret e }; self.player = player }
+		e:error
+		if self.Preview.Sound != nil { e = self.player.PlaySound(self.Preview.Sound,self.Selected) }
+		else if self.Preview.Score != nil { e = self.player.PlayMusic(self.Preview.Score) }
+		self.enabled(); ret e
+	}
+	fn export(raw:bool) error
+	{
+		if self.Preview == nil { ret nil }; extension = self.Preview.Extension(); if raw { extension = ".lmp" }
+		path = inspectorSavePath(self.Preview.Name + extension); if path == "" { ret nil }; data = self.Preview.Raw; e:error
+		if !raw { data,e = self.Preview.Export(); if e != nil { ret e } }; e = self.Archive.Export(path,data); if e == nil { self.Status.SetText("Exported " + path) }; ret e
+	}
+	fn Handle(event:window.Event) bool,error
+	{
+		if event.Kind == window.Activation and event.Code == 0 { self.stopAudio() }
+		consumed,changed,e = self.UI.Handle(event); if e != nil { ret false,e }
+		for
+		{
+			action,ok = self.UI.NextEvent(); if !ok { break }; changed = true
+			if action.ID == "open" or (action.ID == "path" and action.Kind == gui.Submit)
+			{
+				path = self.Path.Text(); if action.ID == "open" { path = inspectorPickWAD() }; if path != "" { e = self.SetPath(path) }
+			}
+			else if action.ID == "search" and action.Kind == gui.Change { e = self.Refresh() }
+			else if action.ID == "list" and action.Kind == gui.Change { e = self.Select(int(action.Value)) }
+			else if action.ID == "mode" { self.Textures = !self.Textures; self.HexMode = false; self.HexButton.SetText("Hex"); if self.Textures { self.Mode.SetText("Lumps") } else { self.Mode.SetText("Textures") }; e = self.Refresh() }
+			else if action.ID == "play" { e = self.playAudio() }
+			else if action.ID == "stop" { self.stopAudio() }
+			else if action.ID == "export" { e = self.export(false) }
+			else if action.ID == "raw" { e = self.export(true) }
+			else if action.ID == "hex" { self.HexMode = !self.HexMode; if self.HexMode { self.HexButton.SetText("Preview") } else { self.HexButton.SetText("Hex") }; for i = 0; i < len(self.Rows); i += 1 { if self.Rows[i] == self.Selected { e = self.Select(i); break } } }
+			else if action.ID == "palette"
+			{
+				self.Palette = (self.Palette + 1) % (len(self.Archive.Palette) / 768); self.PaletteButton.SetText("Palette " + self.Palette.str())
+				for i = 0; i < len(self.Rows); i += 1 { if self.Rows[i] == self.Selected { e = self.Select(i); break } }
+			}
+			if e != nil { self.Status.SetText(e.str()); e = nil }
+		}
+		if event.Kind == window.ViewportChanged { changed = true }; ret changed,nil
+	}
+	fn Draw() error
+	{
+		width,height,scale,e = self.canvas.Points(); if e != nil { ret e }; right = width - 346
+		self.Path.Base().Frame = gui.Rectangle(16,16,width - 140,28); self.Open.Base().Frame = gui.Rectangle(width - 112,16,96,28)
+		self.Search.Base().Frame = gui.Rectangle(16,60,208,28); self.Mode.Base().Frame = gui.Rectangle(232,60,80,28)
+		self.List.Base().Frame = gui.Rectangle(16,100,296,height - 148); self.Heading.Base().Frame = gui.Rectangle(330,62,right,24)
+		buttons:[]gui.Control = [self.Play,self.Stop,self.Export,self.Raw,self.HexButton,self.PaletteButton]; sizes = [64,64,128,108,76,108]; x = 330.0; y = 102.0
+		for i = 0; i < len(buttons); i += 1 { if x + float64(sizes[i]) > width - 16 { x = 330; y += 36 }; buttons[i].Base().Frame = gui.Rectangle(x,y,float64(sizes[i]),28); x += float64(sizes[i]) + 8 }
+		top = y + 44; self.Picture.Base().Frame = gui.Rectangle(330,top,right,height - top - 212)
+		self.Details.Base().Frame = gui.Rectangle(330,height - 196,right,148); self.Status.Base().Frame = gui.Rectangle(16,height - 32,width - 32,20)
+		e = self.canvas.Begin(window.RGBA(0.055,0.065,0.085,1)); if e == nil { e = self.UI.Draw() }; if e == nil { e = self.canvas.Present() }; ret e
+	}
+	fn Close()
+	{
+		if self.player != nil { self.player.Close(); self.player = nil }; if self.Picture != nil { self.Picture.Close() }; if self.UI != nil { self.UI.Close() }
+	}
+}

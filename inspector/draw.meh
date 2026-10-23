@@ -1,0 +1,65 @@
+@mod inspector
+@inc engine
+@inc image
+@inc binary
+
+fn putPixel(img:image.Image, x:int64, y:int64, r:byte, g:byte, b:byte)
+{
+	width = img.Width(); height = img.Height(); if x < 0 or x >= width or y < 0 or y >= height { ret }
+	pixels = img.Pixels(); at = (y * width + x) * 4; pixels[at] = r; pixels[at + 1] = g; pixels[at + 2] = b; pixels[at + 3] = 255
+}
+fn line(img:image.Image, x1:int64, y1:int64, x2:int64, y2:int64, r:byte, g:byte, b:byte)
+{
+	dx = x2 - x1; if dx < 0 { dx = -dx }; dy = y2 - y1; if dy > 0 { dy = -dy }; sx:int64 = 1; sy:int64 = 1
+	if x1 > x2 { sx = -1 }; if y1 > y2 { sy = -1 }; distance = dx + dy
+	for
+	{
+		putPixel(img,x1,y1,r,g,b); if x1 == x2 and y1 == y2 { break }; twice = 2 * distance
+		if twice >= dy { distance += dy; x1 += sx }; if twice <= dx { distance += dx; y1 += sy }
+	}
+}
+fn mapImage(level:engine.Map) image.Image,error
+{
+	if len(level.Vertices) == 0 { ret nil,error("map has no vertices") }
+	out,e = image.New(768,768); if e != nil { ret nil,e }; pixels = out.Pixels()
+	for i = 0; i < len(pixels); i += 4 { pixels[i] = 12; pixels[i + 1] = 15; pixels[i + 2] = 20; pixels[i + 3] = 255 }
+	left = level.Vertices[0].X; right = left; bottom = level.Vertices[0].Y; top = bottom
+	for vertex = level.Vertices { if vertex.X < left { left = vertex.X }; if vertex.X > right { right = vertex.X }; if vertex.Y < bottom { bottom = vertex.Y }; if vertex.Y > top { top = vertex.Y } }
+	span = right - left; if top - bottom > span { span = top - bottom }; if span == 0 { span = engine.FracUnit }
+	for wall = level.Lines
+	{
+		a = level.Vertices[wall.V1]; b = level.Vertices[wall.V2]
+		r:byte = 70; g:byte = 80; blue:byte = 90; if wall.Back < 0 { r = 210; g = 215; blue = 220 }; if wall.Special != 0 { r = 250; g = 165; blue = 60 }
+		if wall.Special == 11 or wall.Special == 51 or wall.Special == 52 or wall.Special == 124 { r = 70; g = 240; blue = 130 }
+		line(out,16 + (a.X - left) * 736 / span,751 - (a.Y - bottom) * 736 / span,16 + (b.X - left) * 736 / span,751 - (b.Y - bottom) * 736 / span,r,g,blue)
+	}
+	for thing = level.Things
+	{
+		x = 16 + (thing.X - left) * 736 / span; y = 751 - (thing.Y - bottom) * 736 / span
+		line(out,x - 2,y,x + 2,y,80,200,240); line(out,x,y - 2,x,y + 2,80,200,240)
+		if thing.Type == 1 { tables = new engine.Tables; angle = thing.Angle * engine.Angle90 / 90; line(out,x,y,x + 12 * tables.Cos(angle) / engine.FracUnit,y - 12 * tables.Sin(angle) / engine.FracUnit,255,255,255) }
+	}
+	ret out,nil
+}
+fn waveImage(sound:engine.SoundSample) image.Image,error
+{
+	out,e = image.New(640,160); if e != nil { ret nil,e }; pixels = out.Pixels()
+	for i = 0; i < len(pixels); i += 4 { pixels[i] = 15; pixels[i + 1] = 19; pixels[i + 2] = 25; pixels[i + 3] = 255 }
+	line(out,0,80,639,80,70,75,85)
+	for x = 0; x < 640; x += 1
+	{
+		start = x * len(sound.Samples) / 640; end = (x + 1) * len(sound.Samples) / 640; if end <= start { end = start + 1 }
+		low:int64 = 255; high:int64 = 0
+		for at = start; at < end and at < len(sound.Samples); at += 1 { sample = int(sound.Samples[at]); if sample < low { low = sample }; if sample > high { high = sample } }
+		line(out,x,80 - (high - 128) / 2,x,80 - (low - 128) / 2,70,210,190)
+	}
+	ret out,nil
+}
+fn waveFile(sound:engine.SoundSample) []byte
+{
+	pcm = engine.SoundPCM(sound); out = bytes(44)
+	for i = 0; i < 4; i += 1 { out[i] = strbytes("RIFF")[i]; out[8 + i] = strbytes("WAVE")[i]; out[12 + i] = strbytes("fmt ")[i]; out[36 + i] = strbytes("data")[i] }
+	_ = binary.PutU32LE(out,4,36 + len(pcm)); _ = binary.PutU32LE(out,16,16); _ = binary.PutU16LE(out,20,1); _ = binary.PutU16LE(out,22,1)
+	_ = binary.PutU32LE(out,24,44100); _ = binary.PutU32LE(out,28,88200); _ = binary.PutU16LE(out,32,2); _ = binary.PutU16LE(out,34,16); _ = binary.PutU32LE(out,40,len(pcm))
+	for sample = pcm { append(out,sample) }; ret out
+}

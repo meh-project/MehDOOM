@@ -16,6 +16,7 @@ framebuffer, and GPU-safe texture updates with per-draw sampling are implemented
 The world preview renders BSP walls, floors, ceilings, sky, lighting and masked
 wall textures. Projection, BSP-side calculations, wall columns and packed floor
 spans match 23,787 samples from the pinned C renderer routines.
+Campaign checks render all 68 supplied classic maps at eight view angles.
 This is not yet a playable game. Sprites, thinkers, gameplay, menus, save/load
 and the full acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.

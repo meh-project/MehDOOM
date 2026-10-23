@@ -48,9 +48,46 @@ fn Room() engine.Map, engine.Resources, error
 		patch[at + 1] = 128; patch[at + 132] = 255
 		for y = 0; y < 128; y += 1 { patch[at + 3 + y] = byte(y) }
 	}
-	floor = bytes(4096); ceiling = bytes(4096)
-	for i = 0; i < 4096; i += 1 { floor[i] = 10; ceiling[i] = 20 }
-	data = Archive(["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL"], [palette, colours, pnames, textures, patch, floor, ceiling])
+	floor = bytes(4096); ceiling = bytes(4096); floor2 = bytes(4096); ceiling2 = bytes(4096)
+	for i = 0; i < 4096; i += 1 { floor[i] = 10; ceiling[i] = 20; floor2[i] = 40; ceiling2[i] = 50 }
+	data = Archive(["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL", "FLOOR2", "CEIL2"], [palette, colours, pnames, textures, patch, floor, ceiling, floor2, ceiling2])
 	wad, e = engine.ParseWAD(data, "synthetic-room.wad"); if e != nil { ret level, nil, e }
 	resources, e = new engine.Resources(wad); ret level, resources, e
+}
+
+// PortalRoom splits the square into two BSP leaves with different plane heights.
+fn PortalRoom(masked:bool) engine.Map, engine.Resources, error
+{
+	level, resources, e = Room(); if e != nil { ret level, resources, e }
+	level.Vertices = new([]engine.Vertex)
+	for coords = [[-256,-256],[-256,256],[0,256],[256,256],[256,-256],[0,-256]]
+	{
+		v = new engine.Vertex; v.X = coords[0] * engine.FracUnit; v.Y = coords[1] * engine.FracUnit
+		append(level.Vertices, v)
+	}
+	sector = level.Sectors[0]; sector.Floor = 32 * engine.FracUnit; sector.Ceiling = 96 * engine.FracUnit
+	sector.FloorFlat = "FLOOR2"; sector.CeilingFlat = "CEIL2"; append(level.Sectors, sector)
+	outer = level.Sides[0]; outer.Sector = 1; append(level.Sides, outer)
+	portal = new engine.Side; portal.Sector = 1; portal.Top = "WALL"; portal.Bottom = "WALL"; portal.Middle = "-"
+	if masked { portal.Middle = "WALL"; portal.YOffset = 32 * engine.FracUnit }
+	append(level.Sides, portal); portal.Sector = 0; append(level.Sides, portal)
+	level.Lines = new([]engine.Line)
+	for i = 0; i < 6; i += 1
+	{
+		line = new engine.Line; line.V1 = i; line.V2 = (i + 1) % 6; line.Back = -1
+		if i >= 2 and i <= 4 { line.Front = 1 }; append(level.Lines, line)
+	}
+	line = new engine.Line; line.V1 = 5; line.V2 = 2; line.Front = 2; line.Back = 3; line.Flags = 4
+	append(level.Lines, line); level.Segs = new([]engine.Seg)
+	for record = [[0,1,0,0,1],[1,2,1,0,0],[5,0,5,0,2],[2,5,6,1,3],[2,3,2,0,0],[3,4,3,0,3],[4,5,4,0,2],[5,2,6,0,1]]
+	{
+		seg = new engine.Seg; seg.V1 = record[0]; seg.V2 = record[1]; seg.Line = record[2]; seg.Side = record[3]
+		seg.Angle = record[4] * engine.Angle90; append(level.Segs, seg)
+	}
+	sub = new engine.Subsector; sub.Count = 4; level.Subsectors = [sub]; sub.First = 4; append(level.Subsectors, sub)
+	node = new engine.Node; node.DY = 512 * engine.FracUnit; node.Front = 32769; node.Back = 32768
+	node.Bounds = [256 * engine.FracUnit, -256 * engine.FracUnit, 0, 256 * engine.FracUnit, 256 * engine.FracUnit, -256 * engine.FracUnit, -256 * engine.FracUnit, 0]
+	level.Nodes = [node]
+	thing = level.Things[0]; thing.X = -128 * engine.FracUnit; level.Things[0] = thing
+	ret level, resources, nil
 }

@@ -76,6 +76,52 @@ fn testCampaignRender(t:test.Tester)
 	}
 }
 
+fn testPortalRender(t:test.Tester)
+{
+	level, resources, e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	t.expect(level.SubsectorAt(-128 * engine.FracUnit, 0) == 0 and level.SubsectorAt(128 * engine.FracUnit, 0) == 1, "BSP side selects the correct room")
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	view = engine.PlayerStartCamera(level); e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	pixels = renderer.Frame.Pixels
+	gapPixel = pixels[80 * 320 + 160]
+	t.expect(renderer.VisitedSubsectors == 2, "traverse both sides of an open portal")
+	t.expect(pixels[100 * 320 + 160] == 55, "see the far wall through the portal opening")
+	t.expect(pixels[110 * 320 + 160] == 40 and pixels[199 * 320 + 160] == 10, "clip the raised rear floor independently of the front floor")
+	t.expect(pixels[50 * 320 + 160] == 50, "see the lower rear ceiling through the opening")
+	t.expect(pixels[20 * 320 + 160] == 119 and pixels[120 * 320 + 160] == 6, "upper and lower wall texture pegging")
+	line = level.Lines[6]; line.Flags = line.Flags | 8 | 16; level.Lines[6] = line
+	e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(pixels[20 * 320 + 160] == 23 and pixels[120 * 320 + 160] == 102, "respect both unpegged texture flags")
+	back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 0; level.Sectors[1] = back
+	e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.VisitedSubsectors == 1, "closed portal occludes the rear BSP leaf")
+	level, resources, e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }
+	texture, e = resources.Texture("WALL"); if e != nil { t.fail(e.str()); ret }
+	for y = 0; y < 128; y += 1
+	{
+		for x = 0; x < 128; x += 1
+		{
+			texture.Mask[y * 128 + x] = 0
+			if y >= 80 and y <= 95 { texture.Mask[y * 128 + x] = 1 }
+		}
+	}
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[100 * 320 + 160] == 87, "draw opaque masked-wall posts over the far room")
+	t.expect(renderer.Frame.Pixels[80 * 320 + 160] == gapPixel, "transparent masked-wall gaps preserve the far wall")
+}
+
+fn testFullBrightSky(t:test.Tester)
+{
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	sector = level.Sectors[0]; sector.CeilingFlat = "F_SKY1"; sector.Light = 0; level.Sectors[0] = sector
+	for i = 256; i < len(resources.Colormap); i += 1 { resources.Colormap[i] = 255 }
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	e = renderer.Render(engine.PlayerStartCamera(level)); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[30 * 320 + 160] == 30, "sky columns use the full-bright palette and original vertical sampling")
+	t.expect(renderer.Frame.Pixels[100 * 320 + 160] == 255, "walls continue to use sector and distance lighting")
+}
+
 fn dumpFrame(frame:engine.Framebuffer, palettes:[]byte, path:string) error
 {
 	e = frame.Convert(palettes, 0); if e != nil { ret e }

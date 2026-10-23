@@ -1,0 +1,23 @@
+@testinc app
+@inc engine
+@inc test
+
+fn testHUDBackground(t:test.Tester)
+{
+	for width = [320,576]
+	{
+		patch = new engine.Patch; patch.Width = width; patch.Height = 32; patch.Pixels = bytes(width * 32); patch.Mask = bytes(width * 32)
+		for i = 0; i < len(patch.Mask); i += 1 { patch.Mask[i] = 1 }
+		margin = (width - 320) / 2
+		for y = 0; y < 32; y += 1 { for x = 0; x < 320; x += 1 { patch.Pixels[y * width + margin + x] = byte((x + y * 5) % 256) } }
+		frame = new engine.Framebuffer; app.drawHUDBackground(frame,patch)
+		for y = 0; y < 32; y += 1
+		{
+			for x = 0; x < 320; x += 1
+			{
+				if frame.Pixels[(168 + y) * 320 + x] != byte((x + y * 5) % 256) { t.fail("status-bar labels are displaced from the classic widget area"); ret }
+			}
+		}
+		t.expect(true,width.str() + "-pixel artwork preserves the classic status-bar layout")
+	}
+}

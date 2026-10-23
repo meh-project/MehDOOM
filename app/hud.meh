@@ -4,7 +4,8 @@
 fn drawHUD(frame:engine.Framebuffer, resources:engine.Resources, gear:engine.Inventory) error
 {
 	if !resources.HasLump("STBAR") { ret nil }
-	for item = [["STBAR","0","168"],["STARMS","104","168"],["STFB0","143","169"]]
+	background,e = resources.Patch("STBAR"); if e != nil { ret e }; drawHUDBackground(frame,background)
+	for item = [["STARMS","104","168"],["STFB0","143","169"]]
 	{
 		x,_ = parseInt(item[1]); y,_ = parseInt(item[2]); patch,e = resources.Patch(item[0]); if e != nil { ret e }; frame.DrawPatch(patch,x,y)
 	}
@@ -36,6 +37,14 @@ fn drawHUD(frame:engine.Framebuffer, resources:engine.Resources, gear:engine.Inv
 	}
 	ret nil
 }
+
+// Widescreen IWADs extend the status-bar sides around the classic centre.
+// Keep the original widget coordinates and crop the centred background.
+fn drawHUDBackground(frame:engine.Framebuffer, patch:engine.Patch)
+{
+	frame.DrawPatch(patch,(engine.ScreenWidth - patch.Width) / 2 + patch.Left,168 + patch.Top)
+}
+
 fn hudNumber(frame:engine.Framebuffer, resources:engine.Resources, number:int64, right:int64, y:int64, small:bool) error
 {
 	if number < 0 { number = 0 }; if number > 999 { number = 999 }

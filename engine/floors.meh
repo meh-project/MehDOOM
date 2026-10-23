@@ -1,0 +1,198 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 p_plats.c, p_floor.c and p_spec.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+const MotionLift:int64 = 0
+const MotionRaisePlat:int64 = 1
+const MotionPerpetual:int64 = 2
+const MotionFloor:int64 = 3
+const PlaneOK:int64 = 0
+const PlanePast:int64 = 1
+const PlaneBlocked:int64 = 2
+
+class FloorMotion
+{
+	Sector:int64; Kind:int64; Direction:int64; OldDirection:int64
+	Speed:int64; Low:int64; High:int64; Timer:int64; Wait:int64; Tag:int64
+	ChangeOnFinish:bool; Texture:string; Special:int64
+}
+struct SectorThinker { Kind:int64; Index:int64 }
+struct FloorNeighbours { Low:int64; High:int64; Next:int64; Ceiling:int64 }
+
+extend class Session
+{
+	fn sectorBusy(sector:int64) bool { ret self.sectorDoor[sector] != 0 or self.sectorFloor[sector] != 0 }
+
+	fn otherSector(index:int64, sector:int64) int64
+	{
+		line = self.level.Lines[index]; if line.Back < 0 or (line.Flags & 4) == 0 { ret -1 }
+		front = self.level.Sides[line.Front].Sector; back = self.level.Sides[line.Back].Sector
+		if front == back { ret -1 }; if front == sector { ret back }; ret front
+	}
+
+	fn floorNeighbours(sector:int64) FloorNeighbours
+	{
+		current = self.level.Sectors[sector].Floor
+		out = new FloorNeighbours; out.Low = current; out.High = -500 * FracUnit; out.Next = current; out.Ceiling = 2147483647
+		for index = self.sectorLines[sector]
+		{
+			other = self.otherSector(index, sector); if other < 0 { continue }; neighbour = self.level.Sectors[other]
+			if neighbour.Floor < out.Low { out.Low = neighbour.Floor }
+			if neighbour.Floor > out.High { out.High = neighbour.Floor }
+			if neighbour.Floor > current and (out.Next == current or neighbour.Floor < out.Next) { out.Next = neighbour.Floor }
+			if neighbour.Ceiling < out.Ceiling { out.Ceiling = neighbour.Ceiling }
+		}
+		ret out
+	}
+
+	fn addFloor(motion:FloorMotion)
+	{
+		append(self.floors, motion); self.sectorFloor[motion.Sector] = len(self.floors)
+		thinker = new SectorThinker; thinker.Kind = 1; thinker.Index = len(self.floors) - 1; append(self.thinkers, thinker)
+	}
+
+	fn startFloor(sector:int64, line:Line, action:int64) bool
+	{
+		if self.sectorBusy(sector) { ret false }
+		world = self.level.Sectors[sector]; heights = self.floorNeighbours(sector)
+		motion = new FloorMotion; motion.Sector = sector; motion.Kind = MotionFloor; motion.Direction = 1
+		motion.Speed = FracUnit; motion.Low = world.Floor; motion.High = world.Floor; motion.Tag = line.Tag
+		if action == FloorLift or action == FloorFastLift or action == FloorPerpetual
+		{
+			motion.Kind = MotionLift; motion.Low = heights.Low; motion.High = world.Floor
+			motion.Speed = 4 * FracUnit; motion.Direction = -1; motion.Wait = 3 * 35
+			if action == FloorFastLift { motion.Speed = 8 * FracUnit }
+			if action == FloorPerpetual
+			{
+				motion.Kind = MotionPerpetual; motion.Speed = FracUnit
+				if heights.High > motion.High { motion.High = heights.High }
+				motion.Direction = 1; if (self.random.Play() & 1) != 0 { motion.Direction = -1 }
+			}
+		}
+		else if action == FloorPlat24 or action == FloorPlat32 or action == FloorPlatNearest
+		{
+			motion.Kind = MotionRaisePlat; motion.Speed = FracUnit / 2
+			motion.High += 24 * FracUnit; if action == FloorPlat32 { motion.High = world.Floor + 32 * FracUnit }
+			if action == FloorPlatNearest { motion.High = heights.Next; world.Special = 0 }
+			world.FloorFlat = self.level.Sectors[self.level.Sides[line.Front].Sector].FloorFlat
+		}
+		else if action == FloorLower or action == FloorLowest or action == FloorTurboLower or action == FloorLowerChange
+		{
+			motion.Direction = -1; motion.Low = heights.High
+			if action == FloorLowest or action == FloorLowerChange { motion.Low = heights.Low }
+			if action == FloorTurboLower { motion.Speed = 4 * FracUnit; if motion.Low != world.Floor { motion.Low += 8 * FracUnit } }
+			if action == FloorLowerChange
+			{
+				motion.ChangeOnFinish = true; motion.Texture = world.FloorFlat; motion.Special = world.Special
+				for index = self.sectorLines[sector]
+				{
+					other = self.otherSector(index, sector); if other < 0 { continue }; neighbour = self.level.Sectors[other]
+					if neighbour.Floor == motion.Low { motion.Texture = neighbour.FloorFlat; motion.Special = neighbour.Special; break }
+				}
+			}
+		}
+		else if action == FloorRaise { motion.High = heights.Ceiling; if motion.High > world.Ceiling { motion.High = world.Ceiling } }
+		else if action == FloorNearest or action == FloorTurboRaise { motion.High = heights.Next; if action == FloorTurboRaise { motion.Speed = 4 * FracUnit } }
+		else if action == Floor24 or action == Floor24Change
+		{
+			motion.High += 24 * FracUnit
+			if action == Floor24Change { source = self.level.Sectors[self.level.Sides[line.Front].Sector]; world.FloorFlat = source.FloorFlat; world.Special = source.Special }
+		}
+		else if action == Floor512 { motion.High += 512 * FracUnit }
+		self.level.Sectors[sector] = world; self.addFloor(motion); ret true
+	}
+
+	fn buildStairs(sector:int64, fast:bool) bool
+	{
+		step = 8 * FracUnit; speed = FracUnit / 4; if fast { step = 16 * FracUnit; speed = 4 * FracUnit }
+		height = self.level.Sectors[sector].Floor; texture = self.level.Sectors[sector].FloorFlat
+		for
+		{
+			height += step
+			motion = new FloorMotion; motion.Sector = sector; motion.Kind = MotionFloor; motion.Direction = 1; motion.Speed = speed; motion.High = height
+			self.addFloor(motion); next:int64 = -1
+			for index = self.sectorLines[sector]
+			{
+				line = self.level.Lines[index]; if line.Back < 0 or (line.Flags & 4) == 0 or self.level.Sides[line.Front].Sector != sector { continue }
+				other = self.level.Sides[line.Back].Sector; if self.level.Sectors[other].FloorFlat != texture { continue }
+				if self.sectorBusy(other) { height += step; continue }; next = other; break
+			}
+			if next < 0 { break }; sector = next
+		}
+		ret true
+	}
+
+	fn stopPlatforms(tag:int64) bool
+	{
+		changed = false
+		for motion = self.floors
+		{
+			if motion == nil or motion.Kind == MotionFloor or motion.Tag != tag or motion.Direction == 2 { continue }
+			motion.OldDirection = motion.Direction; motion.Direction = 2; changed = true
+		}
+		ret changed
+	}
+	fn resumePlatforms(tag:int64) bool
+	{
+		changed = false
+		for motion = self.floors
+		{
+			if motion == nil or motion.Kind == MotionFloor or motion.Tag != tag or motion.Direction != 2 { continue }
+			motion.Direction = motion.OldDirection; changed = true
+		}
+		ret changed
+	}
+
+	// clipPlayerHeight follows P_ThingHeightClip: grounded actors ride floors,
+	// airborne actors retain their height unless a ceiling pushes them down.
+	fn clipPlayerHeight() bool
+	{
+		p = self.Player; onfloor = p.Z == p.Floor; check = self.collision.Check(p.X, p.Y, p.Z)
+		p.Floor = check.Floor; p.Ceiling = check.Ceiling
+		if onfloor { p.Z = p.Floor } else if p.Z + PlayerHeight > p.Ceiling { p.Z = p.Ceiling - PlayerHeight }
+		ret p.Ceiling - p.Floor >= PlayerHeight
+	}
+
+	fn moveFloor(sector:int64, speed:int64, destination:int64, direction:int64) int64
+	{
+		world = self.level.Sectors[sector]; old = world.Floor; past = false
+		world.Floor += speed * direction
+		if (direction > 0 and world.Floor > destination) or (direction < 0 and world.Floor < destination) { world.Floor = destination; past = true }
+		p = self.Player; oldZ = p.Z; oldFloor = p.Floor; oldCeiling = p.Ceiling
+		self.level.Sectors[sector] = world
+		fits = self.clipPlayerHeight()
+		if !fits
+		{
+			world.Floor = old; self.level.Sectors[sector] = world; p.Z = oldZ; p.Floor = oldFloor; p.Ceiling = oldCeiling
+			if !past { ret PlaneBlocked }
+		}
+		if past { ret PlanePast }; ret PlaneOK
+	}
+
+	fn tickFloor(index:int64) bool
+	{
+		motion = self.floors[index]; if motion == nil or motion.Direction == 2 { ret false }
+		if motion.Direction == 0
+		{
+			motion.Timer -= 1
+			if motion.Timer == 0 { motion.Direction = -1; if self.level.Sectors[motion.Sector].Floor == motion.Low { motion.Direction = 1 } }
+			ret false
+		}
+		old = self.level.Sectors[motion.Sector].Floor; destination = motion.High; if motion.Direction < 0 { destination = motion.Low }
+		result = self.moveFloor(motion.Sector, motion.Speed, destination, motion.Direction)
+		if result == PlaneBlocked and motion.Direction > 0 and motion.Kind != MotionFloor { motion.Direction = -1; motion.Timer = motion.Wait }
+		else if result == PlanePast
+		{
+			motion.Timer = motion.Wait
+			if motion.Kind == MotionFloor or (motion.Direction > 0 and motion.Kind != MotionPerpetual)
+			{
+				if motion.ChangeOnFinish { world = self.level.Sectors[motion.Sector]; world.FloorFlat = motion.Texture; world.Special = motion.Special; self.level.Sectors[motion.Sector] = world }
+				motion.Direction = 0; self.sectorFloor[motion.Sector] = 0; self.floors[index] = nil
+			}
+			else { motion.Direction = 0; motion.Timer = motion.Wait }
+		}
+		ret old != self.level.Sectors[motion.Sector].Floor
+	}
+}

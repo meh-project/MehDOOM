@@ -1,0 +1,78 @@
+@mod engine
+
+// Floor and platform line actions translated from Chocolate Doom 3.1.1
+// p_switch.c and p_spec.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later.
+
+const FloorLift:int64 = 0
+const FloorFastLift:int64 = 1
+const FloorPerpetual:int64 = 2
+const FloorStop:int64 = 3
+const FloorPlat24:int64 = 4
+const FloorPlat32:int64 = 5
+const FloorPlatNearest:int64 = 6
+const FloorLower:int64 = 7
+const FloorLowest:int64 = 8
+const FloorTurboLower:int64 = 9
+const FloorRaise:int64 = 10
+const FloorNearest:int64 = 11
+const FloorTurboRaise:int64 = 12
+const Floor24:int64 = 13
+const Floor24Change:int64 = 14
+const FloorLowerChange:int64 = 15
+const Floor512:int64 = 16
+const FloorStairs:int64 = 17
+const FloorFastStairs:int64 = 18
+
+struct FloorAction { Kind:int64; Repeat:bool }
+
+fn floorAction(special:int64, crossed:bool) FloorAction
+{
+	// Columns: line special, action, repeatable. Use and crossing are distinct.
+	rows = [[21,FloorLift,0],[62,FloorLift,1],[122,FloorFastLift,0],[123,FloorFastLift,1],
+		[14,FloorPlat32,0],[67,FloorPlat32,1],[15,FloorPlat24,0],[66,FloorPlat24,1],
+		[20,FloorPlatNearest,0],[68,FloorPlatNearest,1],[18,FloorNearest,0],[69,FloorNearest,1],
+		[23,FloorLowest,0],[60,FloorLowest,1],[71,FloorTurboLower,0],[70,FloorTurboLower,1],
+		[101,FloorRaise,0],[64,FloorRaise,1],[102,FloorLower,0],[45,FloorLower,1],
+		[131,FloorTurboRaise,0],[132,FloorTurboRaise,1],[140,Floor512,0],
+		[7,FloorStairs,0],[127,FloorFastStairs,0]]
+	if crossed
+	{
+		rows = [[10,FloorLift,0],[88,FloorLift,1],[121,FloorFastLift,0],[120,FloorFastLift,1],
+			[53,FloorPerpetual,0],[87,FloorPerpetual,1],[54,FloorStop,0],[89,FloorStop,1],
+			[22,FloorPlatNearest,0],[95,FloorPlatNearest,1],[19,FloorLower,0],[83,FloorLower,1],
+			[38,FloorLowest,0],[82,FloorLowest,1],[36,FloorTurboLower,0],[98,FloorTurboLower,1],
+			[5,FloorRaise,0],[91,FloorRaise,1],[119,FloorNearest,0],[128,FloorNearest,1],
+			[130,FloorTurboRaise,0],[129,FloorTurboRaise,1],[58,Floor24,0],[92,Floor24,1],
+			[59,Floor24Change,0],[93,Floor24Change,1],[37,FloorLowerChange,0],[84,FloorLowerChange,1],
+			[8,FloorStairs,0],[100,FloorFastStairs,0]]
+	}
+	out = new FloorAction; out.Kind = -1
+	for row = rows { if row[0] == special { out.Kind = row[1]; out.Repeat = row[2] != 0; break } }
+	ret out
+}
+
+extend class Session
+{
+	fn activateFloors(index:int64, crossed:bool) bool, bool
+	{
+		line = self.level.Lines[index]; action = floorAction(line.Special, crossed)
+		if action.Kind < 0 { ret false, false }
+		changed = false
+		if action.Kind == FloorStop { changed = self.stopPlatforms(line.Tag) }
+		else
+		{
+			if action.Kind == FloorPerpetual { changed = self.resumePlatforms(line.Tag) }
+			for sector = 0; sector < len(self.level.Sectors); sector += 1
+			{
+				if self.level.Sectors[sector].Tag != line.Tag or self.sectorBusy(sector) { continue }
+				if action.Kind == FloorStairs or action.Kind == FloorFastStairs { changed = self.buildStairs(sector, action.Kind == FloorFastStairs) or changed }
+				else { changed = self.startFloor(sector, line, action.Kind) or changed }
+			}
+		}
+		// W1 crossings are consumed even if the tagged sector is already moving.
+		if !action.Repeat and (changed or crossed) { line.Special = 0; self.level.Lines[index] = line }
+		if changed and !crossed { self.switchTexture(line.Front, action.Repeat) }
+		ret true, changed
+	}
+}

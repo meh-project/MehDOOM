@@ -24,6 +24,11 @@ free look, a DOOM-style main menu and persistent settings are available.
 Normal and secret exit switches and walkover exits load the next map using the
 original campaign routes, including returns from secret levels. Episode and
 campaign endings return to the main menu with a completion message.
+Normal and fast lifts, cycling platforms, platform stop/restart triggers,
+raised/lowered floors and stair builders are implemented. Grounded players ride
+moving floors; obstructed lifts reverse. Door and floor thinkers share their
+original activation order and prevent competing actions on the same sector.
+Platform movement and rider clipping match 2,000 samples from the pinned C routines.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 This is not yet a complete game. Sprites, combat, key/pickup collection, other
@@ -91,11 +96,13 @@ mehc test wad_test.meh
 mehc test resources_test.meh
 mehc test renderer_test.meh
 mehc test mechanics_test.meh
+mehc test floors_test.meh
 mehc test campaign_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
@@ -104,6 +111,7 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
+bash tools/check-platform-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
 ```

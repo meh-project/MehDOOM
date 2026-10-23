@@ -1,0 +1,151 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+
+fn liftRoom(t:test.Tester, special:int64) engine.Map, engine.Resources, engine.Session
+{
+	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil,nil,nil }
+	sector = level.Sectors[1]; sector.Floor = 64 * engine.FracUnit; sector.Ceiling = 192 * engine.FracUnit; sector.Tag = 42; level.Sectors[1] = sector
+	line = level.Lines[6]; line.Special = special; line.Tag = 42; level.Lines[6] = line
+	side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+	session = new engine.Session(level, new engine.Tables); ret level,resources,session
+}
+
+fn testLiftCycle(t:test.Tester)
+{
+	for special = [21,62,122,123]
+	{
+		level, resources, session = liftRoom(t, special); if session == nil { ret }
+		input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
+		speed = 4 * engine.FracUnit; if special >= 122 { speed = 8 * engine.FracUnit }
+		t.expect(level.Sectors[1].Floor == 64 * engine.FracUnit - speed and level.Sides[level.Lines[6].Front].Top == "SW2TEST", "using a lift switch lowers the tagged platform at the correct speed")
+		id = session.sectorFloor[1]; _ = session.Tick(input); t.expect(session.sectorFloor[1] == id and len(session.floors) == 1, "held use cannot create duplicate platform thinkers")
+		for session.floors[0].Direction < 0 { _ = session.Tick(new engine.TicInput) }
+		t.expect(level.Sectors[1].Floor == 0 and session.floors[0].Timer == 105, "lift reaches the lowest neighbour and waits three seconds")
+		// Board the lowered platform and ride it through the entire return.
+		p = session.Player; p.X = 128 * engine.FracUnit; p.Y = 0; p.Z = 0; p.Floor = 0; p.Ceiling = 192 * engine.FracUnit
+		for tick = 0; tick < 105; tick += 1 { _ = session.Tick(new engine.TicInput) }
+		t.expect(p.Z == 0 and session.floors[0].Direction == 1, "wait expires before the first upward movement")
+		for session.floors[0] != nil
+		{
+			_ = session.Tick(new engine.TicInput)
+			if p.Z != level.Sectors[1].Floor or p.MomZ != 0 { t.fail("rider did not stay grounded on rising lift"); ret }
+		}
+		t.expect(p.Z == 64 * engine.FracUnit and session.sectorFloor[1] == 0, "lift returns to its starting height and releases sector ownership")
+		_ = session.Tick(new engine.TicInput); t.expect(p.ViewZ == p.Z + 41 * engine.FracUnit, "standing camera follows the lift without a landing bob")
+		line = level.Lines[6]; repeat = special == 62 or special == 123
+		t.expect((line.Special != 0) == repeat and (level.Sides[line.Front].Top == "SW1TEST") == repeat, "repeat buttons restore their texture; one-shot switches stay consumed")
+	}
+}
+
+fn testLiftObstructionAndStasis(t:test.Tester)
+{
+	level, resources, session = liftRoom(t,62); if session == nil { ret }
+	_ = session.activate(6,false)
+	for tick = 0; tick < 123; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	p = session.Player; p.X = 128 * engine.FracUnit; p.Z = level.Sectors[1].Floor; p.Floor = p.Z
+	sector = level.Sectors[1]; sector.Ceiling = 80 * engine.FracUnit; level.Sectors[1] = sector
+	for tick = 0; tick < 15; tick += 1 { _ = session.Tick(new engine.TicInput); if session.floors[0].Direction == -1 { break } }
+	t.expect(session.floors[0] != nil and session.floors[0].Direction == -1 and level.Sectors[1].Floor <= 24 * engine.FracUnit, "blocked rising lift reverses instead of crushing its rider")
+	t.expect(p.Ceiling - p.Z >= engine.PlayerHeight, "blocked move restores floor and rider together")
+	_ = session.stopPlatforms(42); height = level.Sectors[1].Floor; timer = session.floors[0].Timer
+	for tick = 0; tick < 150; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[1].Floor == height and session.floors[0].Timer == timer and session.sectorFloor[1] != 0, "stopped platform retains its state and sector ownership")
+	t.expect(session.resumePlatforms(42) and session.floors[0].Direction == -1, "platform resumes its previous direction")
+	t.expect(!session.startDoor(1,0,2*engine.FracUnit), "a door cannot own a sector already controlled by a platform")
+}
+
+fn testFloorActionsAndStairs(t:test.Tester)
+{
+	for special = [14,15,20,18,23,71,101,102,131,140]
+	{
+		level, resources, session = liftRoom(t,special); if session == nil { ret }
+		_ = session.activate(6,false)
+		t.expect(session.sectorFloor[1] == 1 and level.Lines[6].Special == 0, "floor switch starts a thinker and consumes the one-shot special")
+		for tick = 0; tick < 600; tick += 1 { _ = session.Tick(new engine.TicInput) }
+		expected = 64 * engine.FracUnit
+		if special == 14 { expected += 32 * engine.FracUnit }; if special == 15 { expected += 24 * engine.FracUnit }
+		if special == 23 or special == 102 { expected = 0 }; if special == 71 { expected = 8 * engine.FracUnit }
+		if special == 101 { expected = 128 * engine.FracUnit }; if special == 140 { expected += 512 * engine.FracUnit }
+		t.expect(level.Sectors[1].Floor == expected and session.sectorFloor[1] == 0, "floor reaches its neighbour-derived or fixed destination")
+		if special == 14 or special == 15 or special == 20 { t.expect(level.Sectors[1].FloorFlat == level.Sectors[0].FloorFlat, "raising platform copies the switch sector's floor texture") }
+	}
+	for fast = [false,true]
+	{
+		level, resources, e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+		sector = level.Sectors[1]; sector.FloorFlat = level.Sectors[0].FloorFlat; sector.Floor = 0; level.Sectors[1] = sector
+		line = level.Lines[6]; side = level.Sides[line.Front]; side.Sector = 0; level.Sides[line.Front] = side
+		side = level.Sides[line.Back]; side.Sector = 1; level.Sides[line.Back] = side
+		session = new engine.Session(level,new engine.Tables); _ = session.buildStairs(0,fast)
+		for tick = 0; tick < 150; tick += 1 { _ = session.Tick(new engine.TicInput) }
+		step = 8 * engine.FracUnit; if fast { step *= 2 }
+		t.expect(level.Sectors[0].Floor == step and level.Sectors[1].Floor == step * 2, "stairs follow front-to-back adjacency and raise successive steps")
+	}
+}
+
+fn testCampaignPlatforms(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign platforms"); ret }
+	wad, e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }
+	game, e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	resources, e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	tables = new engine.Tables; maps = new([]string)
+	if game.Commercial { for number = 1; number <= 32; number += 1 { options = new engine.Options; options.Warp = [number]; name, e = engine.StartMap(options,game); append(maps,name) } }
+	else { for episode = 1; episode <= game.Episodes; episode += 1 { for number = 1; number <= 9; number += 1 { append(maps,format("E{}M{}",episode,number)) } } }
+	checked:int64 = 0
+	for name = maps
+	{
+		level, e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }
+		session = new engine.Session(level,tables)
+		for index = 0; index < len(level.Lines); index += 1
+		{
+			line = level.Lines[index]; used = engine.floorAction(line.Special,false); crossed = used.Kind < 0
+			action = used; if crossed { action = engine.floorAction(line.Special,true) }
+			if action.Kind != engine.FloorLift and action.Kind != engine.FloorFastLift { continue }
+			changed = session.activate(index,crossed); if !changed { t.fail(name + ": tagged lift did not activate"); ret }
+			count = len(session.floors); if count == 0 { t.fail(name + ": lift has no tagged sectors"); ret }
+			for tick = 0; tick < 700; tick += 1 { _ = session.Tick(new engine.TicInput) }
+			for motion = session.floors
+			{
+				if motion != nil { t.fail(name + ": unobstructed lift did not finish its return"); ret }
+			}
+			renderer, e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e == nil { e = renderer.Render(session.Player.Camera()) }
+			if e != nil { t.fail(e.str()); ret }
+			t.expect(true,name + " tagged lifts complete their lower/wait/return cycle and render"); checked += 1; break
+		}
+	}
+	t.expect(checked > 0,"exercise campaign lift sectors")
+}
+
+fn testCrossingLift(t:test.Tester)
+{
+	for special = [10,88,121,120]
+	{
+		level, resources, session = liftRoom(t,0); if session == nil { ret }
+		a = new engine.Vertex; a.X = -64 * engine.FracUnit; a.Y = -256 * engine.FracUnit
+		b = a; b.Y = 256 * engine.FracUnit; append(level.Vertices,a); append(level.Vertices,b)
+		line = new engine.Line; line.V1 = 6; line.V2 = 7; line.Front = 0; line.Back = 0; line.Flags = 4; line.Special = special; line.Tag = 42; append(level.Lines,line)
+		thing = level.Things[0]; thing.X = -128 * engine.FracUnit; level.Things[0] = thing
+		session = new engine.Session(level,session.tables); input = new engine.TicInput; input.Forward = 1
+		for tick = 0; tick < 35; tick += 1 { _ = session.Tick(input) }
+		t.expect(len(session.floors) == 1 and level.Sectors[1].Floor < 64 * engine.FracUnit,"walking across a tagged lift trigger starts the platform")
+		repeat = special == 88 or special == 120; t.expect((level.Lines[7].Special != 0) == repeat,"only repeatable walkover triggers remain active")
+	}
+}
+
+fn testPerpetualPlatform(t:test.Tester)
+{
+	level, resources, session = liftRoom(t,53); if session == nil { ret }
+	_ = session.activate(6,true); play,misc = session.random.State()
+	t.expect(play == 1 and misc == 0,"perpetual platform chooses its initial direction from gameplay randomness")
+	for tick = 0; tick < 80; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	line = level.Lines[6]; line.Special = 89; level.Lines[6] = line; _ = session.activate(6,true)
+	height = level.Sectors[1].Floor; timer = session.floors[0].Timer
+	for tick = 0; tick < 150; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(session.floors[0].Direction == 2 and level.Sectors[1].Floor == height and session.floors[0].Timer == timer,"stop trigger freezes a waiting perpetual platform")
+	line.Special = 87; level.Lines[6] = line; _ = session.activate(6,true)
+	play,misc = session.random.State(); t.expect(len(session.floors) == 1 and play == 1,"restart trigger resumes the existing thinker without consuming random state")
+	for tick = 0; tick < 140; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(session.floors[0] != nil and level.Sectors[1].Floor != height,"resumed perpetual platform keeps cycling")
+}

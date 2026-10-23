@@ -1,6 +1,6 @@
 @mod engine
 
-// Silent single-player movement and sector-door simulation, adapted from
+// Silent single-player movement and sector simulation, adapted from
 // Chocolate Doom 3.1.1 p_tick.c, p_doors.c and p_spec.c. Copyright (C)
 // 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard. GPL-2.0-or-later.
 
@@ -19,6 +19,8 @@ class Session
 	Exit:int64 // 0: playing, 1: normal exit, 2: secret exit.
 	level:Map; collision:Collision; tables:Tables
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
+	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
+	random:Random
 	buttons:[]Button
 	messageTime:int64
 
@@ -27,6 +29,8 @@ class Session
 		self.level = level; self.tables = tables; self.collision = new Collision(level)
 		self.Player = new Player(level, tables, self.collision)
 		self.doors = new([]Door); self.sectorDoor = integers(len(level.Sectors), 0)
+		self.floors = new([]FloorMotion); self.sectorFloor = integers(len(level.Sectors), 0)
+		self.thinkers = new([]SectorThinker); self.random = new Random
 		self.sectorLines = new([][]int64); self.buttons = new([]Button)
 		for sector = level.Sectors { append(self.sectorLines, new([]int64)) }
 		for i = 0; i < len(level.Lines); i += 1
@@ -60,7 +64,13 @@ class Session
 				if self.Exit != 0 { break }
 			}
 		}
-		dirty = self.tickDoors() or dirty
+		for thinker = self.thinkers
+		{
+			if thinker.Kind == 0 { dirty = self.tickDoor(thinker.Index) or dirty }
+			else { dirty = self.tickFloor(thinker.Index) or dirty }
+		}
+		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
+		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
 		for i = 0; i < len(self.buttons); i += 1
 		{
 			button = self.buttons[i]; if button.Timer == 0 { continue }; button.Timer -= 1
@@ -84,6 +94,7 @@ class Session
 	{
 		line = self.level.Lines[index]; special = line.Special
 		if self.Exit != 0 { ret false }
+		handled, changedFloor = self.activateFloors(index, crossed); if handled { ret changedFloor }
 		if (!crossed and (special == 11 or special == 51)) or (crossed and (special == 52 or special == 124))
 		{
 			self.Exit = 1; if special == 51 or special == 124 { self.Exit = 2 }
@@ -149,7 +160,7 @@ class Session
 
 	fn startDoor(sector:int64, kind:int64, speed:int64) bool
 	{
-		if self.sectorDoor[sector] != 0 { ret false }
+		if self.sectorBusy(sector) { ret false }
 		door = new Door; door.Sector = sector; door.Kind = kind; door.Speed = speed
 		door.Direction = 1; if kind == 2 or kind == 3 { door.Direction = -1 }
 		top:int64 = 2147483647
@@ -163,42 +174,37 @@ class Session
 		if top == 2147483647 { ret false }
 		door.Top = top - 4 * FracUnit; if kind == 3 { door.Top = self.level.Sectors[sector].Ceiling }
 		append(self.doors, door); self.sectorDoor[sector] = len(self.doors)
+		thinker = new SectorThinker; thinker.Kind = 0; thinker.Index = len(self.doors) - 1; append(self.thinkers, thinker)
 		ret true
 	}
 
-	fn tickDoors() bool
+	fn tickDoor(index:int64) bool
 	{
-		dirty = false
-		for i = 0; i < len(self.doors); i += 1
+		door = self.doors[index]; if door == nil { ret false }
+		if door.Direction == 0
 		{
-			door = self.doors[i]; if door == nil { continue }
-			if door.Direction == 0
-			{
-				door.Timer -= 1
-				if door.Timer == 0 { door.Direction = -1; if door.Kind == 3 { door.Direction = 1 } }
-				continue
-			}
-			sector = self.level.Sectors[door.Sector]; old = sector.Ceiling; finished = false
-			if door.Direction == 1 { sector.Ceiling += door.Speed; if sector.Ceiling > door.Top { sector.Ceiling = door.Top; finished = true } }
-			else { sector.Ceiling -= door.Speed; if sector.Ceiling < sector.Floor { sector.Ceiling = sector.Floor; finished = true } }
-			self.level.Sectors[door.Sector] = sector
-			check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
-			if door.Direction < 0 and check.Ceiling - self.Player.Z < PlayerHeight
-			{
-				sector.Ceiling = old; self.level.Sectors[door.Sector] = sector
-				if door.Kind != 2 { door.Direction = 1 }; continue
-			}
-			dirty = dirty or old != sector.Ceiling
-			if finished
-			{
-				if door.Direction > 0 and door.Kind == 0 { door.Direction = 0; door.Timer = 150 }
-				else if door.Direction < 0 and door.Kind == 3 { door.Direction = 0; door.Timer = 30 * 35 }
-				else { self.doors[i] = nil; self.sectorDoor[door.Sector] = 0 }
-			}
+			door.Timer -= 1
+			if door.Timer == 0 { door.Direction = -1; if door.Kind == 3 { door.Direction = 1 } }
+			ret false
 		}
+		sector = self.level.Sectors[door.Sector]; old = sector.Ceiling; finished = false
+		if door.Direction == 1 { sector.Ceiling += door.Speed; if sector.Ceiling > door.Top { sector.Ceiling = door.Top; finished = true } }
+		else { sector.Ceiling -= door.Speed; if sector.Ceiling < sector.Floor { sector.Ceiling = sector.Floor; finished = true } }
+		self.level.Sectors[door.Sector] = sector
 		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
+		if door.Direction < 0 and check.Ceiling - self.Player.Z < PlayerHeight
+		{
+			sector.Ceiling = old; self.level.Sectors[door.Sector] = sector
+			if door.Kind != 2 { door.Direction = 1 }; ret false
+		}
+		if finished
+		{
+			if door.Direction > 0 and door.Kind == 0 { door.Direction = 0; door.Timer = 150 }
+			else if door.Direction < 0 and door.Kind == 3 { door.Direction = 0; door.Timer = 30 * 35 }
+			else { self.doors[index] = nil; self.sectorDoor[door.Sector] = 0 }
+		}
 		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
-		ret dirty
+		ret old != sector.Ceiling
 	}
 
 	fn setSideTexture(index:int64, part:int64, name:string)

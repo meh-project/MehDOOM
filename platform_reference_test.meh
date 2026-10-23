@@ -1,0 +1,41 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+fn testPlatformReference(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_PLATFORM_REFERENCE"); if !ok { t.skip("run bash tools/check-platform-reference.sh"); ret }
+	data, e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); tables = new engine.Tables
+	if len(rows) != 2000 { t.fail("incomplete platform reference samples"); ret }
+	for scenario = 0; scenario < 5; scenario += 1
+	{
+		level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+		sector = level.Sectors[0]; sector.Floor = 64 * engine.FracUnit; sector.Ceiling = 192 * engine.FracUnit
+		if scenario == 2 { sector.Floor = 0; sector.Ceiling = 80 * engine.FracUnit }; level.Sectors[0] = sector
+		session = new engine.Session(level,tables)
+		motion = new engine.FloorMotion; motion.Sector = 0; motion.Kind = engine.MotionLift
+		motion.Speed = 4 * engine.FracUnit; motion.High = 64 * engine.FracUnit; motion.Wait = 105; motion.Direction = -1
+		if scenario == 1 { motion.Speed = 8 * engine.FracUnit }
+		if scenario == 2 { motion.Direction = 1 }
+		if scenario == 3 { motion.Speed = engine.FracUnit; motion.Kind = engine.MotionPerpetual }
+		if scenario == 4 { motion.Speed = engine.FracUnit / 2; motion.High = 88 * engine.FracUnit; motion.Kind = engine.MotionRaisePlat; motion.Direction = 1; motion.Wait = 0 }
+		session.addFloor(motion)
+		for tick = 0; tick < 400; tick += 1
+		{
+			_ = session.tickFloor(0); p = session.Player
+			status:int64 = 3; if motion.Direction == 1 { status = 0 }; if motion.Direction == -1 { status = 1 }; if motion.Direction == 0 { status = 2 }
+			// Removal leaves the reference platform at its terminal waiting state.
+			removed:int64 = 0; if session.floors[0] == nil { removed = 1; status = 2 }
+			actual = [scenario,tick,level.Sectors[0].Floor,p.Z,p.Floor,p.Ceiling,status,motion.Timer,removed]
+			values = strings.Split(rows[scenario * 400 + tick]," "); if len(values) != 9 { t.fail("malformed platform reference row"); ret }
+			for component = 0; component < 9; component += 1
+			{
+				expected, ok = parseInt(values[component]); if !ok or actual[component] != expected { t.fail(format("scenario {}, tick {}, component {}: expected {}, got {}",scenario,tick,component,expected,actual[component])); ret }
+			}
+			t.expect(true,"platform state and rider height match pinned C routines")
+		}
+	}
+}

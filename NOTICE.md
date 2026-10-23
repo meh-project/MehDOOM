@@ -17,7 +17,8 @@ The upstream framework documentation is retained as `tests/GOOEY.md`.
 Gooey is by Ronny Bangsund. Its root has no licence declaration; this copy
 retains the original sources and does not assign them a new licence.
 `canvaspng/LICENSE` retains its original MIT licence and copyright notice.
-The local canvas copy adds reusable RGBA updates and explicit per-draw sampling.
+The local canvas copy adds reusable RGBA updates, explicit per-draw sampling
+and keyboard handling for canvas controls.
 
 The C reference checkout in `reference/` is unmodified, excluded from Git and
 used only for translation and comparison. The running game must not link the

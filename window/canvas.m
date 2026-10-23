@@ -216,6 +216,11 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 }
 
 - (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+// The event loop delivers these keys to Meh after native dispatch. Consuming
+// them here keeps AppKit from treating canvas controls as unhandled commands.
+- (void)keyDown:(NSEvent *)event { (void)event; }
+- (void)keyUp:(NSEvent *)event { (void)event; }
 - (BOOL)wantsUpdateLayer { return YES; }
 - (CALayer *)makeBackingLayer { return mehClassMessage("CAMetalLayer", "layer"); }
 
@@ -799,6 +804,7 @@ char *canvasOpen(uint64_t handle)
 			[view setAutoresizingMask:NSViewWidthSizable|NSViewHeightSizable];
 			s->canvas=view;
 			[s->window setContentView:view];
+			[s->window makeFirstResponder:view];
 			[view updateResolution];
 			return NULL;
 		}

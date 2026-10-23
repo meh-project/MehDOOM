@@ -48,6 +48,7 @@ mehc test application_test.meh
 mehc test canvas_test.meh
 mehc test resize_test.meh
 mehc test framebuffer_test.meh
+mehc test keyboard_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 ```
 

@@ -1,0 +1,11 @@
+@dot window
+@inc test
+@impl objc NativeKeyboardChecks "tests/keyboard.m"
+extern fn NativeKeyboardChecks() error
+
+fn testCanvasKeyboard(t:test.Tester)
+{
+	e = NativeKeyboardChecks()
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "canvas consumes native keys without fallback, preserving Meh events, shortcuts and editor input")
+}

@@ -1,5 +1,7 @@
 @dot window
 @inc engine
+@inc app
+@inc binary
 @inc os
 @inc test
 @impl objc NativeIndexedFrame "tests/framebuffer.m"
@@ -13,22 +15,38 @@ fn testTitlePresentation(t:test.Tester)
 	if e != nil { t.fail(e.str()); ret }
 	resources, e = new engine.Resources(wad)
 	if e != nil { t.fail(e.str()); ret }
-	patch, e = resources.Patch("TITLEPIC")
+	game, e = engine.Identify(wad)
 	if e != nil { t.fail(e.str()); ret }
-	frame = new engine.Framebuffer; frame.FitPatch(patch)
-	e = frame.Convert(resources.Palettes, 0)
+	name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level, e = engine.LoadMap(wad, name)
 	if e != nil { t.fail(e.str()); ret }
-	app, e = new Application("Title presentation checks", 960, 720, false)
+	preview, e = new app.Preview(level, resources, game)
 	if e != nil { t.fail(e.str()); ret }
-	canvas, e = app.Canvas()
+	title = preview.Frame
+	application, e = new Application("Renderer presentation checks", 960, 720, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = application.Canvas()
 	texture:Texture
-	if e == nil { texture, e = canvas.UploadPixels(320, 200, frame.RGBA) }
-	if e == nil { e = canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0)) }
-	if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, NearestSampling) }
-	if e == nil { e = canvas.Present() }
-	if e == nil { e = NativeIndexedFrame(app.handle, frame.RGBA) }
+	if e == nil { texture, e = canvas.UploadPixels(320, 200, preview.Frame.RGBA) }
+	if e == nil { e = preview.Draw(canvas, texture) }
+	if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
 	if e != nil { t.fail(e.str()) }
 	else { t.expect(true, "all 64,000 indexed title pixels survive palette conversion, nearest presentation and 4:3 correction") }
+	mapPixels = bytes(0)
+	for key = [36, 123, 124, 53]
+	{
+		if e != nil { break }
+		event = new Event; event.Kind = KeyDown; event.Code = uint64(key)
+		changed, handleError = preview.Handle(event); e = handleError
+		if e == nil and changed { e = preview.Draw(canvas, texture) }
+		if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
+		if e != nil { t.fail(e.str()); break }
+		t.expect(changed, "Enter, turning and Escape update the presented frame")
+		if key == 36 { mapPixels = binary.Clone(preview.Frame.Pixels); t.expect(preview.Frame != title, "Enter opens the selected map") }
+		if key == 123 { t.expect(!binary.Equal(mapPixels, preview.Frame.Pixels), "left changes the camera view") }
+		if key == 124 { t.expect(binary.Equal(mapPixels, preview.Frame.Pixels), "right restores the original view exactly") }
+		if key == 53 { t.expect(preview.Frame == title, "Escape restores the complete title") }
+	}
 	if texture != nil { texture.Close() }
-	app.Close()
+	application.Close()
 }

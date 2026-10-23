@@ -1,0 +1,61 @@
+@mod app
+@inc engine
+@inc window
+
+// Preview connects the headless renderer to the existing title window.
+class Preview
+{
+	Frame:engine.Framebuffer
+	world:engine.Renderer
+	title:engine.Framebuffer
+	resources:engine.Resources
+	view:engine.Camera
+	showingMap:bool
+
+	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
+	{
+		self.resources = resources
+		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
+		self.title = new engine.Framebuffer; self.title.FitPatch(patch); self.Frame = self.title
+		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name))
+		if e != nil { ret e }; self.world = world; self.view = engine.PlayerStartCamera(level)
+		ret self.Frame.Convert(resources.Palettes, 0)
+	}
+
+	// Handle changes only the preview viewpoint; it does not advance simulation.
+	fn Handle(event:window.Event) bool, error
+	{
+		if event.Kind != window.KeyDown { ret false, nil }
+		if event.Code == 53
+		{
+			if !self.showingMap { ret false, nil }
+			self.showingMap = false; self.Frame = self.title; ret true, nil
+		}
+		if event.Code == 36 or event.Code == 76
+		{
+			if self.showingMap { ret false, nil }
+			self.showingMap = true
+		}
+		else
+		{
+			if !self.showingMap { ret false, nil }
+			if event.Code == 123 { self.view.Angle = engine.Angle(self.view.Angle + engine.Angle90 / 16) }
+			else if event.Code == 124 { self.view.Angle = engine.Angle(self.view.Angle - engine.Angle90 / 16) }
+			else { ret false, nil }
+		}
+		e = self.world.Render(self.view)
+		if e != nil { ret false, e }; self.Frame = self.world.Frame
+		ret true, nil
+	}
+
+	// Draw updates the existing texture and retains the same 4:3 presentation.
+	fn Draw(canvas:window.Canvas, texture:window.Texture) error
+	{
+		e = self.Frame.Convert(self.resources.Palettes, 0)
+		if e == nil { e = texture.UpdatePixels(self.Frame.RGBA) }
+		if e == nil { e = canvas.Begin(window.RGBA(0.0, 0.0, 0.0, 1.0)) }
+		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }
+		if e == nil { e = canvas.Present() }
+		ret e
+	}
+}

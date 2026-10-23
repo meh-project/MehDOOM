@@ -1,0 +1,88 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+class ReferenceSamples
+{
+	values:[]string
+	at:int64
+	fn Expect(t:test.Tester, actual:int64)
+	{
+		if self.at >= len(self.values) { t.fail("missing C render sample"); ret }
+		expected, ok = parseInt(self.values[self.at])
+		t.expect(ok and actual == expected, format("C render sample {}: expected {}, got {}", self.at, expected, actual))
+		self.at += 1
+	}
+}
+
+fn testRenderReference(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_RENDER_REFERENCE")
+	if !ok { t.skip("run bash tools/check-render-reference.sh"); ret }
+	text, e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	samples = new ReferenceSamples; samples.values = strings.Split(strings.Trim(text), "\n")
+	projection = new engine.Projection
+	for value = projection.AngleToX { samples.Expect(t, value) }
+	for value = projection.XToAngle { samples.Expect(t, value) }
+	points = [-32000, -128, -1, 0, 1, 128, 32000]
+	for x = points
+	{
+		for y = points
+		{
+			samples.Expect(t, projection.Tables.PointAngle(0, 0, x * engine.FracUnit, y * engine.FracUnit))
+			samples.Expect(t, projection.Tables.PointDistance(0, 0, x * engine.FracUnit, y * engine.FracUnit))
+		}
+	}
+	for dx = -1; dx <= 1; dx += 1
+	{
+		for dy = -1; dy <= 1; dy += 1
+		{
+			if dx == 0 and dy == 0 { continue }
+			node = new engine.Node
+			node.X = 17 * engine.FracUnit; node.Y = -23 * engine.FracUnit
+			node.DX = dx * 128 * engine.FracUnit; node.DY = dy * 64 * engine.FracUnit
+			for x = points { for y = points { samples.Expect(t, engine.PointOnSide(x * engine.FracUnit, y * engine.FracUnit, node)) } }
+		}
+	}
+	for a = 0; a < 8; a += 1
+	{
+		for b = 0; b < 8; b += 1
+		{
+			for d = 1; d <= 4; d += 1
+			{
+				for x = 0; x <= 320; x += 80
+				{
+					view = a * (engine.Angle90 / 2); normal = b * (engine.Angle90 / 2)
+					samples.Expect(t, projection.WallScale(view, view + projection.XToAngle[x], normal, d * 64 * engine.FracUnit))
+				}
+			}
+		}
+	}
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	texture, e = resources.Texture("WALL"); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 256; i += 1 { resources.Colormap[i] = byte(255 - i) }
+	for y = 0; y < 128; y += 1 { for x = 0; x < 128; x += 1 { texture.Pixels[y * 128 + x] = byte((y * 13 + 7) & 255) } }
+	for scale = [engine.FracUnit / 8, engine.FracUnit / 2, engine.FracUnit, 2 * engine.FracUnit, 8 * engine.FracUnit, 64 * engine.FracUnit]
+	{
+		for mid = [-47 * engine.FracUnit, 0, 87 * engine.FracUnit, 200 * engine.FracUnit]
+		{
+			renderer.wallColumn(texture, 160, 0, 199, 0, mid, scale, 0, false)
+			for y = 0; y < 200; y += 1 { samples.Expect(t, int(renderer.Frame.Pixels[y * 320 + 160])) }
+		}
+	}
+	flat = bytes(4096); for i = 0; i < 4096; i += 1 { flat[i] = byte((i * 37 + i / 64) & 255) }
+	for i = 0; i < 8; i += 1
+	{
+		for j = 0; j < 5; j += 1
+		{
+			xfrac = (i - 4) * 33 * engine.FracUnit + 17; yfrac = (j - 2) * 47 * engine.FracUnit + 8191
+			xstep = (i - 4) * 73123 + 12345; ystep = (j - 2) * 92217 + 54321
+			renderer.flatSpan(100, 0, 319, xfrac, yfrac, xstep, ystep, flat, 0)
+			for x = 0; x < 320; x += 1 { samples.Expect(t, int(renderer.Frame.Pixels[100 * 320 + x])) }
+		}
+	}
+	t.expect(samples.at == 23787 and samples.at == len(samples.values), "complete projection, geometry, wall-column and packed floor-span C comparison")
+}

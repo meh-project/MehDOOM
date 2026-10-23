@@ -1,0 +1,201 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 src/doom/r_bsp.c and r_main.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+class RenderSide { Top:WallTexture; Bottom:WallTexture; Middle:WallTexture }
+
+class Visplane
+{
+	Height:int64; Name:string; Light:int64
+	MinX:int64; MaxX:int64
+	Top:[]int64; Bottom:[]int64
+	fn init() { self.Top = integers(322, 255); self.Bottom = integers(322, 0) }
+	fn Reset(height:int64, name:string, light:int64)
+	{
+		self.Height = height; self.Name = name; self.Light = light
+		self.MinX = 320; self.MaxX = -1
+		for x = 0; x < 322; x += 1 { self.Top[x] = 255; self.Bottom[x] = 0 }
+	}
+}
+
+class MaskedWall
+{
+	Texture:WallTexture
+	Start:int64; Stop:int64; Scale:int64; Step:int64; Mid:int64; Light:int64
+	Columns:[]int64; Top:[]int64; Bottom:[]int64
+	fn init()
+	{
+		self.Columns = integers(320, 0); self.Top = integers(320, -1); self.Bottom = integers(320, 200)
+	}
+}
+
+// Renderer owns the software world renderer; it has no window or GPU dependency.
+class Renderer
+{
+	Frame:Framebuffer
+	Projection:Projection
+	level:Map; resources:Resources; sides:[]RenderSide
+	sky:WallTexture
+	view:Camera
+	ceilingClip:[]int64; floorClip:[]int64; solid:[]byte
+	stack:[]int64; boxCoords:[]int64
+	planes:[]Visplane; planeCount:int64
+	masked:[]MaskedWall; maskedCount:int64
+	spanStart:[]int64; cachedHeight:[]int64; cachedDistance:[]int64
+	cachedXStep:[]int64; cachedYStep:[]int64
+	baseXScale:int64; baseYScale:int64
+	VisitedSubsectors:int64; DrawnRanges:int64
+
+	fn init(level:Map, resources:Resources, skyName:string) error
+	{
+		self.level = level; self.resources = resources
+		self.Frame = new Framebuffer; self.Projection = new Projection
+		self.ceilingClip = integers(320, -1); self.floorClip = integers(320, 200); self.solid = bytes(320)
+		self.stack = integers(len(level.Nodes) + 2, 0)
+		self.spanStart = integers(200, 0); self.cachedHeight = integers(200, -1)
+		self.cachedDistance = integers(200, 0); self.cachedXStep = integers(200, 0); self.cachedYStep = integers(200, 0)
+		self.boxCoords = [3,0,2,1, 3,0,2,0, 3,1,2,0, 0,0,0,0, 2,0,2,1, 0,0,0,0, 3,1,3,0, 0,0,0,0, 2,0,3,1, 2,1,3,1, 2,1,3,0]
+		self.planes = new([]Visplane); self.masked = new([]MaskedWall); self.sides = new([]RenderSide)
+		for side = level.Sides
+		{
+			cached = new RenderSide
+			if side.Top != "-" and side.Top != "" { texture, e = resources.Texture(side.Top); if e != nil { ret e }; cached.Top = texture }
+			if side.Bottom != "-" and side.Bottom != "" { texture, e = resources.Texture(side.Bottom); if e != nil { ret e }; cached.Bottom = texture }
+			if side.Middle != "-" and side.Middle != "" { texture, e = resources.Texture(side.Middle); if e != nil { ret e }; cached.Middle = texture }
+			append(self.sides, cached)
+		}
+		sky, e = resources.Texture(skyName); if e != nil { ret e }; self.sky = sky
+		ret nil
+	}
+
+	// Render replaces the reusable indexed frame from a fixed-point viewpoint.
+	fn Render(view:Camera) error
+	{
+		self.view = view; self.view.Angle = Angle(view.Angle)
+		self.Frame.Clear(0); self.planeCount = 0; self.maskedCount = 0
+		self.VisitedSubsectors = 0; self.DrawnRanges = 0
+		for x = 0; x < 320; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = 200; self.solid[x] = 0 }
+		for y = 0; y < 200; y += 1 { self.cachedHeight[y] = -1 }
+		self.baseXScale = FixedDiv(self.Projection.Tables.Cos(view.Angle - Angle90), 160 * FracUnit)
+		self.baseYScale = -FixedDiv(self.Projection.Tables.Sin(view.Angle - Angle90), 160 * FracUnit)
+		self.stack[0] = len(self.level.Nodes) - 1
+		if len(self.level.Nodes) == 0 { self.stack[0] = 32768 }
+		count:int64 = 1
+		for count > 0
+		{
+			count -= 1; index = self.stack[count]
+			if index < 0
+			{
+				node = self.level.Nodes[-index - 1]; side = PointOnSide(view.X, view.Y, node) ^ 1
+				if !self.checkBox(node, side) { continue }
+				child = node.Front; if side == 1 { child = node.Back }
+				self.stack[count] = child; count += 1; continue
+			}
+			if (index & 32768) != 0
+			{
+				e = self.subsector(index & 32767); if e != nil { ret e }; continue
+			}
+			node = self.level.Nodes[index]; side = PointOnSide(view.X, view.Y, node)
+			self.stack[count] = -index - 1; count += 1
+			child = node.Front; if side == 1 { child = node.Back }
+			self.stack[count] = child; count += 1
+		}
+		e = self.drawPlanes(); if e != nil { ret e }
+		self.drawMasked()
+		ret nil
+	}
+
+	fn screenRange(a1:int64, a2:int64) int64, int64, bool
+	{
+		span = Angle(a1 - a2); if span >= Angle180 { ret 0, 0, false }
+		a1 = Angle(a1 - self.view.Angle); a2 = Angle(a2 - self.view.Angle)
+		clip = self.Projection.ClipAngle; test = Angle(a1 + clip)
+		if test > 2 * clip
+		{
+			if test - 2 * clip >= span { ret 0, 0, false }; a1 = clip
+		}
+		test = Angle(clip - a2)
+		if test > 2 * clip
+		{
+			if test - 2 * clip >= span { ret 0, 0, false }; a2 = Angle(-clip)
+		}
+		x1 = self.Projection.AngleToX[Angle(a1 + Angle90) >> 19]
+		x2 = self.Projection.AngleToX[Angle(a2 + Angle90) >> 19]
+		ret x1, x2 - 1, x1 < x2
+	}
+
+	fn checkBox(node:Node, side:int64) bool
+	{
+		at = side * 4; bx:int64 = 1; by:int64 = 1
+		if self.view.X <= node.Bounds[at + 2] { bx = 0 }
+		else if self.view.X >= node.Bounds[at + 3] { bx = 2 }
+		if self.view.Y >= node.Bounds[at] { by = 0 }
+		else if self.view.Y <= node.Bounds[at + 1] { by = 2 }
+		pos = by * 4 + bx; if pos == 5 { ret true }
+		coords = self.boxCoords
+		x1 = node.Bounds[at + coords[pos * 4]]; y1 = node.Bounds[at + coords[pos * 4 + 1]]
+		x2 = node.Bounds[at + coords[pos * 4 + 2]]; y2 = node.Bounds[at + coords[pos * 4 + 3]]
+		a1 = self.Projection.Tables.PointAngle(self.view.X, self.view.Y, x1, y1)
+		a2 = self.Projection.Tables.PointAngle(self.view.X, self.view.Y, x2, y2)
+		if Angle(a1 - a2) >= Angle180 { ret true }
+		start, stop, visible = self.screenRange(a1, a2); if !visible { ret false }
+		for x = start; x <= stop; x += 1 { if self.solid[x] == 0 { ret true } }
+		ret false
+	}
+
+	fn subsector(index:int64) error
+	{
+		self.VisitedSubsectors += 1
+		sub = self.level.Subsectors[index]; sector = self.level.Sectors[self.level.SubsectorSector(index)]
+		floor:int64 = -1; ceiling:int64 = -1
+		if sector.Floor < self.view.Z { floor = self.findPlane(sector.Floor, sector.FloorFlat, sector.Light) }
+		if sector.Ceiling > self.view.Z or sector.CeilingFlat == "F_SKY1" { ceiling = self.findPlane(sector.Ceiling, sector.CeilingFlat, sector.Light) }
+		for i = 0; i < sub.Count; i += 1
+		{
+			e = self.addLine(sub.First + i, floor, ceiling); if e != nil { ret e }
+		}
+		ret nil
+	}
+
+	fn addLine(index:int64, floor:int64, ceiling:int64) error
+	{
+		seg = self.level.Segs[index]; v1 = self.level.Vertices[seg.V1]; v2 = self.level.Vertices[seg.V2]
+		a1 = self.Projection.Tables.PointAngle(self.view.X, self.view.Y, v1.X, v1.Y)
+		a2 = self.Projection.Tables.PointAngle(self.view.X, self.view.Y, v2.X, v2.Y)
+		start, stop, visible = self.screenRange(a1, a2); if !visible { ret nil }
+		line = self.level.Lines[seg.Line]; sideIndex = line.Front; other = line.Back
+		if seg.Side == 1 { sideIndex = line.Back; other = line.Front }
+		front = self.level.Sectors[self.level.Sides[sideIndex].Sector]
+		solid = (line.Flags & 4) == 0 or other < 0
+		if !solid
+		{
+			back = self.level.Sectors[self.level.Sides[other].Sector]
+			solid = back.Ceiling <= front.Floor or back.Floor >= front.Ceiling
+			if !solid and back.Ceiling == front.Ceiling and back.Floor == front.Floor and back.CeilingFlat == front.CeilingFlat and back.FloorFlat == front.FloorFlat and back.Light == front.Light and self.sides[sideIndex].Middle == nil { ret nil }
+		}
+		// A fixed per-column mask replaces the C solid-range pointer list while
+		// retaining precisely the same front-to-back visible wall fragments.
+		x = start
+		for x <= stop
+		{
+			for x <= stop and self.solid[x] != 0 { x += 1 }
+			first = x
+			for x <= stop and self.solid[x] == 0 { x += 1 }
+			if first == x { continue }
+			e = self.wallRange(index, first, x - 1, a1, floor, ceiling)
+			if e != nil { ret e }
+			if solid { for col = first; col < x; col += 1 { self.solid[col] = 1 } }
+		}
+		ret nil
+	}
+}
+
+// SkyName selects the original episode or DOOM II map-range sky.
+fn SkyName(game:Game, mapName:string) string
+{
+	if !game.Commercial { ret "SKY" + mapName[1:2] }
+	number = int(mapName[3:5])
+	if number < 12 { ret "SKY1" }; if number < 21 { ret "SKY2" }; ret "SKY3"
+}

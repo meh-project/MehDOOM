@@ -1,0 +1,90 @@
+@inc engine
+@inc testsupport
+@inc binary
+@inc os
+@inc test
+@inc image
+@inc canvaspng
+
+fn testRoomRender(t:test.Tester)
+{
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	view = engine.PlayerStartCamera(level)
+	t.expect(view.X == 0 and view.Y == 0 and view.Z == 41 * engine.FracUnit, "standing viewpoint in start sector")
+	for angle = [0, engine.Angle90, engine.Angle180, engine.Angle270]
+	{
+		view.Angle = angle; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+		t.expect(renderer.Frame.Pixels[160] == 20, "ceiling above the room wall")
+		t.expect(renderer.Frame.Pixels[100 * 320 + 160] == 87, "perspective wall samples at standing eye height")
+		t.expect(renderer.Frame.Pixels[199 * 320 + 160] == 10, "floor below the room wall")
+		t.expect(renderer.VisitedSubsectors == 1 and renderer.DrawnRanges > 0, "render the single-subsector BSP case")
+	}
+	expected = binary.Clone(renderer.Frame.Pixels); frame = renderer.Frame
+	view.Angle = 0; e = renderer.Render(view); view.Angle = engine.Angle270
+	if e == nil { e = renderer.Render(view) }; if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame == frame and binary.Equal(expected, frame.Pixels), "reuse storage and produce deterministic frames after turning")
+}
+
+fn testCampaignRender(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign rendering"); ret }
+	wad, e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }
+	game, e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	resources, e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E1M1", "E2M1", "E3M1", "E4M1"]
+	if game.Commercial { names = ["MAP01", "MAP12", "MAP21", "MAP30"] }
+	all, full = os.Getenv("MEHDOOM_RENDER_ALL")
+	if full
+	{
+		names = new([]string)
+		if game.Commercial
+		{
+			for number = 1; number <= 32; number += 1
+			{
+				options = new engine.Options; options.Warp = [number]
+				name, e = engine.StartMap(options, game); if e != nil { t.fail(e.str()); ret }; append(names, name)
+			}
+		}
+		else
+		{
+			for episode = 1; episode <= game.Episodes; episode += 1
+			{
+				for number = 1; number <= 9; number += 1 { append(names, format("E{}M{}", episode, number)) }
+			}
+		}
+	}
+	for name = names
+	{
+		if wad.Find(name) < 0 { continue }
+		level, e = engine.LoadMap(wad, name); if e != nil { t.fail(e.str()); continue }
+		renderer, e = new engine.Renderer(level, resources, engine.SkyName(game, name)); if e != nil { t.fail(e.str()); continue }
+		view = engine.PlayerStartCamera(level)
+		e = renderer.Render(view); if e != nil { t.fail(e.str()); continue }
+		directory, dump = os.Getenv("MEHDOOM_RENDER_DUMP")
+		if dump
+		{
+			e = dumpFrame(renderer.Frame, resources.Palettes, directory + "/" + name + ".png")
+			if e != nil { t.fail(e.str()); ret }
+		}
+		for turn = 0; turn < 8; turn += 1
+		{
+			view.Angle = engine.Angle(turn * engine.Angle90 / 2)
+			e = renderer.Render(view); if e != nil { t.fail(e.str()); break }
+			t.expect(renderer.VisitedSubsectors > 0 and renderer.DrawnRanges > 0, name + " BSP geometry at eight view angles")
+		}
+	}
+}
+
+fn dumpFrame(frame:engine.Framebuffer, palettes:[]byte, path:string) error
+{
+	e = frame.Convert(palettes, 0); if e != nil { ret e }
+	img, e = image.New(320, 200); if e != nil { ret e }
+	pixels = img.Pixels()
+	for i = 0; i < len(pixels); i += 1 { pixels[i] = frame.RGBA[i] }
+	data, e = canvaspng.Encode(img); if e != nil { ret e }
+	file, e = os.Create(path, 0o600); if e != nil { ret e }
+	count, writeError = file.write(data); closeError = file.close()
+	if writeError != nil { ret writeError }; if closeError != nil { ret closeError }
+	if count != len(data) { ret error(path + ": incomplete render image write") }; ret nil
+}

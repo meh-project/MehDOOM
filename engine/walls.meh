@@ -1,0 +1,196 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 src/doom/r_segs.c and r_draw.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+extend class Renderer
+{
+	fn wallRange(index:int64, start:int64, stop:int64, angle1:int64, floor:int64, ceiling:int64) error
+	{
+		self.DrawnRanges += 1
+		seg = self.level.Segs[index]; line = self.level.Lines[seg.Line]
+		sideIndex = line.Front; other = line.Back
+		if seg.Side == 1 { sideIndex = line.Back; other = line.Front }
+		if (line.Flags & 4) == 0 { other = -1 }
+		side = self.level.Sides[sideIndex]; cached = self.sides[sideIndex]
+		front = self.level.Sectors[side.Sector]
+		v1 = self.level.Vertices[seg.V1]; v2 = self.level.Vertices[seg.V2]
+		tables = self.Projection.Tables; view = self.view
+		normal = Angle(seg.Angle + Angle90)
+		offsetAngle = clamp(absolute(Fixed(normal - angle1)), 0, Angle90)
+		hyp = tables.PointDistance(view.X, view.Y, v1.X, v1.Y)
+		distance = FixedMul(hyp, tables.Sin(Angle90 - offsetAngle))
+		scale = self.Projection.WallScale(view.Angle, view.Angle + self.Projection.XToAngle[start], normal, distance)
+		step:int64 = 0
+		if stop > start
+		{
+			last = self.Projection.WallScale(view.Angle, view.Angle + self.Projection.XToAngle[stop], normal, distance)
+			step = (last - scale) / (stop - start)
+		}
+		worldTop = Fixed(front.Ceiling - view.Z); worldBottom = Fixed(front.Floor - view.Z)
+		worldHigh:int64 = 0; worldLow:int64 = 0
+		mid:WallTexture; upper:WallTexture; lower:WallTexture
+		midHeight:int64 = 0; upperHeight:int64 = 0; lowerHeight:int64 = 0
+		markFloor = true; markCeiling = true
+		masked:MaskedWall
+		if other < 0
+		{
+			mid = cached.Middle
+			if mid == nil { ret error(format("{}: one-sided seg {} has no middle texture", self.level.Name, index)) }
+			midHeight = worldTop
+			if (line.Flags & 16) != 0 { midHeight = Fixed(front.Floor + mid.Height * FracUnit - view.Z) }
+			midHeight = Fixed(midHeight + side.YOffset)
+		}
+		else
+		{
+			back = self.level.Sectors[self.level.Sides[other].Sector]
+			worldHigh = Fixed(back.Ceiling - view.Z); worldLow = Fixed(back.Floor - view.Z)
+			if front.CeilingFlat == "F_SKY1" and back.CeilingFlat == "F_SKY1" { worldTop = worldHigh }
+			markFloor = worldLow != worldBottom or back.FloorFlat != front.FloorFlat or back.Light != front.Light
+			markCeiling = worldHigh != worldTop or back.CeilingFlat != front.CeilingFlat or back.Light != front.Light
+			if back.Ceiling <= front.Floor or back.Floor >= front.Ceiling { markFloor = true; markCeiling = true }
+			if worldHigh < worldTop
+			{
+				upper = cached.Top
+				if upper != nil
+				{
+					upperHeight = Fixed(back.Ceiling + upper.Height * FracUnit - view.Z)
+					if (line.Flags & 8) != 0 { upperHeight = worldTop }
+				}
+			}
+			if worldLow > worldBottom
+			{
+				lower = cached.Bottom; lowerHeight = worldLow
+				if (line.Flags & 16) != 0 { lowerHeight = worldTop }
+			}
+			upperHeight = Fixed(upperHeight + side.YOffset); lowerHeight = Fixed(lowerHeight + side.YOffset)
+			if cached.Middle != nil
+			{
+				if self.maskedCount == len(self.masked) { append(self.masked, new MaskedWall) }
+				masked = self.masked[self.maskedCount]; self.maskedCount += 1
+				masked.Texture = cached.Middle; masked.Start = start; masked.Stop = stop; masked.Scale = scale; masked.Step = step
+				masked.Mid = clamp(front.Ceiling, -2147483648, back.Ceiling) - view.Z
+				if (line.Flags & 16) != 0
+				{
+					floorHeight = front.Floor; if back.Floor > floorHeight { floorHeight = back.Floor }
+					masked.Mid = floorHeight + cached.Middle.Height * FracUnit - view.Z
+				}
+				masked.Mid = Fixed(masked.Mid + side.YOffset)
+			}
+		}
+		offsetAngle = Angle(normal - angle1)
+		if offsetAngle > Angle180 { offsetAngle = Angle(-offsetAngle) }
+		if offsetAngle > Angle90 { offsetAngle = Angle90 }
+		offset = FixedMul(hyp, tables.Sin(offsetAngle))
+		if Angle(normal - angle1) < Angle180 { offset = -offset }
+		offset = Fixed(offset + side.XOffset + seg.Offset)
+		centerAngle = Angle(Angle90 + view.Angle - normal)
+		light = front.Light >> 4
+		if v1.Y == v2.Y { light -= 1 }
+		else if v1.X == v2.X { light += 1 }
+		light = clamp(light, 0, 15)
+		if masked != nil { masked.Light = light }
+		if front.Floor >= view.Z or floor < 0 { markFloor = false }
+		if (front.Ceiling <= view.Z and front.CeilingFlat != "F_SKY1") or ceiling < 0 { markCeiling = false }
+		worldTop = worldTop >> 4; worldBottom = worldBottom >> 4
+		topStep = -FixedMul(step, worldTop); topFrac = Fixed((100 * FracUnit >> 4) - FixedMul(worldTop, scale))
+		bottomStep = -FixedMul(step, worldBottom); bottomFrac = Fixed((100 * FracUnit >> 4) - FixedMul(worldBottom, scale))
+		worldHigh = worldHigh >> 4; worldLow = worldLow >> 4
+		pixHigh = Fixed((100 * FracUnit >> 4) - FixedMul(worldHigh, scale)); highStep = -FixedMul(step, worldHigh)
+		pixLow = Fixed((100 * FracUnit >> 4) - FixedMul(worldLow, scale)); lowStep = -FixedMul(step, worldLow)
+		if markFloor { floor = self.checkPlane(floor, start, stop) }
+		if markCeiling { ceiling = self.checkPlane(ceiling, start, stop) }
+		for x = start; x <= stop; x += 1
+		{
+			yl = (topFrac + 4095) >> 12
+			if yl < self.ceilingClip[x] + 1 { yl = self.ceilingClip[x] + 1 }
+			if markCeiling
+			{
+				top = self.ceilingClip[x] + 1; bottom = yl - 1
+				if bottom >= self.floorClip[x] { bottom = self.floorClip[x] - 1 }
+				if top <= bottom { plane = self.planes[ceiling]; plane.Top[x + 1] = top; plane.Bottom[x + 1] = bottom }
+			}
+			yh = bottomFrac >> 12
+			if yh >= self.floorClip[x] { yh = self.floorClip[x] - 1 }
+			if markFloor
+			{
+				top = yh + 1; bottom = self.floorClip[x] - 1
+				if top <= self.ceilingClip[x] { top = self.ceilingClip[x] + 1 }
+				if top <= bottom { plane = self.planes[floor]; plane.Top[x + 1] = top; plane.Bottom[x + 1] = bottom }
+			}
+			angle = Angle(centerAngle + self.Projection.XToAngle[x]) >> 19
+			column = Fixed(offset - FixedMul(tables.Tangent[angle], distance)) >> 16
+			map = self.Projection.ScaleLight[light * 48 + clamp(scale >> 12, 0, 47)]
+			if mid != nil
+			{
+				self.wallColumn(mid, x, yl, yh, column, midHeight, scale, map, false)
+				self.ceilingClip[x] = 200; self.floorClip[x] = -1
+			}
+			else
+			{
+				if upper != nil
+				{
+					middle = pixHigh >> 12; pixHigh = Fixed(pixHigh + highStep)
+					if middle >= self.floorClip[x] { middle = self.floorClip[x] - 1 }
+					if middle >= yl { self.wallColumn(upper, x, yl, middle, column, upperHeight, scale, map, false); self.ceilingClip[x] = middle }
+					else { self.ceilingClip[x] = yl - 1 }
+				}
+				else if markCeiling { self.ceilingClip[x] = yl - 1 }
+				if lower != nil
+				{
+					middle = (pixLow + 4095) >> 12; pixLow = Fixed(pixLow + lowStep)
+					if middle <= self.ceilingClip[x] { middle = self.ceilingClip[x] + 1 }
+					if middle <= yh { self.wallColumn(lower, x, middle, yh, column, lowerHeight, scale, map, false); self.floorClip[x] = middle }
+					else { self.floorClip[x] = yh + 1 }
+				}
+				else if markFloor { self.floorClip[x] = yh + 1 }
+				if masked != nil
+				{
+					masked.Columns[x] = column; masked.Top[x] = self.ceilingClip[x]; masked.Bottom[x] = self.floorClip[x]
+				}
+			}
+			scale = Fixed(scale + step); topFrac = Fixed(topFrac + topStep); bottomFrac = Fixed(bottomFrac + bottomStep)
+		}
+		ret nil
+	}
+
+	fn wallColumn(texture:WallTexture, x:int64, top:int64, bottom:int64, column:int64, mid:int64, scale:int64, light:int64, masked:bool)
+	{
+		top = clamp(top, 0, 200); bottom = clamp(bottom, -1, 199)
+		if bottom < top { ret }
+		step = 0xffffffff / scale
+		frac = Fixed(mid + (top - 100) * step)
+		column = column & texture.WidthMask; colours = self.resources.Colormap
+		for y = top; y <= bottom; y += 1
+		{
+			row = frac >> 16
+			if !masked { row = (row & 127) % texture.Height }
+			if row >= 0 and row < texture.Height
+			{
+				source = row * texture.Width + column
+				if !masked or texture.Mask[source] != 0 { self.Frame.Pixels[y * 320 + x] = colours[light * 256 + int(texture.Pixels[source])] }
+			}
+			frac = Fixed(frac + step)
+		}
+	}
+
+	fn drawMasked()
+	{
+		for i = self.maskedCount - 1; i >= 0; i -= 1
+		{
+			wall = self.masked[i]; scale = wall.Scale
+			for x = wall.Start; x <= wall.Stop; x += 1
+			{
+				topScreen = Fixed(100 * FracUnit - FixedMul(wall.Mid, scale))
+				top = (topScreen + FracUnit - 1) >> 16
+				bottom = (topScreen + scale * wall.Texture.Height - 1) >> 16
+				if top <= wall.Top[x] { top = wall.Top[x] + 1 }
+				if bottom >= wall.Bottom[x] { bottom = wall.Bottom[x] - 1 }
+				light = self.Projection.ScaleLight[wall.Light * 48 + clamp(scale >> 12, 0, 47)]
+				self.wallColumn(wall.Texture, x, top, bottom, wall.Columns[x], wall.Mid, scale, light, true)
+				scale = Fixed(scale + wall.Step)
+			}
+		}
+	}
+}

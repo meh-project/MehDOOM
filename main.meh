@@ -1,5 +1,6 @@
 @dot window
 @inc engine
+@inc app
 @link darwin framework AppKit
 @impl objc windowOpen "window/window.m"
 
@@ -29,24 +30,21 @@ fn main()
 		println("{} {}: {} vertices, {} lines, {} sectors, {} things", game.Title, mapName, len(level.Vertices), len(level.Lines), len(level.Sectors), len(level.Things))
 		ret
 	}
-	title, e = resources.Patch("TITLEPIC")
+	preview, e = new app.Preview(level, resources, game)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
-	frame = new engine.Framebuffer
-	frame.FitPatch(title)
-	e = frame.Convert(resources.Palettes, 0)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
-	app, e = new Application("MehDOOM — title preview", 960, 720, true)
+	app, e = new Application("MehDOOM — renderer preview", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
 	canvas, e = app.Canvas()
 	texture:Texture
-	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, frame.RGBA) }
-	if e == nil { e = canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0)) }
-	if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, NearestSampling) }
-	if e == nil { e = canvas.Present() }
+	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
+	if e == nil { e = preview.Draw(canvas, texture) }
 	if e != nil { eprintln("mehdoom: " + e.str()); app.Close(); exit(1) }
 	for
 	{
 		event = app.Next()
 		if event.Kind == WindowClosed { texture.Close(); app.Close(); ret }
+		changed, e = preview.Handle(event)
+		if e == nil and changed { e = preview.Draw(canvas, texture) }
+		if e != nil { eprintln("mehdoom: " + e.str()); texture.Close(); app.Close(); exit(1) }
 	}
 }

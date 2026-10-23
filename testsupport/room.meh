@@ -1,0 +1,56 @@
+@mod testsupport
+@inc engine
+@inc binary
+
+// Room provides a closed square with independently identifiable planes and walls.
+fn Room() engine.Map, engine.Resources, error
+{
+	level = new engine.Map
+	level.Name = "TESTROOM"; level.Vertices = new([]engine.Vertex)
+	for coords = [[-256,-256],[-256,256],[256,256],[256,-256]]
+	{
+		v = new engine.Vertex; v.X = coords[0] * engine.FracUnit; v.Y = coords[1] * engine.FracUnit
+		append(level.Vertices, v)
+	}
+	side = new engine.Side; side.Top = "-"; side.Bottom = "-"; side.Middle = "WALL"
+	level.Sides = [side]; level.Lines = new([]engine.Line); level.Segs = new([]engine.Seg)
+	for i = 0; i < 4; i += 1
+	{
+		line = new engine.Line; line.V1 = i; line.V2 = (i + 1) % 4; line.Back = -1
+		append(level.Lines, line)
+		seg = new engine.Seg; seg.V1 = line.V1; seg.V2 = line.V2; seg.Line = i
+		seg.Angle = engine.Angle(engine.Angle90 - i * engine.Angle90); append(level.Segs, seg)
+	}
+	sector = new engine.Sector; sector.Ceiling = 128 * engine.FracUnit
+	sector.FloorFlat = "FLOOR"; sector.CeilingFlat = "CEIL"; sector.Light = 255
+	level.Sectors = [sector]
+	sub = new engine.Subsector; sub.Count = 4; level.Subsectors = [sub]; level.Nodes = new([]engine.Node)
+	thing = new engine.Thing; thing.Type = 1; thing.Flags = 7; level.Things = [thing]
+	palette = bytes(768); colours = bytes(34 * 256)
+	for i = 0; i < len(colours); i += 1 { colours[i] = byte(i % 256) }
+	for i = 0; i < 256; i += 1 { for c = 0; c < 3; c += 1 { palette[i * 3 + c] = byte(i) } }
+	pnames = bytes(12); _ = binary.PutU32LE(pnames, 0, 1)
+	for i = 0; i < 4; i += 1 { pnames[i + 4] = strbytes("WALL")[i] }
+	textures = bytes(76); _ = binary.PutU32LE(textures, 0, 2)
+	for i = 0; i < 2; i += 1
+	{
+		at = 12 + i * 32; _ = binary.PutU32LE(textures, 4 + i * 4, at)
+		name = "WALL"; if i == 1 { name = "SKY1" }
+		for j = 0; j < 4; j += 1 { textures[at + j] = strbytes(name)[j] }
+		_ = binary.PutU16LE(textures, at + 12, 128); _ = binary.PutU16LE(textures, at + 14, 128)
+		_ = binary.PutU16LE(textures, at + 20, 1)
+	}
+	patch = bytes(8 + 128 * 4 + 128 * 133)
+	_ = binary.PutU16LE(patch, 0, 128); _ = binary.PutU16LE(patch, 2, 128)
+	for x = 0; x < 128; x += 1
+	{
+		at = 520 + x * 133; _ = binary.PutU32LE(patch, 8 + x * 4, at)
+		patch[at + 1] = 128; patch[at + 132] = 255
+		for y = 0; y < 128; y += 1 { patch[at + 3 + y] = byte(y) }
+	}
+	floor = bytes(4096); ceiling = bytes(4096)
+	for i = 0; i < 4096; i += 1 { floor[i] = 10; ceiling[i] = 20 }
+	data = Archive(["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL"], [palette, colours, pnames, textures, patch, floor, ceiling])
+	wad, e = engine.ParseWAD(data, "synthetic-room.wad"); if e != nil { ret level, nil, e }
+	resources, e = new engine.Resources(wad); ret level, resources, e
+}

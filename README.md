@@ -13,8 +13,11 @@ and 32 DOOM II maps in the supplied classic IWADs decode successfully; 17,210
 arithmetic, random and table samples match the pinned C reference.
 Palette, patch, flat and wall-texture decoding, a reusable 320 × 200 indexed
 framebuffer, and GPU-safe texture updates with per-draw sampling are implemented.
-This is not yet a playable game. Thinkers, BSP world rendering, gameplay, menus,
-save/load and the full acceptance checks remain.
+The world preview renders BSP walls, floors, ceilings, sky, lighting and masked
+wall textures. Projection, BSP-side calculations, wall columns and packed floor
+spans match 23,787 samples from the pinned C renderer routines.
+This is not yet a playable game. Sprites, thinkers, gameplay, menus, save/load
+and the full acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 
 ## Build
@@ -30,6 +33,9 @@ mehc build
 the application previews the IWAD's title screen in a resizable 960 × 720 window,
 using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
 to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
+Press Enter to preview the selected map from the player start. Left/Right turns
+the camera; Escape returns to the title. The viewpoint remains stationary;
+the preview does not advance simulation or animate the world.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -54,11 +60,15 @@ mehc test primitives_test.meh
 mehc test options_test.meh
 mehc test wad_test.meh
 mehc test resources_test.meh
+mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
+bash tools/check-render-reference.sh
+MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
 ```
 
 The reference check requires the pinned Chocolate Doom source at
@@ -66,3 +76,6 @@ The reference check requires the pinned Chocolate Doom source at
 and cleans it up afterwards. The game does not link the C engine. Literal
 lookup tables are reproducible with `bash tools/import-tables.sh`; initialisers
 are split into small chunks to accommodate the installed ARM64 compiler.
+`MEHDOOM_RENDER_ALL=1` checks every campaign map at eight view angles; otherwise
+the renderer test uses representative maps. Set `MEHDOOM_RENDER_DUMP` to an
+existing directory to export starting-view PNGs without opening a window.

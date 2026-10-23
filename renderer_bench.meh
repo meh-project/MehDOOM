@@ -1,0 +1,33 @@
+@inc engine
+@inc os
+@inc benchmark
+
+fn benchWorld(b:benchmark.Bench)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD")
+	if !ok { eprintln("set MEHDOOM_TEST_IWAD for the renderer benchmark"); exit(2) }
+	wad, e = engine.OpenWAD(path); if e != nil { eprintln(e.str()); exit(1) }
+	game, e = engine.Identify(wad); if e != nil { eprintln(e.str()); exit(1) }
+	resources, e = new engine.Resources(wad); if e != nil { eprintln(e.str()); exit(1) }
+	name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level, e = engine.LoadMap(wad, name); if e != nil { eprintln(e.str()); exit(1) }
+	renderer, e = new engine.Renderer(level, resources, engine.SkyName(game, name))
+	if e != nil { eprintln(e.str()); exit(1) }
+	view = engine.PlayerStartCamera(level)
+	// Warm the reusable plane and masked-wall pools before measurement.
+	for i = 0; i < 128; i += 1
+	{
+		view.Angle = engine.Angle(i * engine.Angle90 / 32)
+		e = renderer.Render(view); if e != nil { eprintln(e.str()); exit(1) }
+	}
+	b.step(name + ": 175 views + RGBA")
+	for i = 0; i < 175; i += 1
+	{
+		view.Angle = engine.Angle(i * engine.Angle90 / 32)
+		e = renderer.Render(view)
+		if e == nil { e = renderer.Frame.Convert(resources.Palettes, 0) }
+		if e != nil { eprintln(e.str()); exit(1) }
+	}
+	elapsed = b.stop()
+	println("{}: {:.2f} ms/frame, {:.1f} frames/s (headless rendering and palette conversion)", name, float(elapsed) / 175000000.0, 175000000000.0 / float(elapsed))
+}

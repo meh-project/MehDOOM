@@ -1,0 +1,129 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 src/doom/r_main.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+fn clamp(value:int64, low:int64, high:int64) int64
+{
+	if value < low { ret low }; if value > high { ret high }; ret value
+}
+
+fn absolute(value:int64) int64 { if value < 0 { ret -value }; ret value }
+
+fn integers(count:int64, value:int64) []int64
+{
+	out = new([]int64)
+	for i = 0; i < count; i += 1 { append(out, value) }
+	ret out
+}
+
+// PointOnSide returns the front (0) or back (1) of a BSP partition.
+fn PointOnSide(x:int64, y:int64, node:Node) int64
+{
+	if node.DX == 0
+	{
+		if x <= node.X { if node.DY > 0 { ret 1 }; ret 0 }
+		if node.DY < 0 { ret 1 }; ret 0
+	}
+	if node.DY == 0
+	{
+		if y <= node.Y { if node.DX < 0 { ret 1 }; ret 0 }
+		if node.DX > 0 { ret 1 }; ret 0
+	}
+	dx = Fixed(x - node.X); dy = Fixed(y - node.Y)
+	if ((node.DY ^ node.DX ^ dx ^ dy) & 0x80000000) != 0
+	{
+		if ((node.DY ^ dx) & 0x80000000) != 0 { ret 1 }; ret 0
+	}
+	left = FixedMul(node.DY >> 16, dx); right = FixedMul(dy, node.DX >> 16)
+	if right < left { ret 0 }; ret 1
+}
+
+extend class Tables
+{
+	// PointAngle uses the original octant boundaries and binary-angle tables.
+	fn PointAngle(x1:int64, y1:int64, x2:int64, y2:int64) int64
+	{
+		x = Fixed(x2 - x1); y = Fixed(y2 - y1)
+		if x == 0 and y == 0 { ret 0 }
+		if x >= 0
+		{
+			if y >= 0
+			{
+				if x > y { ret self.TanToAngle[SlopeDiv(y, x)] }
+				ret Angle(Angle90 - 1 - self.TanToAngle[SlopeDiv(x, y)])
+			}
+			y = -y
+			if x > y { ret Angle(-self.TanToAngle[SlopeDiv(y, x)]) }
+			ret Angle(Angle270 + self.TanToAngle[SlopeDiv(x, y)])
+		}
+		x = -x
+		if y >= 0
+		{
+			if x > y { ret Angle(Angle180 - 1 - self.TanToAngle[SlopeDiv(y, x)]) }
+			ret Angle(Angle90 + self.TanToAngle[SlopeDiv(x, y)])
+		}
+		y = -y
+		if x > y { ret Angle(Angle180 + self.TanToAngle[SlopeDiv(y, x)]) }
+		ret Angle(Angle270 - 1 - self.TanToAngle[SlopeDiv(x, y)])
+	}
+
+	fn PointDistance(x1:int64, y1:int64, x2:int64, y2:int64) int64
+	{
+		dx = absolute(Fixed(x2 - x1)); dy = absolute(Fixed(y2 - y1))
+		if dy > dx { temp = dx; dx = dy; dy = temp }
+		frac:int64 = 0; if dx != 0 { frac = FixedDiv(dy, dx) }
+		angle = Angle(self.TanToAngle[frac >> 5] + Angle90) >> 19
+		ret FixedDiv(dx, self.Sine[angle])
+	}
+}
+
+extend class Map
+{
+	// SubsectorAt walks validated stable child indices without native pointers.
+	fn SubsectorAt(x:int64, y:int64) int64
+	{
+		if len(self.Nodes) == 0 { ret 0 }
+		index = len(self.Nodes) - 1
+		for (index & 32768) == 0
+		{
+			node = self.Nodes[index]
+			if PointOnSide(x, y, node) == 0 { index = node.Front }
+			else { index = node.Back }
+		}
+		ret index & 32767
+	}
+
+	fn SegSide(seg:Seg) Side
+	{
+		line = self.Lines[seg.Line]
+		if seg.Side == 0 { ret self.Sides[line.Front] }
+		ret self.Sides[line.Back]
+	}
+
+	fn SubsectorSector(index:int64) int64
+	{
+		sub = self.Subsectors[index]
+		side = self.SegSide(self.Segs[sub.First])
+		ret side.Sector
+	}
+}
+
+// Camera holds the simulation-independent fixed-point viewpoint.
+struct Camera { X:int64; Y:int64; Z:int64; Angle:int64 }
+
+// PlayerStartCamera places the eye at the original standing view height.
+fn PlayerStartCamera(level:Map) Camera
+{
+	view = new Camera
+	for thing = level.Things
+	{
+		if thing.Type != 1 { continue }
+		view.X = thing.X; view.Y = thing.Y
+		view.Angle = Angle((thing.Angle / 45) * (Angle90 / 2))
+	}
+	sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(view.X, view.Y))]
+	view.Z = sector.Floor + 41 * FracUnit
+	ret view
+}

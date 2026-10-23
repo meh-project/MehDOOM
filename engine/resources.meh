@@ -7,7 +7,7 @@
 struct TexturePatch { X:int64; Y:int64; Name:string }
 class WallTexture
 {
-	Name:string; Width:int64; Height:int64
+	Name:string; Width:int64; Height:int64; WidthMask:int64
 	Patches:[]TexturePatch
 	Pixels:[]byte
 	Mask:[]byte
@@ -68,6 +68,7 @@ class Resources
 			patchCount = u16(data, at + 20)
 			if texture.Width == 0 or texture.Height == 0 or texture.Width > 4096 or texture.Height > 4096 or patchCount == 0 or !hasBytes(data, at + 22, patchCount * 10)
 			{ ret error(context + "/" + texture.Name + ": invalid texture dimensions or patches") }
+			power:int64 = 1; for power * 2 <= texture.Width { power *= 2 }; texture.WidthMask = power - 1
 			texture.Patches = new([]TexturePatch)
 			for p = 0; p < patchCount; p += 1
 			{

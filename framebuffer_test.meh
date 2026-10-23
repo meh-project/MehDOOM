@@ -1,0 +1,11 @@
+@dot window
+@inc test
+@impl objc NativeFramebufferChecks "tests/framebuffer.m"
+extern fn NativeFramebufferChecks() error
+
+fn testFramebufferGPU(t:test.Tester)
+{
+	e = NativeFramebufferChecks()
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(true, "repeated GPU-safe updates, mixed sampling, orientation, 4:3 resize and cleanup")
+}

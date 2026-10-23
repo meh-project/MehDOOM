@@ -24,6 +24,8 @@ API_AVAILABLE(macos(26.0))
 - (int64_t)resizeMode;
 - (char *)upload:(meh_list *)pixels width:(int64_t)width height:(int64_t)height result:(uint64_t *)result;
 - (char *)image:(uint64_t)texture values:(double *)values;
+- (char *)image:(uint64_t)texture values:(double *)values sampling:(int64_t)sampling;
+- (char *)updateTexture:(uint64_t)texture pixels:(meh_list *)pixels;
 - (void)closeTexture:(uint64_t)texture;
 - (id<MTLTexture>)texture:(uint64_t)texture;
 @end

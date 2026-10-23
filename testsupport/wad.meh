@@ -1,0 +1,23 @@
+@mod testsupport
+@inc binary
+
+// Archive builds tiny synthetic IWADs without proprietary test data.
+fn Archive(names:[]string, payloads:[][]byte) []byte
+{
+	size:int64 = 12
+	for data = payloads { size += len(data) }
+	data = bytes(size + len(names) * 16)
+	for i = 0; i < 4; i += 1 { data[i] = strbytes("IWAD")[i] }
+	_ = binary.PutU32LE(data, 4, len(names)); _ = binary.PutU32LE(data, 8, size)
+	offset:int64 = 12
+	for i = 0; i < len(names); i += 1
+	{
+		at = size + i * 16
+		_ = binary.PutU32LE(data, at, offset); _ = binary.PutU32LE(data, at + 4, len(payloads[i]))
+		name = strbytes(names[i])
+		for j = 0; j < len(name) and j < 8; j += 1 { data[at + 8 + j] = name[j] }
+		for j = 0; j < len(payloads[i]); j += 1 { data[offset + j] = payloads[i][j] }
+		offset += len(payloads[i])
+	}
+	ret data
+}

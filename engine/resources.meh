@@ -1,0 +1,149 @@
+@mod engine
+
+// Checked translation of Chocolate Doom 3.1.1 src/doom/r_data.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+struct TexturePatch { X:int64; Y:int64; Name:string }
+class WallTexture
+{
+	Name:string; Width:int64; Height:int64
+	Patches:[]TexturePatch
+	Pixels:[]byte
+	Mask:[]byte
+}
+
+// Resources owns cached patches, flats, wall composites, palettes and light maps.
+class Resources
+{
+	wad:WAD
+	Palettes:[]byte
+	Colormap:[]byte
+	Textures:[]WallTexture
+	textureNames:map[string]int64
+	patches:map[string]Patch
+	flats:map[string][]byte
+
+	fn init(wad:WAD) error
+	{
+		self.wad = wad; self.Textures = new([]WallTexture)
+		self.textureNames = new(map[string]int64)
+		self.patches = new(map[string]Patch); self.flats = new(map[string][]byte)
+		data, e = wad.Require("PLAYPAL")
+		if e != nil { ret e }
+		if len(data) < 768 or len(data) % 768 != 0 { ret error(wad.Path + ": PLAYPAL: incomplete palettes") }
+		self.Palettes = data
+		data, e = wad.Require("COLORMAP")
+		if e != nil { ret e }
+		if len(data) < 34 * 256 or len(data) % 256 != 0 { ret error(wad.Path + ": COLORMAP: incomplete light maps") }
+		self.Colormap = data
+		data, e = wad.Require("PNAMES")
+		if e != nil { ret e }
+		if len(data) < 4 { ret error(wad.Path + ": PNAMES: truncated header") }
+		count = u32(data, 0)
+		if count > (len(data) - 4) / 8 { ret error(wad.Path + ": PNAMES: directory outside lump") }
+		names = new([]string)
+		for i = 0; i < count; i += 1 { append(names, name8(data, 4 + i * 8)) }
+		for lump = ["TEXTURE1", "TEXTURE2"]
+		{
+			if lump == "TEXTURE2" and wad.Find(lump) < 0 { continue }
+			data, e = wad.Require(lump); if e != nil { ret e }
+			e = self.loadTextures(data, names, lump); if e != nil { ret e }
+		}
+		ret nil
+	}
+
+	fn loadTextures(data:[]byte, names:[]string, lump:string) error
+	{
+		context = self.wad.Path + ": " + lump
+		if len(data) < 4 { ret error(context + ": truncated header") }
+		count = u32(data, 0)
+		if count == 0 or count > (len(data) - 4) / 4 { ret error(context + ": invalid texture directory") }
+		for i = 0; i < count; i += 1
+		{
+			at = u32(data, 4 + i * 4)
+			if at < 4 + count * 4 or !hasBytes(data, at, 22) { ret error(context + ": texture header outside lump") }
+			texture = new WallTexture
+			texture.Name = name8(data, at); texture.Width = u16(data, at + 12); texture.Height = u16(data, at + 14)
+			patchCount = u16(data, at + 20)
+			if texture.Width == 0 or texture.Height == 0 or texture.Width > 4096 or texture.Height > 4096 or patchCount == 0 or !hasBytes(data, at + 22, patchCount * 10)
+			{ ret error(context + "/" + texture.Name + ": invalid texture dimensions or patches") }
+			texture.Patches = new([]TexturePatch)
+			for p = 0; p < patchCount; p += 1
+			{
+				pos = at + 22 + p * 10; index = u16(data, pos + 4)
+				if index >= len(names) { ret error(context + "/" + texture.Name + ": invalid PNAMES index") }
+				part = new TexturePatch; part.X = s16(data, pos); part.Y = s16(data, pos + 2); part.Name = names[index]
+				append(texture.Patches, part)
+			}
+			// R_CheckTextureNumForName resolves the first matching texture.
+			index, exists = self.textureNames[texture.Name]
+			if !exists { self.textureNames[texture.Name] = len(self.Textures) }
+			append(self.Textures, texture)
+		}
+		ret nil
+	}
+
+	fn Patch(name:string) Patch, error
+	{
+		cached, ok = self.patches[name]; if ok { ret cached, nil }
+		data, e = self.wad.Require(name); if e != nil { ret nil, e }
+		patch, e = DecodePatch(data, self.wad.Path + ": " + name)
+		if e != nil { ret nil, e }
+		self.patches[name] = patch; ret patch, nil
+	}
+
+	fn Flat(name:string) []byte, error
+	{
+		cached, ok = self.flats[name]; if ok { ret cached, nil }
+		data, e = self.wad.Require(name); if e != nil { ret bytes(0), e }
+		if len(data) != 4096 { ret bytes(0), error(self.wad.Path + ": " + name + ": flat must contain 4096 indices") }
+		self.flats[name] = data; ret data, nil
+	}
+
+	fn Texture(name:string) WallTexture, error
+	{
+		index, ok = self.textureNames[name]
+		if !ok { ret nil, error(self.wad.Path + ": missing wall texture " + name) }
+		texture = self.Textures[index]
+		if len(texture.Pixels) != 0 { ret texture, nil }
+		pixels = bytes(texture.Width * texture.Height); mask = bytes(texture.Width * texture.Height)
+		for part = texture.Patches
+		{
+			patch, e = self.Patch(part.Name); if e != nil { ret nil, e }
+			for py = 0; py < patch.Height; py += 1
+			{
+				dy = part.Y + py; if dy < 0 or dy >= texture.Height { continue }
+				for px = 0; px < patch.Width; px += 1
+				{
+					dx = part.X + px; if dx < 0 or dx >= texture.Width { continue }
+					source = py * patch.Width + px
+					if patch.Mask[source] == 0 { continue }
+					dest = dy * texture.Width + dx; pixels[dest] = patch.Pixels[source]; mask[dest] = 1
+				}
+			}
+		}
+		texture.Pixels = pixels; texture.Mask = mask
+		ret texture, nil
+	}
+
+	fn ValidateMap(level:Map) error
+	{
+		for sector = level.Sectors
+		{
+			for name = [sector.FloorFlat, sector.CeilingFlat]
+			{
+				flat, e = self.Flat(name); if e != nil { ret e }
+			}
+		}
+		for side = level.Sides
+		{
+			for name = [side.Top, side.Bottom, side.Middle]
+			{
+				if name == "-" or name == "" { continue }
+				texture, e = self.Texture(name); if e != nil { ret e }
+			}
+		}
+		ret nil
+	}
+}

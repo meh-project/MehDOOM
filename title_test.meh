@@ -1,0 +1,34 @@
+@dot window
+@inc engine
+@inc os
+@inc test
+@impl objc NativeIndexedFrame "tests/framebuffer.m"
+extern fn NativeIndexedFrame(handle:uint64, rgba:[]byte) error
+
+fn testTitlePresentation(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD")
+	if !ok { t.skip("set MEHDOOM_TEST_IWAD for title presentation"); ret }
+	wad, e = engine.OpenWAD(path)
+	if e != nil { t.fail(e.str()); ret }
+	resources, e = new engine.Resources(wad)
+	if e != nil { t.fail(e.str()); ret }
+	patch, e = resources.Patch("TITLEPIC")
+	if e != nil { t.fail(e.str()); ret }
+	frame = new engine.Framebuffer; frame.DrawPatch(patch, patch.Left, patch.Top)
+	e = frame.Convert(resources.Palettes, 0)
+	if e != nil { t.fail(e.str()); ret }
+	app, e = new Application("Title presentation checks", 960, 720, false)
+	if e != nil { t.fail(e.str()); ret }
+	canvas, e = app.Canvas()
+	texture:Texture
+	if e == nil { texture, e = canvas.UploadPixels(320, 200, frame.RGBA) }
+	if e == nil { e = canvas.Begin(RGBA(0.0, 0.0, 0.0, 1.0)) }
+	if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, NearestSampling) }
+	if e == nil { e = canvas.Present() }
+	if e == nil { e = NativeIndexedFrame(app.handle, frame.RGBA) }
+	if e != nil { t.fail(e.str()) }
+	else { t.expect(true, "all 64,000 indexed title pixels survive palette conversion, nearest presentation and 4:3 correction") }
+	if texture != nil { texture.Close() }
+	app.Close()
+}

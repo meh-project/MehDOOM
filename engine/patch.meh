@@ -1,0 +1,100 @@
+@mod engine
+
+// Checked translation of Chocolate Doom 3.1.1 src/v_video.c patch drawing.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+// Patch owns decoded row-major indices and a separate transparency mask.
+class Patch
+{
+	Width:int64; Height:int64; Left:int64; Top:int64
+	Pixels:[]byte
+	Mask:[]byte
+}
+
+// DecodePatch checks every column, post and terminator before publishing pixels.
+fn DecodePatch(data:[]byte, context:string) Patch, error
+{
+	if len(data) < 8 { ret nil, error(context + ": truncated patch header") }
+	width = u16(data, 0); height = u16(data, 2)
+	if width == 0 or height == 0 or width > 4096 or height > 4096 or !hasBytes(data, 8, width * 4)
+	{ ret nil, error(context + ": invalid patch dimensions or column directory") }
+	out = new Patch
+	out.Width = width; out.Height = height; out.Left = s16(data, 4); out.Top = s16(data, 6)
+	out.Pixels = bytes(width * height); out.Mask = bytes(width * height)
+	for x = 0; x < width; x += 1
+	{
+		at = u32(data, 8 + x * 4)
+		if at < 8 + width * 4 or at >= len(data) { ret nil, error(context + ": patch column offset outside data") }
+		terminated = false
+		for at < len(data)
+		{
+			top = int(data[at])
+			if top == 255 { terminated = true; break }
+			if !hasBytes(data, at, 4) { ret nil, error(context + ": truncated patch post") }
+			count = int(data[at + 1])
+			if top + count > height or !hasBytes(data, at, count + 4)
+			{ ret nil, error(context + ": patch post outside dimensions or lump") }
+			for y = 0; y < count; y += 1
+			{
+				index = (top + y) * width + x
+				out.Pixels[index] = data[at + 3 + y]; out.Mask[index] = 1
+			}
+			at += count + 4
+		}
+		if !terminated { ret nil, error(context + ": unterminated patch column") }
+	}
+	ret out, nil
+}
+
+const ScreenWidth:int64 = 320
+const ScreenHeight:int64 = 200
+
+// Framebuffer reuses indexed and RGBA storage across every rendered frame.
+class Framebuffer
+{
+	Pixels:[]byte
+	RGBA:[]byte
+
+	fn init()
+	{
+		self.Pixels = bytes(ScreenWidth * ScreenHeight)
+		self.RGBA = bytes(ScreenWidth * ScreenHeight * 4)
+	}
+
+	fn Clear(index:byte)
+	{
+		for i = 0; i < len(self.Pixels); i += 1 { self.Pixels[i] = index }
+	}
+
+	fn DrawPatch(patch:Patch, x:int64, y:int64)
+	{
+		x -= patch.Left; y -= patch.Top
+		// Clip before indexing. UI patches are small; transparent posts retain
+		// the underlying framebuffer, including palette index zero.
+		for py = 0; py < patch.Height; py += 1
+		{
+			dy = y + py; if dy < 0 or dy >= ScreenHeight { continue }
+			for px = 0; px < patch.Width; px += 1
+			{
+				dx = x + px; if dx < 0 or dx >= ScreenWidth { continue }
+				source = py * patch.Width + px
+				if patch.Mask[source] != 0 { self.Pixels[dy * ScreenWidth + dx] = patch.Pixels[source] }
+			}
+		}
+	}
+
+	fn Convert(palettes:[]byte, palette:int64) error
+	{
+		if palette < 0 or palette >= len(palettes) / 768 or len(palettes) % 768 != 0
+		{ ret error("PLAYPAL: invalid palette index or data length") }
+		base = palette * 768
+		for i = 0; i < len(self.Pixels); i += 1
+		{
+			source = base + int(self.Pixels[i]) * 3; dest = i * 4
+			self.RGBA[dest] = palettes[source]; self.RGBA[dest + 1] = palettes[source + 1]
+			self.RGBA[dest + 2] = palettes[source + 2]; self.RGBA[dest + 3] = 255
+		}
+		ret nil
+	}
+}

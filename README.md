@@ -11,8 +11,10 @@ The checked WAD reader, classic map decoder, fixed-point arithmetic, binary
 angles and independent random streams are implemented. All 36 Ultimate DOOM
 and 32 DOOM II maps in the supplied classic IWADs decode successfully; 17,210
 arithmetic, random and table samples match the pinned C reference.
-This is not yet a playable game. Thinkers, software rendering, gameplay, menus,
-save/load and acceptance checks remain.
+Palette, patch, flat and wall-texture decoding, a reusable 320 × 200 indexed
+framebuffer, and GPU-safe texture updates with per-draw sampling are implemented.
+This is not yet a playable game. Thinkers, BSP world rendering, gameplay, menus,
+save/load and the full acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 
 ## Build
@@ -24,9 +26,10 @@ mehc build
 ./mehdoom -iwad "/path/to/DOOM.WAD" --check
 ```
 
-`--check` validates the selected map headlessly. Without it, the foundation
-opens a resizable 960 × 720 window; rendering is not yet implemented. Close it
-or use Command-Q to quit. Options include `-skill 1..5`, `-warp EPISODE MAP`
+`--check` validates the selected map and its textures headlessly. Without it,
+the application previews the IWAD's title screen in a resizable 960 × 720 window,
+using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
+to quit. Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
 
@@ -36,6 +39,8 @@ No game data is distributed. Keep Steam IWADs outside this repository.
 mehc test application_test.meh
 mehc test canvas_test.meh
 mehc test resize_test.meh
+mehc test framebuffer_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 ```
 
 These checks create temporary non-activating native windows. Copied framework
@@ -47,8 +52,11 @@ Headless engine checks:
 mehc test primitives_test.meh
 mehc test options_test.meh
 mehc test wad_test.meh
+mehc test resources_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
 ```
 

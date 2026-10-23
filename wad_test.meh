@@ -2,30 +2,29 @@
 @inc binary
 @inc test
 @inc os
+@inc testsupport
 
-fn makeWAD(names:[]string, payloads:[][]byte) []byte
+fn testFileSnapshot(t:test.Tester)
 {
-	size:int64 = 12
-	for data = payloads { size += len(data) }
-	data = bytes(size + len(names) * 16)
-	for i = 0; i < 4; i += 1 { data[i] = strbytes("IWAD")[i] }
-	_ = binary.PutU32LE(data, 4, len(names)); _ = binary.PutU32LE(data, 8, size)
-	offset:int64 = 12
-	for i = 0; i < len(names); i += 1
-	{
-		at = size + i * 16
-		_ = binary.PutU32LE(data, at, offset); _ = binary.PutU32LE(data, at + 4, len(payloads[i]))
-		name = strbytes(names[i])
-		for j = 0; j < len(name) and j < 8; j += 1 { data[at + 8 + j] = name[j] }
-		for j = 0; j < len(payloads[i]); j += 1 { data[offset + j] = payloads[i][j] }
-		offset += len(payloads[i])
-	}
-	ret data
+	// Exercise multiple read chunks with an asymmetric payload. Meh slices
+	// copy their elements, so reading into a sliced destination loses bytes.
+	payload = bytes(131073)
+	for i = 0; i < len(payload); i += 1 { payload[i] = byte(i % 251) }
+	data = testsupport.Archive(["PAYLOAD"], [payload])
+	file, path, e = os.CreateTemp("", "mehdoom-wad-*", 0o600)
+	if e != nil { t.fail(e.str()); ret }
+	count, e = file.write(data); closeError = file.close()
+	if e != nil or closeError != nil or count != len(data) { t.fail("write WAD fixture"); _ = os.Remove(path); ret }
+	wad, e = engine.OpenWAD(path)
+	_ = os.Remove(path)
+	if e != nil { t.fail(e.str()); ret }
+	loaded, e = wad.Require("PAYLOAD")
+	t.expect(e == nil and binary.Equal(loaded, payload), "bounded file snapshot retains bytes across all chunks")
 }
 
 fn testWAD(t:test.Tester)
 {
-	data = makeWAD(["E1M1", "TEST", "test"], [bytes(0), strbytes("first"), strbytes("last")])
+	data = testsupport.Archive(["E1M1", "TEST", "test"], [bytes(0), strbytes("first"), strbytes("last")])
 	wad, e = engine.ParseWAD(data, "test.wad")
 	if e != nil { t.fail(e.str()); ret }
 	t.expect(wad.IWAD and wad.Count() == 3, "IWAD signature and directory")
@@ -100,7 +99,7 @@ fn mapPayloads() [][]byte
 fn testInvalidMapReferences(t:test.Tester)
 {
 	names = ["E1M1", "THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS", "SSECTORS", "NODES", "SECTORS", "REJECT", "BLOCKMAP"]
-	wad, e = engine.ParseWAD(makeWAD(names, mapPayloads()), "minimal.wad")
+	wad, e = engine.ParseWAD(testsupport.Archive(names, mapPayloads()), "minimal.wad")
 	if e != nil { t.fail(e.str()); ret }
 	level, e = engine.LoadMap(wad, "E1M1")
 	t.expect(e == nil and level != nil and len(level.Reject) == 1, "minimal map with one subsector and padded REJECT")
@@ -114,7 +113,7 @@ fn testInvalidMapReferences(t:test.Tester)
 		if record == 6 { _ = binary.PutU16LE(parts[6], 0, 2) }
 		if record == 7 { parts[7] = bytes(28) }
 		if record == 10 { _ = binary.PutU16LE(parts[10], 8, 65535) }
-		wad, e = engine.ParseWAD(makeWAD(names, parts), "invalid.wad")
+		wad, e = engine.ParseWAD(testsupport.Archive(names, parts), "invalid.wad")
 		if e != nil { t.fail(e.str()); continue }
 		level, e = engine.LoadMap(wad, "E1M1")
 		t.expect(e != nil and level == nil, names[record] + " invalid reference rejected")
@@ -122,7 +121,7 @@ fn testInvalidMapReferences(t:test.Tester)
 	for record = [1, 2, 3, 4, 5, 6, 7, 8, 10]
 	{
 		parts = mapPayloads(); parts[record] = bytes(1)
-		wad, e = engine.ParseWAD(makeWAD(names, parts), "truncated.wad")
+		wad, e = engine.ParseWAD(testsupport.Archive(names, parts), "truncated.wad")
 		if e != nil { t.fail(e.str()); continue }
 		level, e = engine.LoadMap(wad, "E1M1")
 		t.expect(e != nil and level == nil, names[record] + " truncated record rejected")

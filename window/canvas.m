@@ -45,6 +45,7 @@ typedef struct { vector_float2 position, uv; vector_float4 colour; } MehVertex;
 	MehTextLayout *text;
 	int64_t compositing;
 	BOOL tintColourGlyphs;
+	int64_t sampling;
 	NSData *gradient;
 }
 @end
@@ -199,7 +200,7 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 	id<MTLRenderPipelineState> _plainPipeline, _imagePipeline, _spritePipeline;
 	id<MTLRenderPipelineState> _imageModes[MehCompositeCount], _spriteModes[MehCompositeCount], _gradientModes[MehCompositeCount], _plainModes[MehCompositeCount];
 	id<MTLLibrary> _library;
-	id<MTLSamplerState> _sampler;
+	id<MTLSamplerState> _sampler, _nearestSampler;
 	NSMutableArray *_pending, *_scene, *_flightResources, *_savedPending;
 	NSMutableDictionary *_textures;
 	NSMutableArray *_textCache;
@@ -268,6 +269,9 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 	sampler.sAddressMode=MTLSamplerAddressModeClampToEdge; sampler.tAddressMode=MTLSamplerAddressModeClampToEdge;
 	_sampler=[_device newSamplerStateWithDescriptor:sampler];
 	if (!_sampler) { return mehMetalError(@"canvas: sampler allocation",nil); }
+	sampler.minFilter=MTLSamplerMinMagFilterNearest; sampler.magFilter=MTLSamplerMinMagFilterNearest;
+	_nearestSampler=[_device newSamplerStateWithDescriptor:sampler];
+	if (!_nearestSampler) { return mehMetalError(@"canvas: nearest sampler allocation",nil); }
 	_pending=[mehClassMessage("NSMutableArray","alloc") init];
 	_scene=[mehClassMessage("NSMutableArray","alloc") init];
 	_flightResources=[mehClassMessage("NSMutableArray","alloc") init];
@@ -442,13 +446,14 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 		// Merge adjacent geometry sharing a texture without changing submission order.
 		NSMutableDictionary *last=[batches lastObject];
 		id texture=geometry->texture ?: mehClassMessage("NSNull","null");
-		if (!cmd->gradient && last && ![last objectForKey:@"gradient"] && [[last objectForKey:@"viewport"] isEqual:viewport] && [[last objectForKey:@"clip"] isEqual:clipValue] && ![last objectForKey:@"sprite"] && [last objectForKey:@"texture"]==texture && [[last objectForKey:@"mode"] longLongValue]==cmd->compositing) {
+		if (!cmd->gradient && last && ![last objectForKey:@"gradient"] && [[last objectForKey:@"viewport"] isEqual:viewport] && [[last objectForKey:@"clip"] isEqual:clipValue] && ![last objectForKey:@"sprite"] && [last objectForKey:@"texture"]==texture && [[last objectForKey:@"mode"] longLongValue]==cmd->compositing && [[last objectForKey:@"sampling"] longLongValue]==cmd->sampling) {
 			[last setObject:mehNumber([[last objectForKey:@"count"] unsignedLongLongValue]+count) forKey:@"count"];
 		} else {
 			NSMutableDictionary *batch=mehClassMessage("NSMutableDictionary","dictionary");
 			[batch setObject:mehNumber(start) forKey:@"start"]; [batch setObject:mehNumber(count) forKey:@"count"];
 			[batch setObject:texture forKey:@"texture"]; if (cmd->gradient) { [batch setObject:cmd->gradient forKey:@"gradient"]; } [batch setObject:viewport forKey:@"viewport"]; [batch setObject:clipValue forKey:@"clip"]; [batches addObject:batch];
 			[batch setObject:mehNumber(cmd->compositing) forKey:@"mode"];
+			[batch setObject:mehNumber(cmd->sampling) forKey:@"sampling"];
 		}
 	}
 	// Compile mode pipelines before starting any GPU submission.
@@ -534,6 +539,7 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 		[_arguments setAddress:sprite?_instanceBuffer.gpuAddress+start*sizeof(MehSpriteInstance):vertexBuffer.gpuAddress atIndex:0];
 
 		if (image) { [_arguments setTexture:[texture gpuResourceID] atIndex:0]; }
+		[_arguments setSamplerState:([[batch objectForKey:@"sampling"] longLongValue]==1?_nearestSampler:_sampler).gpuResourceID atIndex:0];
 		[encoder setArgumentTable:_arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
 		if (sprite) {
 			[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:count]; _spriteDrawCalls++;
@@ -695,13 +701,28 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 - (id<MTLTexture>)texture:(uint64_t)t { return [_textures objectForKey:mehNumber(t)]; }
 - (void)closeTexture:(uint64_t)t { [_textures removeObjectForKey:mehNumber(t)]; }
 - (char *)image:(uint64_t)t values:(double *)v
+{ return [self image:t values:v sampling:0]; }
+- (char *)image:(uint64_t)t values:(double *)v sampling:(int64_t)sampling
 {
+	if (sampling!=0 && sampling!=1) { return "canvas: invalid sampling mode"; }
 	id<MTLTexture> texture=[self texture:t];
 	if (!texture) { return "canvas: texture is closed or invalid"; }
 	double white[]={1,1,1,1};
 	char *e=[self draw:2 values:v colour:white];
-	if (!e) { MehCanvasCommand *cmd=[_pending lastObject]; cmd->kind=8; cmd->texture=[texture retain]; }
+	if (!e) { MehCanvasCommand *cmd=[_pending lastObject]; cmd->kind=8; cmd->texture=[texture retain]; cmd->sampling=sampling; }
 	return e;
+}
+- (char *)updateTexture:(uint64_t)t pixels:(meh_list *)pixels
+{
+	id<MTLTexture> texture=[self texture:t];
+	if (!texture) { return "canvas: texture is closed or invalid"; }
+	if (!pixels || !pixels->items || pixels->length!=(int64_t)(texture.width*texture.height*4)) {
+		return "canvas: RGBA8 update must match the existing texture dimensions";
+	}
+	char *failure=[self wait]; if (failure) { return failure; }
+	[texture replaceRegion:MTLRegionMake2D(0,0,texture.width,texture.height) mipmapLevel:0 withBytes:pixels->items bytesPerRow:texture.width*4];
+	[self setNeedsDisplay:YES];
+	return NULL;
 }
 - (char *)sprites:(meh_list *)handles geometry:(meh_list *)geometry count:(int64_t)count
 { return [self sprites:handles geometry:geometry colours:NULL modes:NULL count:count]; }
@@ -750,7 +771,7 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 - (void)dealloc
 {
 	[_device release]; [_compiler release]; [_queue release]; [_buffer release]; [_allocator release];
-	[_arguments release]; [_residency release]; [_completion release]; [_plainPipeline release]; [_imagePipeline release]; [_sampler release];
+	[_arguments release]; [_residency release]; [_completion release]; [_plainPipeline release]; [_imagePipeline release]; [_sampler release]; [_nearestSampler release];
 	[_savedPending release]; [_pending release]; [_scene release]; [_flightResources release]; [_textures release];
 	[_textCache release];
 	[_feedback release]; [_spritePipeline release]; [_instanceBuffer release];
@@ -834,6 +855,14 @@ void canvasUpload(uint64_t h,int64_t width,int64_t height,meh_list *pixels,meh_r
 char *canvasImage(uint64_t h,uint64_t texture,double x,double y,double w,double height)
 {
 	@autoreleasepool { MehCanvasView *v=mehCanvas(h); double p[]={x,y,w,height,0,0,0}; return v?[v image:texture values:p]:"canvas: invalid handle"; }
+}
+char *canvasSampledImage(uint64_t h,uint64_t texture,double x,double y,double w,double height,int64_t sampling)
+{
+	@autoreleasepool { MehCanvasView *v=mehCanvas(h); double p[]={x,y,w,height,0,0,0}; return v?[v image:texture values:p sampling:sampling]:"canvas: invalid handle"; }
+}
+char *canvasUpdate(uint64_t h,uint64_t texture,meh_list *pixels)
+{
+	@autoreleasepool { MehCanvasView *v=mehCanvas(h); return v?[v updateTexture:texture pixels:pixels]:"canvas: invalid handle"; }
 }
 void canvasTextureClose(uint64_t h,uint64_t texture) { @autoreleasepool { [mehCanvas(h) closeTexture:texture]; } }
 void canvasTextureSize(uint64_t h,uint64_t texture,meh_ret_canvasTextureSize *out)

@@ -17,6 +17,8 @@ extern fn canvasDraw(handle:uint64, kind:int64, x1:float64, y1:float64, x2:float
 extern fn canvasPresent(handle:uint64) error
 extern fn canvasUpload(handle:uint64, width:int64, height:int64, pixels:[]byte) uint64, error
 extern fn canvasImage(handle:uint64, texture:uint64, x:float64, y:float64, width:float64, height:float64) error
+extern fn canvasSampledImage(handle:uint64, texture:uint64, x:float64, y:float64, width:float64, height:float64, sampling:int64) error
+extern fn canvasUpdate(handle:uint64, texture:uint64, pixels:[]byte) error
 extern fn canvasTextureClose(handle:uint64, texture:uint64)
 extern fn canvasTextureSize(handle:uint64, texture:uint64) int64, int64
 
@@ -49,6 +51,10 @@ fn RGBA(r:float64, g:float64, b:float64, a:float64) Colour
 const ScaleContents:int64 = 0
 // ExpandCanvas preserves content size while the visible canvas grows.
 const ExpandCanvas:int64 = 1
+// LinearSampling preserves Gooey's existing image interpolation.
+const LinearSampling:int64 = 0
+// NearestSampling preserves individual indexed-framebuffer pixels.
+const NearestSampling:int64 = 1
 
 struct CanvasSize
 {
@@ -153,7 +159,13 @@ class Canvas
 	fn UploadImage(img:image.Image) Texture, error
 	{
 		if img == nil { ret nil, error("canvas: image is nil") }
-		id, e = canvasUpload(self.handle, img.Width(), img.Height(), img.Pixels())
+		ret self.UploadPixels(img.Width(), img.Height(), img.Pixels())
+	}
+
+	// UploadPixels creates owned RGBA8 storage without an intermediate Image.
+	fn UploadPixels(width:int64, height:int64, pixels:[]byte) Texture, error
+	{
+		id, e = canvasUpload(self.handle, width, height, pixels)
 		if e != nil { ret nil, e }
 		t = new Texture
 		t.handle = self.handle
@@ -188,6 +200,13 @@ class Canvas
 		if t == nil or t.handle != self.handle { ret error("canvas: invalid texture") }
 		ret canvasImage(self.handle, t.id, x, y, width, height)
 	}
+
+	// DrawImageSampled records sampling per draw, independently of other images.
+	fn DrawImageSampled(t:Texture, x:float64, y:float64, width:float64, height:float64, sampling:int64) error
+	{
+		if t == nil or t.handle != self.handle { ret error("canvas: invalid texture") }
+		ret canvasSampledImage(self.handle, t.id, x, y, width, height, sampling)
+	}
 }
 
 // Texture owns an uploaded image; retained scenes keep its GPU storage alive.
@@ -195,6 +214,8 @@ class Texture
 {
 	handle:uint64
 	id:uint64
+	// UpdatePixels waits for GPU readers before replacing the same RGBA8 storage.
+	fn UpdatePixels(pixels:[]byte) error { ret canvasUpdate(self.handle, self.id, pixels) }
 	fn Width() int64 { w, h = canvasTextureSize(self.handle, self.id); ret w }
 	fn Height() int64 { w, h = canvasTextureSize(self.handle, self.id); ret h }
 	fn FullRegion() SpriteRegion, error { ret self.Region(0, 0, self.Width(), self.Height()) }

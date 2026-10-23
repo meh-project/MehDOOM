@@ -1,0 +1,126 @@
+@inc engine
+@inc binary
+@inc os
+@inc test
+@inc testsupport
+
+fn tinyPatch() []byte
+{
+	data = bytes(29)
+	_ = binary.PutU16LE(data, 0, 2); _ = binary.PutU16LE(data, 2, 2)
+	_ = binary.PutU16LE(data, 4, 1); _ = binary.PutU16LE(data, 6, 1)
+	_ = binary.PutU32LE(data, 8, 16); _ = binary.PutU32LE(data, 12, 23)
+	posts:[]byte = [0, 2, 0, 10, 20, 0, 255, 1, 1, 0, 30, 0, 255]
+	for i = 0; i < len(posts); i += 1 { data[16 + i] = posts[i] }
+	ret data
+}
+
+fn testPatch(t:test.Tester)
+{
+	data = tinyPatch()
+	patch, e = engine.DecodePatch(data, "test patch")
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(patch.Width == 2 and patch.Height == 2 and patch.Left == 1 and patch.Top == 1, "patch dimensions and signed anchor offsets")
+	t.expect(patch.Pixels[0] == 10 and patch.Pixels[2] == 20 and patch.Pixels[3] == 30 and patch.Mask[1] == 0, "column posts become row-major pixels with transparency")
+	for size = [0, 7, 15, 28]
+	{
+		bad, e = engine.DecodePatch(data[0:size], "truncated patch"); t.expect(e != nil and bad == nil, "reject truncated patch data")
+	}
+	for field = [0, 2, 8, 12]
+	{
+		broken = binary.Clone(data)
+		_ = binary.PutU32LE(broken, field, 0xffffffff)
+		bad, e = engine.DecodePatch(broken, "bad patch"); t.expect(e != nil and bad == nil, "reject invalid dimensions or column offsets")
+	}
+	broken = binary.Clone(data); broken[17] = 3
+	bad, e = engine.DecodePatch(broken, "bad post"); t.expect(e != nil, "reject post beyond patch height")
+	frame = new engine.Framebuffer; frame.Clear(99); frame.DrawPatch(patch, 1, 1)
+	t.expect(frame.Pixels[0] == 10 and frame.Pixels[1] == 99 and frame.Pixels[320] == 20 and frame.Pixels[321] == 30, "anchor-aware drawing preserves transparent background")
+	frame.Clear(99); frame.DrawPatch(patch, 0, 0)
+	t.expect(frame.Pixels[0] == 30 and frame.Pixels[1] == 99, "clip negative patch coordinates")
+	frame.DrawPatch(patch, 320, 200)
+	t.expect(frame.Pixels[63999] == 10, "clip bottom and right patch edges")
+	palettes = bytes(1536)
+	for i = 0; i < 256; i += 1 { palettes[i * 3] = byte(i); palettes[768 + i * 3 + 2] = byte(i) }
+	e = frame.Convert(palettes, 0)
+	t.expect(e == nil and frame.RGBA[0] == 30 and frame.RGBA[2] == 0 and frame.RGBA[3] == 255, "palette conversion into reusable opaque RGBA storage")
+	e = frame.Convert(palettes, 1)
+	t.expect(e == nil and frame.RGBA[0] == 0 and frame.RGBA[2] == 30, "active palette changes without redrawing indices")
+	t.expect(frame.Convert(palettes, 2) != nil and frame.Convert(bytes(767), 0) != nil, "reject invalid palette or truncated palette data")
+}
+
+fn testClassicResources(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD")
+	if !ok { t.skip("set MEHDOOM_TEST_IWAD for classic resource decoding"); ret }
+	wad, e = engine.OpenWAD(path)
+	if e != nil { t.fail(e.str()); ret }
+	resources, e = new engine.Resources(wad)
+	if e != nil { t.fail(e.str()); ret }
+	for texture = resources.Textures
+	{
+		decoded, e = resources.Texture(texture.Name)
+		if e != nil { t.fail(e.str()); ret }
+		t.expect(len(decoded.Pixels) == decoded.Width * decoded.Height, texture.Name + " wall composite")
+	}
+	for name = ["TITLEPIC", "STBAR", "M_DOOM", "M_NEWG", "M_LOADG", "M_SAVEG"]
+	{
+		patch, e = resources.Patch(name)
+		if e != nil { t.fail(e.str()); ret }
+		t.expect(len(patch.Pixels) > 0, name + " UI patch")
+	}
+	for i = 0; i < wad.Count(); i += 1
+	{
+		entry, e = wad.Entry(i)
+		if e != nil { t.fail(e.str()); ret }
+		name = entry.Name
+		isMap = len(name) == 4 and name[0] == 69 and name[2] == 77
+		if len(name) == 5 and name[0:3] == "MAP" { isMap = true }
+		if !isMap { continue }
+		level, e = engine.LoadMap(wad, name)
+		if e == nil { e = resources.ValidateMap(level) }
+		if e != nil { t.fail(e.str()); ret }
+		t.expect(true, name + " flats and wall texture references")
+	}
+}
+
+fn resourcePayloads() [][]byte
+{
+	pnames = bytes(12); _ = binary.PutU32LE(pnames, 0, 1)
+	for i = 0; i < 5; i += 1 { pnames[4 + i] = strbytes("PATCH")[i] }
+	textures = bytes(40); _ = binary.PutU32LE(textures, 0, 1); _ = binary.PutU32LE(textures, 4, 8)
+	for i = 0; i < 4; i += 1 { textures[8 + i] = strbytes("WALL")[i] }
+	_ = binary.PutU16LE(textures, 20, 2); _ = binary.PutU16LE(textures, 22, 2)
+	_ = binary.PutU16LE(textures, 28, 1)
+	ret [bytes(768), bytes(34 * 256), pnames, textures, tinyPatch()]
+}
+
+fn testResourceBounds(t:test.Tester)
+{
+	names = ["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "PATCH"]
+	parts = resourcePayloads()
+	wad, e = engine.ParseWAD(testsupport.Archive(names, parts), "textures.wad")
+	if e != nil { t.fail(e.str()); ret }
+	resources, e = new engine.Resources(wad)
+	if e != nil { t.fail(e.str()); ret }
+	texture, e = resources.Texture("WALL")
+	t.expect(e == nil and texture.Width == 2 and texture.Height == 2 and texture.Pixels[0] == 10 and texture.Pixels[3] == 30 and texture.Mask[1] == 0, "compose wall patch with a separate transparency mask")
+	cached, e = resources.Texture("WALL"); t.expect(e == nil and cached == texture, "reuse decoded wall storage")
+	missing, e = resources.Texture("MISSING"); t.expect(e != nil, "report missing named wall texture")
+	for record = [0, 1, 2, 3]
+	{
+		parts = resourcePayloads(); parts[record] = bytes(1)
+		wad, e = engine.ParseWAD(testsupport.Archive(names, parts), "truncated.wad")
+		if e != nil { t.fail(e.str()); continue }
+		resources, e = new engine.Resources(wad)
+		t.expect(e != nil, names[record] + " truncated data rejected")
+	}
+	for field = [4, 20, 28, 34]
+	{
+		parts = resourcePayloads(); _ = binary.PutU32LE(parts[3], field, 0xffffffff)
+		wad, e = engine.ParseWAD(testsupport.Archive(names, parts), "invalid-texture.wad")
+		if e != nil { t.fail(e.str()); continue }
+		resources, e = new engine.Resources(wad)
+		t.expect(e != nil, "reject invalid texture offsets, dimensions, patch count or PNAMES index")
+	}
+}

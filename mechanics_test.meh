@@ -1,6 +1,7 @@
 @testinc engine
 @inc testsupport
 @inc test
+@inc os
 
 fn testWalkingAndSliding(t:test.Tester)
 {
@@ -89,4 +90,64 @@ fn testDoorSwitch(t:test.Tester)
 	t.expect(renderer.sides[line.Front].Top.Name == "SW2TEST", "renderer refreshes a changed switch texture")
 	for i = 0; i < 35; i += 1 { _ = session.Tick(new engine.TicInput) }
 	t.expect(level.Sides[line.Front].Top == "SW1TEST", "repeatable switch restores its texture after one second")
+	e = renderer.Render(session.Player.Camera()); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.sides[line.Front].Top.Name == "SW1TEST", "renderer refreshes the restored button texture")
+}
+
+fn testCrossingDoorTrigger(t:test.Tester)
+{
+	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	sector = level.Sectors[1]; sector.Tag = 42; level.Sectors[1] = sector
+	a = new engine.Vertex; a.X = -32 * engine.FracUnit; a.Y = -256 * engine.FracUnit
+	b = a; b.Y = 256 * engine.FracUnit; append(level.Vertices, a); append(level.Vertices, b)
+	trigger = new engine.Line; trigger.V1 = 6; trigger.V2 = 7; trigger.Flags = 4
+	trigger.Front = 0; trigger.Back = 0; trigger.Special = 2; trigger.Tag = 42; append(level.Lines, trigger)
+	session = new engine.Session(level, new engine.Tables)
+	input = new engine.TicInput; input.Forward = 1
+	for i = 0; i < 100; i += 1 { _ = session.Tick(input) }
+	t.expect(level.Lines[7].Special == 0 and level.Sectors[1].Ceiling == 124 * engine.FracUnit, "crossing a W1 door trigger opens the tagged sector once")
+	t.expect(session.Player.X > 16 * engine.FracUnit, "player passes through the triggered door when it has opened")
+}
+
+fn testCampaignMechanics(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign mechanics"); ret }
+	wad, e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }
+	game, e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level, e = engine.LoadMap(wad, name); if e != nil { t.fail(e.str()); ret }
+	session = new engine.Session(level, new engine.Tables); opened = false
+	for i = 0; i < len(level.Lines); i += 1
+	{
+		line = level.Lines[i]
+		if line.Special != 1 or line.Back < 0 { continue }
+		back = level.Sides[line.Back].Sector
+		if level.Sectors[back].Ceiling > level.Sectors[back].Floor { continue }
+		a = level.Vertices[line.V1]; b = level.Vertices[line.V2]
+		angle = session.tables.PointAngle(a.X, a.Y, b.X, b.Y)
+		x = (a.X + b.X) / 2 + 48 * session.tables.Cos(angle - engine.Angle90)
+		y = (a.Y + b.Y) / 2 + 48 * session.tables.Sin(angle - engine.Angle90)
+		sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(x, y))]
+		if !session.collision.Check(x, y, sector.Floor).Fits { continue }
+		facing = engine.Angle(angle + engine.Angle90)
+		if session.collision.UseTarget(x, y, 64 * session.tables.Cos(facing), 64 * session.tables.Sin(facing)) != i { continue }
+		p = session.Player; p.X = x; p.Y = y; p.Z = sector.Floor; p.Floor = sector.Floor; p.Ceiling = sector.Ceiling; p.ViewZ = p.Z + 41 * engine.FracUnit; p.Angle = facing
+		use = new engine.TicInput; use.Use = true; old = level.Sectors[back].Ceiling
+		_ = session.Tick(use)
+		for tick = 0; tick < 40; tick += 1 { _ = session.Tick(new engine.TicInput) }
+		opened = level.Sectors[back].Ceiling > old; break
+	}
+	t.expect(opened, name + " manual door opens from a reachable front-side use position")
+	distance:int64 = 0
+	for tick = 0; tick < 420; tick += 1
+	{
+		input = new engine.TicInput; input.Run = (tick / 105) % 2 == 0
+		if tick % 105 < 70 { input.Forward = 1 } else { input.Turn = 1 }
+		input.Use = tick % 70 == 0
+		oldx = session.Player.X; oldy = session.Player.Y; _ = session.Tick(input)
+		distance += engine.absolute(session.Player.X - oldx) + engine.absolute(session.Player.Y - oldy)
+		check = session.collision.Check(session.Player.X, session.Player.Y, session.Player.Z)
+		if !check.Fits { t.fail(format("{}: player left walkable space at tick {}", name, tick)); ret }
+	}
+	t.expect(distance > 128 * engine.FracUnit, name + " deterministic walking, running, turning and use remain within walkable geometry")
 }

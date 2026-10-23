@@ -73,6 +73,7 @@ mehc test resources_test.meh
 mehc test renderer_test.meh
 mehc test mechanics_test.meh
 mehc test input_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh

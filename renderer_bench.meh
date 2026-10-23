@@ -30,4 +30,17 @@ fn benchWorld(b:benchmark.Bench)
 	}
 	elapsed = b.stop()
 	println("{}: {:.2f} ms/frame, {:.1f} frames/s (headless rendering and palette conversion)", name, float(elapsed) / 175000000.0, 175000000000.0 / float(elapsed))
+	session = new engine.Session(level, renderer.Projection.Tables)
+	b.step(name + ": 175 ticks + views + RGBA")
+	for i = 0; i < 175; i += 1
+	{
+		input = new engine.TicInput; input.Run = true
+		if i % 70 < 50 { input.Forward = 1 } else { input.Turn = 1 }
+		input.Use = i % 35 == 0
+		_ = session.Tick(input); e = renderer.Render(session.Player.Camera())
+		if e == nil { e = renderer.Frame.Convert(resources.Palettes, 0) }
+		if e != nil { eprintln(e.str()); exit(1) }
+	}
+	elapsed = b.stop()
+	println("{}: {:.2f} ms/tick with movement, collision, use, rendering and palette conversion (GPU excluded)", name, float(elapsed) / 175000000.0)
 }

@@ -65,7 +65,7 @@ class Session
 		}
 		after = self.Player.Camera()
 		self.Time += 1
-		ret dirty or before.X != after.X or before.Y != after.Y or before.Z != after.Z or before.Angle != after.Angle
+		ret dirty or before.X != after.X or before.Y != after.Y or before.Z != after.Z or before.Angle != after.Angle or before.Pitch != after.Pitch
 	}
 
 	fn use() bool

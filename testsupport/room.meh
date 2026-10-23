@@ -51,7 +51,17 @@ fn Room() engine.Map, engine.Resources, error
 	}
 	floor = bytes(4096); ceiling = bytes(4096); floor2 = bytes(4096); ceiling2 = bytes(4096)
 	for i = 0; i < 4096; i += 1 { floor[i] = 10; ceiling[i] = 20; floor2[i] = 40; ceiling2[i] = 50 }
-	data = Archive(["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL", "FLOOR2", "CEIL2", "TITLEPIC"], [palette, colours, pnames, textures, patch, floor, ceiling, floor2, ceiling2, patch])
+	lumpNames = ["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL", "FLOOR2", "CEIL2", "TITLEPIC"]
+	payloads = [palette, colours, pnames, textures, patch, floor, ceiling, floor2, ceiling2, patch]
+	menuPatch = bytes(50); _ = binary.PutU16LE(menuPatch, 0, 3); _ = binary.PutU16LE(menuPatch, 2, 5)
+	for x = 0; x < 3; x += 1
+	{
+		at = 20 + x * 10; _ = binary.PutU32LE(menuPatch, 8 + x * 4, at); menuPatch[at + 1] = 5; menuPatch[at + 9] = 255
+		for y = 0; y < 5; y += 1 { menuPatch[at + 3 + y] = 200 }
+	}
+	for name = ["M_DOOM", "M_NGAME", "M_OPTION", "M_QUITG", "M_SKULL1", "M_SKULL2", "M_OPTTTL"] { append(lumpNames, name); append(payloads, menuPatch) }
+	for code = 33; code <= 95; code += 1 { append(lumpNames, "STCFN0" + code.str()); append(payloads, menuPatch) }
+	data = Archive(lumpNames, payloads)
 	wad, e = engine.ParseWAD(data, "synthetic-room.wad"); if e != nil { ret level, nil, e }
 	resources, e = new engine.Resources(wad); ret level, resources, e
 }

@@ -1,0 +1,79 @@
+@mod app
+@inc os
+@inc strings
+@inc engine
+
+// Settings holds versioned local preferences; gameplay state is stored separately.
+class Settings
+{
+	FreeLook:bool
+	InvertMouse:bool
+	AlwaysRun:bool
+	ShowFPS:bool
+	Fullscreen:bool
+	Sensitivity:int64
+	fn init() { self.FreeLook = true; self.Sensitivity = 5 }
+	fn Encode() string
+	{
+		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity)
+	}
+	fn Save(path:string) error
+	{
+		e = os.Mkdirall(os.Dir(path), 0o700); if e != nil { ret error(path + ": " + e.str()) }
+		file, temporary, e = os.CreateTemp(os.Dir(path), ".settings-*", 0o600)
+		if e != nil { ret error(path + ": " + e.str()) }
+		data = strbytes(self.Encode()); at:int64 = 0
+		for at < len(data) and e == nil
+		{
+			count, writeError = file.write(data[at:len(data)]); e = writeError
+			if e == nil and count <= 0 { e = error("incomplete settings write") }; at += count
+		}
+		if e == nil { e = file.flush() }; closeError = file.close(); if e == nil { e = closeError }
+		if e == nil { e = os.Rename(temporary, path) }
+		if e != nil { _ = os.Remove(temporary); ret error(path + ": " + e.str()) }
+		ret nil
+	}
+}
+
+fn settingBit(value:bool) int64 { if value { ret 1 }; ret 0 }
+
+// SettingsPath keeps preferences under Application Support, separated by IWAD.
+fn SettingsPath(wad:engine.WAD) string, error
+{
+	home, e = os.Home(); if e != nil { ret "", e }
+	ret os.PathJoin(home, "Library/Application Support/MehDOOM/" + wad.Identity() + "/settings.cfg"), nil
+}
+
+// ParseSettings rejects malformed values before applying any preferences.
+fn ParseSettings(data:string) Settings, error
+{
+	out = new Settings; lines = strings.Split(data, "\n")
+	if len(lines) == 0 or lines[0] != "mehdoom-settings 1" { ret nil, error("unsupported settings version") }
+	if len(data) > 4096 { ret nil, error("settings file is too large") }
+	for i = 1; i < len(lines); i += 1
+	{
+		line = strings.Trim(lines[i]); if line == "" { continue }
+		parts = strings.Split(line, " "); if len(parts) != 2 { ret nil, error("malformed setting: " + line) }
+		value, ok = parseInt(parts[1]); if !ok { ret nil, error("invalid setting value: " + line) }
+		if parts[0] == "sensitivity"
+		{
+			if value < 1 or value > 20 { ret nil, error("mouse sensitivity must be between 1 and 20") }; out.Sensitivity = value; continue
+		}
+		if value != 0 and value != 1 { ret nil, error("toggle must be 0 or 1: " + line) }
+		if parts[0] == "free_look" { out.FreeLook = value == 1 }
+		else if parts[0] == "invert_mouse" { out.InvertMouse = value == 1 }
+		else if parts[0] == "always_run" { out.AlwaysRun = value == 1 }
+		else if parts[0] == "show_fps" { out.ShowFPS = value == 1 }
+		else if parts[0] == "fullscreen" { out.Fullscreen = value == 1 }
+		else { ret nil, error("unknown setting: " + parts[0]) }
+	}
+	ret out, nil
+}
+
+// LoadSettings returns defaults for a missing file and reports invalid files.
+fn LoadSettings(path:string) Settings, error
+{
+	defaults = new Settings; if !os.Exists(path) { ret defaults, nil }
+	data, e = os.Readfile(path); if e != nil { ret defaults, error(path + ": " + e.str()) }
+	settings, e = ParseSettings(data); if e != nil { ret defaults, error(path + ": " + e.str()) }; ret settings, nil
+}

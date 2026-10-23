@@ -39,6 +39,7 @@ class Renderer
 	level:Map; resources:Resources; sides:[]RenderSide
 	sky:WallTexture
 	view:Camera
+	centerY:int64
 	ceilingClip:[]int64; floorClip:[]int64; solid:[]byte
 	stack:[]int64; boxCoords:[]int64
 	planes:[]Visplane; planeCount:int64
@@ -51,7 +52,7 @@ class Renderer
 	fn init(level:Map, resources:Resources, skyName:string) error
 	{
 		self.level = level; self.resources = resources
-		self.Frame = new Framebuffer; self.Projection = new Projection
+		self.Frame = new Framebuffer; self.Projection = new Projection; self.centerY = 100
 		self.ceilingClip = integers(320, -1); self.floorClip = integers(320, 200); self.solid = bytes(320)
 		self.stack = integers(len(level.Nodes) + 2, 0)
 		self.spanStart = integers(200, 0); self.cachedHeight = integers(200, -1)
@@ -75,6 +76,12 @@ class Renderer
 	{
 		e = self.refreshSides(); if e != nil { ret e }
 		self.view = view; self.view.Angle = Angle(view.Angle)
+		centre = 100 + (clamp(view.Pitch, -50 * FracUnit, 50 * FracUnit) >> 16)
+		if centre != self.centerY
+		{
+			self.centerY = centre
+			for y = 0; y < 200; y += 1 { self.Projection.YSlope[y] = FixedDiv(160 * FracUnit, absolute((y - centre) * FracUnit + FracUnit / 2)) }
+		}
 		self.Frame.Clear(0); self.planeCount = 0; self.maskedCount = 0
 		self.VisitedSubsectors = 0; self.DrawnRanges = 0
 		for x = 0; x < 320; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = 200; self.solid[x] = 0 }

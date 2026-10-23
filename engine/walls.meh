@@ -94,11 +94,11 @@ extend class Renderer
 		if front.Floor >= view.Z or floor < 0 { markFloor = false }
 		if (front.Ceiling <= view.Z and front.CeilingFlat != "F_SKY1") or ceiling < 0 { markCeiling = false }
 		worldTop = worldTop >> 4; worldBottom = worldBottom >> 4
-		topStep = -FixedMul(step, worldTop); topFrac = Fixed((100 * FracUnit >> 4) - FixedMul(worldTop, scale))
-		bottomStep = -FixedMul(step, worldBottom); bottomFrac = Fixed((100 * FracUnit >> 4) - FixedMul(worldBottom, scale))
+		topStep = -FixedMul(step, worldTop); topFrac = Fixed((self.centerY * FracUnit >> 4) - FixedMul(worldTop, scale))
+		bottomStep = -FixedMul(step, worldBottom); bottomFrac = Fixed((self.centerY * FracUnit >> 4) - FixedMul(worldBottom, scale))
 		worldHigh = worldHigh >> 4; worldLow = worldLow >> 4
-		pixHigh = Fixed((100 * FracUnit >> 4) - FixedMul(worldHigh, scale)); highStep = -FixedMul(step, worldHigh)
-		pixLow = Fixed((100 * FracUnit >> 4) - FixedMul(worldLow, scale)); lowStep = -FixedMul(step, worldLow)
+		pixHigh = Fixed((self.centerY * FracUnit >> 4) - FixedMul(worldHigh, scale)); highStep = -FixedMul(step, worldHigh)
+		pixLow = Fixed((self.centerY * FracUnit >> 4) - FixedMul(worldLow, scale)); lowStep = -FixedMul(step, worldLow)
 		if markFloor { floor = self.checkPlane(floor, start, stop) }
 		if markCeiling { ceiling = self.checkPlane(ceiling, start, stop) }
 		for x = start; x <= stop; x += 1
@@ -160,7 +160,7 @@ extend class Renderer
 		top = clamp(top, 0, 200); bottom = clamp(bottom, -1, 199)
 		if bottom < top { ret }
 		step = 0xffffffff / scale
-		frac = Fixed(mid + (top - 100) * step)
+		frac = Fixed(mid + (top - self.centerY) * step)
 		column = column & texture.WidthMask; colours = self.resources.Colormap
 		for y = top; y <= bottom; y += 1
 		{
@@ -182,7 +182,7 @@ extend class Renderer
 			wall = self.masked[i]; scale = wall.Scale
 			for x = wall.Start; x <= wall.Stop; x += 1
 			{
-				topScreen = Fixed(100 * FracUnit - FixedMul(wall.Mid, scale))
+				topScreen = Fixed(self.centerY * FracUnit - FixedMul(wall.Mid, scale))
 				top = (topScreen + FracUnit - 1) >> 16
 				bottom = (topScreen + scale * wall.Texture.Height - 1) >> 16
 				if top <= wall.Top[x] { top = wall.Top[x] + 1 }

@@ -122,6 +122,20 @@ fn testFullBrightSky(t:test.Tester)
 	t.expect(renderer.Frame.Pixels[100 * 320 + 160] == 255, "walls continue to use sector and distance lighting")
 }
 
+fn testLookProjection(t:test.Tester)
+{
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	view = engine.PlayerStartCamera(level); e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	baseline = binary.Clone(renderer.Frame.Pixels)
+	view.Pitch = 20 * engine.FracUnit; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[50 * 320 + 160] == 20 and baseline[50 * 320 + 160] != 20, "looking up reveals more ceiling")
+	view.Pitch = -20 * engine.FracUnit; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[110 * 320 + 160] == 10 and baseline[110 * 320 + 160] != 10, "looking down reveals more floor")
+	view.Pitch = 0; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(binary.Equal(baseline, renderer.Frame.Pixels), "classic projection restores every original pixel")
+}
+
 fn dumpFrame(frame:engine.Framebuffer, palettes:[]byte, path:string) error
 {
 	e = frame.Convert(palettes, 0); if e != nil { ret e }

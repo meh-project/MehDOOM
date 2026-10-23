@@ -1,0 +1,30 @@
+@inc app
+@inc os
+@inc test
+
+fn testSettingsFormat(t:test.Tester)
+{
+	settings = new app.Settings; settings.InvertMouse = true; settings.AlwaysRun = true; settings.ShowFPS = true; settings.Fullscreen = true; settings.Sensitivity = 17
+	loaded, e = app.ParseSettings(settings.Encode())
+	t.expect(e == nil and loaded.Encode() == settings.Encode(), "all settings round-trip through the versioned format")
+	for invalid = ["", "mehdoom-settings 2\n", "mehdoom-settings 1\nsensitivity 0\n", "mehdoom-settings 1\nsensitivity 21\n", "mehdoom-settings 1\nfree_look 2\n", "mehdoom-settings 1\nunknown 1\n", "mehdoom-settings 1\nshow_fps nope\n"]
+	{
+		loaded, e = app.ParseSettings(invalid); t.expect(e != nil and loaded == nil, "reject malformed settings without applying a partial configuration")
+	}
+}
+
+fn testSettingsFiles(t:test.Tester)
+{
+	file, path, e = os.CreateTemp("", "mehdoom-settings-*", 0o600); if e != nil { t.fail(e.str()); ret }; _ = file.close(); _ = os.Remove(path)
+	loaded, e = app.LoadSettings(path); t.expect(e == nil and loaded.FreeLook and loaded.Sensitivity == 5, "missing settings use defaults")
+	settings = new app.Settings; settings.Sensitivity = 11
+	e = settings.Save(path); if e != nil { t.fail(e.str()); ret }
+	loaded, e = app.LoadSettings(path); t.expect(e == nil and loaded.Sensitivity == 11, "save and reload local preferences")
+	settings.Sensitivity = 3; settings.FreeLook = false; e = settings.Save(path)
+	loaded, e = app.LoadSettings(path); t.expect(e == nil and loaded.Sensitivity == 3 and !loaded.FreeLook, "atomic replacement updates existing preferences")
+	e = os.Writefile(path, "broken settings"); loaded, e = app.LoadSettings(path)
+	t.expect(e != nil and loaded.Sensitivity == 5, "invalid files return defaults and an actionable error")
+	e = settings.Save(os.PathJoin(path, "settings.cfg")); t.expect(e != nil, "report an unwritable destination")
+	data, e = os.Readfile(path); t.expect(e == nil and data == "broken settings", "failed save preserves the existing destination")
+	_ = os.Remove(path)
+}

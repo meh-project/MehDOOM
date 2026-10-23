@@ -31,7 +31,7 @@ fn testTitlePresentation(t:test.Tester)
 	if e == nil { e = preview.Draw(canvas, texture) }
 	if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
 	if e != nil { t.fail(e.str()) }
-	else { t.expect(true, "all 64,000 indexed title pixels survive palette conversion, nearest presentation and 4:3 correction") }
+	else { t.expect(true, "title and menu pixels survive palette conversion, nearest presentation and 4:3 correction") }
 	mapPixels = bytes(0)
 	for key = [36, 123, 124, 53]
 	{
@@ -51,7 +51,36 @@ fn testTitlePresentation(t:test.Tester)
 		if key == 36 { mapPixels = binary.Clone(preview.Frame.Pixels); t.expect(preview.Frame != title, "Enter opens the selected map") }
 		if key == 123 { t.expect(!binary.Equal(mapPixels, preview.Frame.Pixels), "left changes the camera view") }
 		if key == 124 { t.expect(binary.Equal(mapPixels, preview.Frame.Pixels), "right restores the original view exactly") }
-		if key == 53 { t.expect(preview.Frame == title, "Escape restores the complete title") }
+		if key == 53 { t.expect(preview.Menu.Screen == app.MenuMain and !preview.WantsCapture(), "Escape opens the menu and releases capture") }
+	}
+	if e == nil
+	{
+		for key = [125, 125, 36]
+		{
+			event = new Event; event.Kind = KeyDown; event.Code = uint64(key); changed, e = preview.Handle(event)
+			if e != nil { break }
+		}
+		if e == nil { e = preview.Draw(canvas, texture) }
+		if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
+		if e != nil { t.fail(e.str()) }
+		else { t.expect(preview.Menu.Screen == app.MenuSettings, "settings menu survives native presentation") }
+	}
+	if e == nil
+	{
+		for key = [53, 36]
+		{
+			event = new Event; event.Kind = KeyDown; event.Code = uint64(key); changed, e = preview.Handle(event)
+			if e != nil { break }
+		}
+		before = binary.Clone(preview.Frame.Pixels)
+		motion = new Event; motion.Kind = RelativeMotion; motion.RelativeX = 30.0; motion.RelativeY = -20.0
+		if e == nil { changed, e = preview.Handle(motion) }
+		frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0
+		if e == nil { changed, e = preview.Handle(frame) }
+		if e == nil { e = preview.Draw(canvas, texture) }
+		if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
+		if e != nil { t.fail(e.str()) }
+		else { t.expect(!binary.Equal(before, preview.Frame.Pixels), "horizontal and vertical mouse look update the presented view") }
 	}
 	if texture != nil { texture.Close() }
 	application.Close()

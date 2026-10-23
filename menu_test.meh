@@ -1,0 +1,55 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@impl objc windowOpen "window/window.m"
+
+fn menuKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+
+fn testMenuNavigation(t:test.Tester)
+{
+	settings = new app.Settings; menu = new app.Menu(settings)
+	action, changed = menu.Handle(menuKey(125)); action, changed = menu.Handle(menuKey(36))
+	t.expect(menu.Screen == app.MenuSettings, "main menu opens settings")
+	for row = [0,1,3,5] { menu.Selected = row; action, changed = menu.Handle(menuKey(36)); t.expect(action == app.ActionSetting and changed, "toggle reports a settings change") }
+	t.expect(!settings.FreeLook and settings.InvertMouse and settings.AlwaysRun and settings.ShowFPS, "toggles modify the live configuration")
+	menu.Selected = 2
+	for i = 0; i < 30; i += 1 { action, changed = menu.Handle(menuKey(124)) }
+	t.expect(settings.Sensitivity == 20, "upper sensitivity bound")
+	for i = 0; i < 30; i += 1 { action, changed = menu.Handle(menuKey(123)) }
+	t.expect(settings.Sensitivity == 1, "lower sensitivity bound")
+	menu.Selected = 4; action, changed = menu.Handle(menuKey(36)); t.expect(action == app.ActionSetting and menu.ToggleFullscreen, "fullscreen requests a native transition")
+	event = new Event; event.Kind = MouseMoved; event.X = 60.0 / 320.0; event.Y = 135.0 / 320.0
+	action, changed = menu.Handle(event); t.expect(changed and menu.Selected == 5, "pointer hover selects the settings row")
+	event.Kind = MouseDown; action, changed = menu.Handle(event); t.expect(action == app.ActionSetting and !settings.ShowFPS, "pointer click toggles the row")
+	action, changed = menu.Handle(menuKey(53)); t.expect(menu.Screen == app.MenuMain, "Escape returns to main menu")
+	menu.Selected = 2; action, changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuQuit, "quit confirmation")
+	action, changed = menu.Handle(menuKey(45)); t.expect(menu.Screen == app.MenuMain and action == app.ActionNone, "N cancels quit")
+	menu.Selected = 2; action, changed = menu.Handle(menuKey(36)); action, changed = menu.Handle(menuKey(16)); t.expect(action == app.ActionQuit, "Y confirms quit")
+	event.X = 220.0 / 320.0; event.Y = 110.0 / 320.0; action, changed = menu.Handle(event)
+	t.expect(menu.Screen == app.MenuMain and action == app.ActionNone, "pointer cancels confirmation")
+	menu.Selected = 2; action, changed = menu.Handle(menuKey(36)); event.X = 80.0 / 320.0; action, changed = menu.Handle(event)
+	t.expect(action == app.ActionQuit, "pointer confirms quit")
+}
+
+fn testMenuPauseAndRestart(t:test.Tester)
+{
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	game = new engine.Game; preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret }
+	changed, e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(), "new game closes the menu and requests capture")
+	preview.session.Player.X = 100 * engine.FracUnit
+	sector = preview.world.level.Sectors[0]; sector.Ceiling = 100 * engine.FracUnit; preview.world.level.Sectors[0] = sector
+	changed, e = preview.Handle(menuKey(53)); if e != nil { t.fail(e.str()); ret }
+	time = preview.session.Time; frame = new Event; frame.Kind = Frame; frame.Delta = 0.1; changed, e = preview.Handle(frame)
+	t.expect(preview.session.Time == time and !preview.WantsCapture(), "menu pauses the world and releases capture")
+	preview.Menu.Selected = 1; changed, e = preview.Handle(menuKey(36)); t.expect(preview.Menu.Screen == app.MenuRestart, "restart confirmation")
+	changed, e = preview.Handle(menuKey(16)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.Player.X == 0 and preview.world.level.Sectors[0].Ceiling == 128 * engine.FracUnit, "restart restores the initial player and world records")
+	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(), "restart resumes capture")
+	preview.session.Player.Pitch = 30 * engine.FracUnit
+	changed, e = preview.Handle(menuKey(53)); preview.Menu.Selected = 2; changed, e = preview.Handle(menuKey(36))
+	changed, e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
+	t.expect(!preview.Settings.FreeLook and preview.session.Player.Pitch == 0 and preview.SettingsDirty, "disabling free look centres the view and schedules persistence")
+}

@@ -32,12 +32,20 @@ fn main()
 	}
 	preview, e = new app.Preview(level, resources, game)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	settingsPath, pathError = app.SettingsPath(wad)
+	if pathError != nil { eprintln("mehdoom: " + pathError.str()) }
+	else
+	{
+		settings, settingsError = app.LoadSettings(settingsPath)
+		if settingsError != nil { eprintln("mehdoom: " + settingsError.str()) }; preview.Configure(settings)
+	}
 	app, e = new Application("MehDOOM — renderer preview", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
 	canvas, e = app.Canvas()
 	texture:Texture
 	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
 	if e == nil { e = preview.Draw(canvas, texture) }
+	if e == nil and preview.Settings.Fullscreen { e = app.ToggleFullscreen() }
 	if e == nil { e = app.StartFrames() }
 	if e != nil { eprintln("mehdoom: " + e.str()); app.Close(); exit(1) }
 	for
@@ -45,6 +53,20 @@ fn main()
 		event = app.Next()
 		if event.Kind == WindowClosed { _, _ = preview.Handle(event); texture.Close(); app.Close(); ret }
 		changed, e = preview.Handle(event)
+		if e == nil
+		{
+			platformChanged, platformError = preview.SyncPlatform(app); changed = changed or platformChanged
+			if platformError != nil { eprintln("mehdoom: " + platformError.str()) }
+			if preview.SettingsDirty
+			{
+				preview.SettingsDirty = false
+				if settingsPath != ""
+				{
+					saveError = preview.Settings.Save(settingsPath)
+					if saveError != nil { eprintln("mehdoom: " + saveError.str()); preview.Menu.Status = "SETTINGS SAVE FAILED" }
+				}
+			}
+		}
 		if e == nil and changed { e = preview.Draw(canvas, texture) }
 		if e != nil { eprintln("mehdoom: " + e.str()); texture.Close(); app.Close(); exit(1) }
 	}

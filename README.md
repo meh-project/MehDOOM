@@ -19,10 +19,12 @@ spans match 23,787 samples from the pinned C renderer routines.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Manual doors, tagged door switches and crossing-triggered doors update the
-world through stable sector thinker indices. A six-second movement sequence
+world through stable sector thinker indices. Mouse turning and optional vertical
+free look, a DOOM-style main menu and persistent settings are available.
+A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 This is not yet a complete game. Sprites, combat, key/pickup collection, other
-map specials, campaign progression, menus, save/load and acceptance checks remain.
+map specials, campaign progression, save/load and acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 
 ## Build
@@ -38,13 +40,24 @@ mehc build
 the application previews the IWAD's title screen in a resizable 960 × 720 window,
 using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
 to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
-Press Enter to enter the selected map from the player start. Use WASD to walk
-and strafe, Left/Right to turn, Shift to run, and E to use doors and door
-switches. Up/Down also walk forwards/backwards. Escape pauses the world and
-returns to the title; Enter resumes it. Controls use held key state and fixed
+Select New Game to enter the selected map from the player start. Use WASD to walk
+and strafe, the mouse to look around, Left/Right to turn, Shift to run, and E to
+use doors and door switches. Up/Down also walk forwards/backwards. Vertical
+free look shifts the horizon within the classic renderer; it can be disabled.
+Escape pauses the world, opens the main menu and releases the pointer. Choose
+Resume Game or press Escape again to resume. After a focus change or fullscreen
+transition, click the game view to capture the pointer again.
+Controls use held key state and fixed
 35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
 pauses the world and clears held controls. Locked doors report the required key;
-key collection is not implemented yet.
+key collection is not implemented yet. New Game restarts the map selected at launch.
+
+Options provides free look, invert mouse, sensitivity, always run, fullscreen
+and FPS display. With always run enabled, Shift walks. Use Up/Down to select,
+Left/Right or Enter to change a setting, and Escape to return; mouse selection
+also works. FPS counts presented frames, so it falls while the view is idle.
+Settings are saved atomically beneath
+`~/Library/Application Support/MehDOOM/<IWAD identity>/settings.cfg`.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -57,6 +70,7 @@ mehc test canvas_test.meh
 mehc test resize_test.meh
 mehc test framebuffer_test.meh
 mehc test keyboard_test.meh
+mehc test pointer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 ```
 
@@ -73,6 +87,8 @@ mehc test resources_test.meh
 mehc test renderer_test.meh
 mehc test mechanics_test.meh
 mehc test input_test.meh
+mehc test menu_test.meh
+mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh

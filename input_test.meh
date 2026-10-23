@@ -93,3 +93,36 @@ fn testMovementAcrossDisplayRates(t:test.Tester)
 		t.expect(preview.session.Time == 35 and preview.session.Player.X == expectedX and preview.session.Player.Y == expectedY, "identical held input produces identical movement at different refresh rates")
 	}
 }
+
+fn testRelativeMouseInput(t:test.Tester)
+{
+	input = new app.HeldInput; settings = new app.Settings
+	motion = new Event; motion.Kind = RelativeMotion; motion.RelativeX = 450.0; motion.RelativeY = -4.0
+	input.Handle(motion); sample = input.TakeMouse(input.Read(), settings)
+	t.expect(sample.MouseTurn == -engine.Angle90 and sample.MousePitch == 4 * engine.FracUnit, "mouse right turns right and mouse up looks up")
+	sample = input.TakeMouse(input.Read(), settings); t.expect(sample.MouseTurn == 0 and sample.MousePitch == 0, "consume motion once across catch-up ticks")
+	settings.Sensitivity = 10; settings.InvertMouse = true; input.Handle(motion); sample = input.TakeMouse(input.Read(), settings)
+	t.expect(sample.MouseTurn == -engine.Angle180 and sample.MousePitch == -8 * engine.FracUnit, "sensitivity and inversion")
+	settings.FreeLook = false; input.Handle(motion); sample = input.TakeMouse(input.Read(), settings)
+	t.expect(sample.MouseTurn != 0 and sample.MousePitch == 0, "classic look disables pitch but retains turning")
+	settings.AlwaysRun = true; sample = input.TakeMouse(input.Read(), settings); t.expect(sample.Run, "always run")
+	shift = inputKey(56, ModifiersChanged, false); shift.Modifiers = Shift; input.Handle(shift)
+	sample = input.TakeMouse(input.Read(), settings); t.expect(!sample.Run, "Shift walks when always run is enabled")
+}
+
+fn testLookAndRecapture(t:test.Tester)
+{
+	preview = makeInputPreview(t); if preview == nil { ret }
+	motion = new Event; motion.Kind = RelativeMotion; motion.RelativeX = 10.0; motion.RelativeY = -4.0
+	changed, e = preview.Handle(motion); before = preview.session.Player.Angle
+	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.Player.Angle != before and preview.session.Player.Pitch > 0, "captured mouse turns and looks up at the next tick")
+	event = new Event; event.Kind = Activation; event.Code = 0; changed, e = preview.Handle(event); event.Code = 1; changed, e = preview.Handle(event)
+	t.expect(!preview.WantsCapture(), "focus return requires explicit recapture")
+	angle = preview.session.Player.Angle; changed, e = preview.Handle(motion)
+	click = new Event; click.Kind = MouseDown; click.X = -0.1; click.Y = 0.3; changed, e = preview.Handle(click)
+	t.expect(!preview.WantsCapture(), "viewport margin click does not capture")
+	click.X = 0.5; changed, e = preview.Handle(click); changed, e = preview.Handle(frame)
+	t.expect(preview.WantsCapture() and preview.session.Player.Angle == angle, "recapture discards stale motion and the capture click")
+	changed, e = preview.Handle(inputKey(53, KeyDown, false)); t.expect(!preview.WantsCapture() and preview.Menu.Screen == app.MenuMain, "Escape opens main menu and releases capture")
+}

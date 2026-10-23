@@ -2,82 +2,175 @@
 @inc engine
 @inc window
 
-// Preview connects the headless renderer to the existing title window.
+// Preview owns the in-game menus, input sampling and platform-independent world.
 class Preview
 {
 	Frame:engine.Framebuffer
+	Settings:Settings
+	Menu:Menu
+	SettingsDirty:bool
+	QuitRequested:bool
 	world:engine.Renderer
 	title:engine.Framebuffer
 	resources:engine.Resources
+	initial:engine.Map
+	game:engine.Game
 	session:engine.Session
 	input:HeldInput
 	clock:TicClock
 	active:bool
-	showingMap:bool
+	captured:bool
+	captureRequested:bool
+	fpsElapsed:float64
+	presented:int64
+	fps:int64
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
-		self.resources = resources
-		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
-		self.title = new engine.Framebuffer; self.title.FitPatch(patch); self.Frame = self.title
-		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name))
-		if e != nil { ret e }; self.world = world
-		self.session = new engine.Session(level, world.Projection.Tables)
+		self.resources = resources; self.game = game; self.initial = level.CopyWorld()
+		self.Settings = new Settings; self.Menu = new Menu(self.Settings)
 		self.input = new HeldInput; self.clock = new TicClock; self.active = true
+		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
+		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
+		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
+		self.world = world; self.session = new engine.Session(level, world.Projection.Tables)
+		changed, e = self.redraw(); if e != nil { ret e }
 		ret self.Frame.Convert(resources.Palettes, 0)
 	}
 
-	// Handle samples input and advances fixed ticks only on display frame events.
+	fn Configure(settings:Settings) { self.Settings = settings; self.Menu.Config = settings }
+	fn WantsCapture() bool { ret self.captured and self.active and self.Menu.HasGame and self.Menu.Screen == MenuClosed }
+
 	fn Handle(event:window.Event) bool, error
 	{
 		if event.Kind == window.Activation
 		{
-			self.active = event.Code != 0; self.clearInput(); ret false, nil
+			self.active = event.Code != 0; self.releaseInput()
+			if self.active { ret self.redraw() }; ret false, nil
 		}
-		if event.Kind == window.WindowClosed { self.clearInput(); ret false, nil }
-		if event.Kind == window.Frame
-		{
-			if event.Delta <= 0.0 { self.clearInput(); ret false, nil }
-			if !self.showingMap or !self.active { self.clock.Reset(); ret false, nil }
-			ticks = self.clock.Advance(event.Delta); changed = false
-			for i = 0; i < ticks; i += 1 { changed = self.session.Tick(self.input.Read()) or changed }
-			if !changed { ret false, nil }
-			ret self.renderWorld()
-		}
+		if event.Kind == window.WindowClosed { self.releaseInput(); ret false, nil }
+		if event.Kind == window.Frame { ret self.frame(event) }
 		if !self.active { ret false, nil }
-		self.input.Handle(event)
-		if event.Kind != window.KeyDown or event.Repeat { ret false, nil }
-		if event.Code == 53
+		if self.Menu.Screen != MenuClosed
 		{
-			if !self.showingMap { ret false, nil }
-			self.showingMap = false; self.clearInput(); self.Frame = self.title; ret true, nil
+			action, changed = self.Menu.Handle(event)
+			if !changed { ret false, nil }; ret self.menuAction(action)
 		}
-		if event.Code == 36 or event.Code == 76
+		if event.Kind == window.KeyDown and event.Code == 53 and !event.Repeat
 		{
-			if self.showingMap { ret false, nil }
-			self.showingMap = true; self.clearInput()
+			self.Menu.Open(); self.releaseInput(); ret self.redraw()
 		}
-		else { ret false, nil }
-		ret self.renderWorld()
+		if !self.Menu.HasGame
+		{
+			if event.Kind == window.KeyDown or event.Kind == window.MouseDown { self.Menu.Open(); ret self.redraw() }
+			ret false, nil
+		}
+		if event.Kind == window.MouseDown and event.Code == 0 and !self.captured
+		{
+			if event.X < 0.0 or event.X >= 1.0 or event.Y < 0.0 or event.Y >= 0.75 { ret false, nil }
+			self.clearInput(); self.captured = true; self.captureRequested = true
+			// Recapture is a UI action, never a firing input.
+			ret self.redraw()
+		}
+		if event.Kind != window.RelativeMotion or self.captured { self.input.Handle(event) }
+		ret false, nil
+	}
+
+	fn frame(event:window.Event) bool, error
+	{
+		if event.Delta <= 0.0 { self.releaseInput(); ret false, nil }
+		if !self.active { self.clock.Reset(); ret false, nil }
+		if self.Menu.Screen != MenuClosed
+		{
+			if self.Menu.Animate(event.Delta) { ret self.redraw() }; ret false, nil
+		}
+		if !self.Menu.HasGame { ret false, nil }
+		ticks = self.clock.Advance(event.Delta); changed = false
+		for i = 0; i < ticks; i += 1
+		{
+			input = self.input.TakeMouse(self.input.Read(), self.Settings)
+			changed = self.session.Tick(input) or changed
+		}
+		self.fpsElapsed += event.Delta
+		if self.fpsElapsed >= 0.5
+		{
+			value = int(float64(self.presented) / self.fpsElapsed + 0.5)
+			if value != self.fps and self.Settings.ShowFPS { changed = true }
+			self.fps = value; self.presented = 0; self.fpsElapsed = 0.0
+		}
+		if !changed { ret false, nil }; ret self.redraw()
+	}
+
+	fn menuAction(action:int64) bool, error
+	{
+		if action == ActionQuit { self.QuitRequested = true; self.releaseInput(); ret true, nil }
+		if action == ActionNewGame
+		{
+			level = self.initial.CopyWorld()
+			world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, level.Name)); if e != nil { ret false, e }
+			self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.Menu.HasGame = true
+		}
+		if action == ActionNewGame or action == ActionResume
+		{
+			self.Menu.Screen = MenuClosed; self.clearInput(); self.captured = true; self.captureRequested = true
+			self.fpsElapsed = 0.0; self.presented = 0
+		}
+		if action == ActionSetting
+		{
+			self.SettingsDirty = true
+			if !self.Settings.FreeLook { self.session.Player.Pitch = 0 }
+		}
+		ret self.redraw()
 	}
 
 	fn clearInput() { self.input.Reset(); self.clock.Reset(); self.session.ClearControls() }
+	fn releaseInput() { self.captured = false; self.captureRequested = false; self.clearInput() }
 
-	fn renderWorld() bool, error
+	fn redraw() bool, error
 	{
-		e = self.world.Render(self.session.Player.Camera())
-		if e != nil { ret false, e }; self.Frame = self.world.Frame
-		message = self.session.Message; x:int64 = 0
-		for i = 0; i < len(message); i += 1
+		base = self.title
+		if self.Menu.HasGame
 		{
-			code = int(message[i]); if code == 32 { x += 4; continue }
-			patch, err = self.resources.Patch("STCFN0" + code.str()); if err != nil { ret false, err }
-			if x + patch.Width > 320 { break }; self.Frame.DrawPatch(patch, x, 0); x += patch.Width + 1
+			e = self.world.Render(self.session.Player.Camera()); if e != nil { ret false, e }; base = self.world.Frame
+			e = DrawText(base, self.resources, self.session.Message, 0, 0); if e != nil { ret false, e }
+		}
+		if self.Menu.Screen != MenuClosed
+		{
+			e = self.Menu.Draw(base, self.resources); if e != nil { ret false, e }; self.Frame = self.Menu.Frame
+		}
+		else
+		{
+			self.Frame = base
+			if self.Menu.HasGame
+			{
+				if self.Settings.ShowFPS { e = DrawText(base, self.resources, self.fps.str() + " FPS", 260, 0); if e != nil { ret false, e } }
+				if !self.captured { e = DrawText(base, self.resources, "CLICK TO LOOK AROUND", 70, 188); if e != nil { ret false, e } }
+			}
 		}
 		ret true, nil
 	}
 
-	// Draw updates the existing texture and retains the same 4:3 presentation.
+	// SyncPlatform applies explicit capture/fullscreen actions and notices native
+	// capture loss. Focus return never silently recaptures the pointer.
+	fn SyncPlatform(application:window.Application) bool, error
+	{
+		e:error
+		if self.Menu.ToggleFullscreen { e = application.ToggleFullscreen(); self.Menu.ToggleFullscreen = false }
+		fullscreen = application.Fullscreen()
+		if self.Settings.Fullscreen != fullscreen { self.Settings.Fullscreen = fullscreen; self.SettingsDirty = true }
+		before = self.captured
+		if self.captureRequested and self.WantsCapture()
+		{
+			captureError = application.SetMouseCapture(true); if e == nil { e = captureError }; self.captureRequested = false
+		}
+		else if !self.WantsCapture() { captureError = application.SetMouseCapture(false); if e == nil { e = captureError } }
+		self.captured = application.MouseCaptured()
+		if before and !self.captured { self.clearInput() }
+		if self.QuitRequested { application.Quit(); self.QuitRequested = false }
+		if before != self.captured { changed, drawError = self.redraw(); if e == nil { e = drawError }; ret changed, e }
+		ret false, e
+	}
+
 	fn Draw(canvas:window.Canvas, texture:window.Texture) error
 	{
 		e = self.Frame.Convert(self.resources.Palettes, 0)
@@ -85,6 +178,6 @@ class Preview
 		if e == nil { e = canvas.Begin(window.RGBA(0.0, 0.0, 0.0, 1.0)) }
 		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }
 		if e == nil { e = canvas.Present() }
-		ret e
+		if e == nil { self.presented += 1 }; ret e
 	}
 }

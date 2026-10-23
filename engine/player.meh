@@ -5,12 +5,13 @@
 // 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
 // TicInput is one platform-independent input sample for a 35 Hz simulation tick.
-struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool }
+struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64 }
 
 // Player owns the fixed-point single-player movement state.
 class Player
 {
 	X:int64; Y:int64; Z:int64; Angle:int64
+	Pitch:int64
 	MomX:int64; MomY:int64; MomZ:int64
 	Floor:int64; Ceiling:int64
 	ViewZ:int64; ViewHeight:int64; ViewDelta:int64
@@ -31,7 +32,7 @@ class Player
 
 	fn Camera() Camera
 	{
-		view = new Camera; view.X = self.X; view.Y = self.Y; view.Z = self.ViewZ; view.Angle = self.Angle; ret view
+		view = new Camera; view.X = self.X; view.Y = self.Y; view.Z = self.ViewZ; view.Angle = self.Angle; view.Pitch = self.Pitch; ret view
 	}
 
 	fn thrust(angle:int64, amount:int64)
@@ -44,7 +45,8 @@ class Player
 	{
 		if input.Turn != 0 { self.turnHeld += 1 } else { self.turnHeld = 0 }
 		turn:int64 = 640; if input.Run { turn = 1280 }; if self.turnHeld < 6 { turn = 320 }
-		self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit)
+		self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit + input.MouseTurn)
+		self.Pitch = clamp(self.Pitch + input.MousePitch, -50 * FracUnit, 50 * FracUnit)
 		if self.Z <= self.Floor
 		{
 			forward:int64 = 25; side:int64 = 24; if input.Run { forward = 50; side = 40 }

@@ -111,7 +111,7 @@ extend class Map
 }
 
 // Camera holds the simulation-independent fixed-point viewpoint.
-struct Camera { X:int64; Y:int64; Z:int64; Angle:int64 }
+struct Camera { X:int64; Y:int64; Z:int64; Angle:int64; Pitch:int64 }
 
 // PlayerStartCamera places the eye at the original standing view height.
 fn PlayerStartCamera(level:Map) Camera

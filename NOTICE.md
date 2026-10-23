@@ -18,9 +18,10 @@ Gooey is by Ronny Bangsund. Its root has no licence declaration; this copy
 retains the original sources and does not assign them a new licence.
 `canvaspng/LICENSE` retains its original MIT licence and copyright notice.
 The local canvas copy adds reusable RGBA updates, explicit per-draw sampling
-and keyboard handling for canvas controls.
-The window event interface adds modifier-key changes as event 15, preserving
-the existing event numbers.
+and keyboard handling for canvas controls. Local window extensions provide
+relative mouse capture, pointer restoration and fullscreen controls.
+The window event interface adds modifier-key changes as event 15 and relative
+motion as event 16, preserving the existing event numbers.
 
 The C reference checkout in `reference/` is unmodified, excluded from Git and
 used only for translation and comparison. The running game must not link the

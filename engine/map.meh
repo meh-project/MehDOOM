@@ -50,6 +50,16 @@ class Map
 	Reject:[]byte
 	BlockX:int64; BlockY:int64; BlockWidth:int64; BlockHeight:int64
 	Blocks:[][]int64
+
+	// CopyWorld copies mutable world records while sharing immutable geometry.
+	fn CopyWorld() Map
+	{
+		out = new Map; out.Name = self.Name; out.Vertices = self.Vertices; out.Things = self.Things
+		out.Sides = self.Sides[0:len(self.Sides)]; out.Lines = self.Lines[0:len(self.Lines)]; out.Sectors = self.Sectors[0:len(self.Sectors)]
+		out.Segs = self.Segs; out.Subsectors = self.Subsectors; out.Nodes = self.Nodes; out.Reject = self.Reject
+		out.BlockX = self.BlockX; out.BlockY = self.BlockY; out.BlockWidth = self.BlockWidth; out.BlockHeight = self.BlockHeight; out.Blocks = self.Blocks
+		ret out
+	}
 }
 
 fn mapError(wad:WAD, name:string, lump:string, reason:string) error

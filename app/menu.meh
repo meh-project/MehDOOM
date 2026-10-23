@@ -1,0 +1,164 @@
+@mod app
+@inc engine
+@inc window
+
+const MenuClosed:int64 = 0
+const MenuMain:int64 = 1
+const MenuSettings:int64 = 2
+const MenuQuit:int64 = 3
+const MenuRestart:int64 = 4
+const ActionNone:int64 = 0
+const ActionResume:int64 = 1
+const ActionNewGame:int64 = 2
+const ActionQuit:int64 = 3
+const ActionSetting:int64 = 4
+
+// Menu provides the keyboard and pointer model for the in-game menu screens.
+class Menu
+{
+	Screen:int64
+	Selected:int64
+	HasGame:bool
+	Config:Settings
+	Frame:engine.Framebuffer
+	Status:string
+	ToggleFullscreen:bool
+	animation:float64
+	skull:int64
+	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Open() }
+	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Status = "" }
+	fn count() int64
+	{
+		if self.Screen == MenuSettings { ret 7 }
+		if self.HasGame { ret 4 }; ret 3
+	}
+	fn Animate(seconds:float64) bool
+	{
+		if seconds <= 0.0 or seconds != seconds { ret false }
+		if seconds > 0.25 { seconds = 0.25 }
+		self.animation += seconds; frame = int(self.animation * 8.75) % 2
+		if frame == self.skull { ret false }; self.skull = frame; ret true
+	}
+	fn Handle(event:window.Event) int64, bool
+	{
+		if event.Kind == window.MouseMoved or event.Kind == window.MouseDown
+		{
+			x = event.X * 320.0; y = event.Y * 320.0
+			if self.Screen == MenuQuit or self.Screen == MenuRestart
+			{
+				if event.Kind != window.MouseDown or event.Code != 0 or y < 104.0 or y >= 120.0 { ret ActionNone, false }
+				if x >= 38.0 and x < 158.0 { if self.Screen == MenuQuit { ret ActionQuit, true }; ret ActionNewGame, true }
+				if x >= 174.0 and x < 310.0 { self.Open(); ret ActionNone, true }; ret ActionNone, false
+			}
+			top:float64 = 64.0; left:float64 = 65.0
+			if self.Screen == MenuSettings { top = 50.0; left = 8.0 }
+			if x < left or x >= 310.0 or y < top or y >= top + float64(self.count() * 16) { ret ActionNone, false }
+			row = int((y - top) / 16.0); changed = row != self.Selected; self.Selected = row
+			if event.Kind == window.MouseDown and event.Code == 0 { action = self.choose(1); ret action, true }
+			ret ActionNone, changed
+		}
+		if event.Kind != window.KeyDown { ret ActionNone, false }
+		key = event.Code
+		if self.Screen == MenuQuit or self.Screen == MenuRestart
+		{
+			if key == 16 or key == 36 or key == 76
+			{
+				if self.Screen == MenuQuit { ret ActionQuit, true }; ret ActionNewGame, true
+			}
+			if key == 45 or key == 53 { self.Open(); ret ActionNone, true }; ret ActionNone, false
+		}
+		if key == 53
+		{
+			if self.Screen == MenuSettings { self.Open(); ret ActionNone, true }
+			if self.HasGame { ret ActionResume, true }; self.Screen = MenuClosed; ret ActionNone, true
+		}
+		if key == 126 { self.Selected = (self.Selected + self.count() - 1) % self.count(); ret ActionNone, true }
+		if key == 125 { self.Selected = (self.Selected + 1) % self.count(); ret ActionNone, true }
+		if self.Screen == MenuSettings and (key == 123 or key == 124)
+		{
+			direction:int64 = 1; if key == 123 { direction = -1 }; ret self.choose(direction), true
+		}
+		if key == 36 or key == 76 { ret self.choose(1), true }; ret ActionNone, false
+	}
+	fn choose(direction:int64) int64
+	{
+		if self.Screen == MenuSettings
+		{
+			if self.Selected == 6 { self.Open(); ret ActionNone }
+			if self.Selected == 0 { self.Config.FreeLook = !self.Config.FreeLook }
+			if self.Selected == 1 { self.Config.InvertMouse = !self.Config.InvertMouse }
+			if self.Selected == 2
+			{
+				value = self.Config.Sensitivity + direction; if value < 1 { value = 1 }; if value > 20 { value = 20 }; self.Config.Sensitivity = value
+			}
+			if self.Selected == 3 { self.Config.AlwaysRun = !self.Config.AlwaysRun }
+			if self.Selected == 4 { self.ToggleFullscreen = true }
+			if self.Selected == 5 { self.Config.ShowFPS = !self.Config.ShowFPS }
+			ret ActionSetting
+		}
+		row = self.Selected
+		if self.HasGame { if row == 0 { ret ActionResume }; row -= 1 }
+		if row == 0 { if self.HasGame { self.Screen = MenuRestart; ret ActionNone }; ret ActionNewGame }
+		if row == 1 { self.Screen = MenuSettings; self.Selected = 0; self.Status = ""; ret ActionNone }
+		self.Screen = MenuQuit; ret ActionNone
+	}
+	fn Draw(background:engine.Framebuffer, resources:engine.Resources) error
+	{
+		for i = 0; i < 64000; i += 1
+		{
+			pixel = background.Pixels[i]
+			shade:int64 = 0; if self.HasGame { shade = 8 }; if self.Screen != MenuMain { shade = 16 }
+			if shade != 0 { pixel = resources.Colormap[shade * 256 + int(pixel)] }; self.Frame.Pixels[i] = pixel
+		}
+		if self.Screen == MenuQuit or self.Screen == MenuRestart
+		{
+			text = "QUIT DOOM?"; if self.Screen == MenuRestart { text = "START A NEW GAME?" }
+			e = DrawText(self.Frame, resources, text, 60, 80); if e != nil { ret e }
+			e = DrawText(self.Frame, resources, "Y/ENTER: YES", 38, 104); if e != nil { ret e }
+			ret DrawText(self.Frame, resources, "N/ESC: NO", 174, 104)
+		}
+		if self.Screen == MenuSettings
+		{
+			patch, e = resources.Patch("M_OPTTTL"); if e != nil { ret e }; self.Frame.DrawPatch(patch, 160 - patch.Width / 2, 10)
+			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "BACK"]
+			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS), ""]
+			for i = 0; i < 7; i += 1
+			{
+				e = DrawText(self.Frame, resources, labels[i], 38, 50 + i * 16); if e != nil { ret e }
+				e = DrawText(self.Frame, resources, values[i], 234, 50 + i * 16); if e != nil { ret e }
+			}
+			e = self.drawSkull(resources, 6, 47 + self.Selected * 16); if e != nil { ret e }
+			if self.Status != "" { ret DrawText(self.Frame, resources, self.Status, 20, 180) }
+			ret DrawText(self.Frame, resources, "ARROWS/ENTER: CHANGE   ESC: BACK", 8, 180)
+		}
+		logo, e = resources.Patch("M_DOOM"); if e != nil { ret e }; self.Frame.DrawPatch(logo, 94, 2)
+		for i = 0; i < self.count(); i += 1
+		{
+			row = i
+			if self.HasGame { if i == 0 { e = DrawText(self.Frame, resources, "RESUME GAME", 97, 64); if e != nil { ret e }; continue }; row -= 1 }
+			name = "M_NGAME"; if row == 1 { name = "M_OPTION" }; if row == 2 { name = "M_QUITG" }
+			patch, e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch, 97, 64 + i * 16)
+		}
+		ret self.drawSkull(resources, 65, 61 + self.Selected * 16)
+	}
+	fn drawSkull(resources:engine.Resources, x:int64, y:int64) error
+	{
+		name = "M_SKULL1"; if self.skull != 0 { name = "M_SKULL2" }
+		patch, e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch, x, y); ret nil
+	}
+}
+
+fn toggleText(value:bool) string { if value { ret "ON" }; ret "OFF" }
+
+// DrawText draws the original DOOM message font with checked patch decoding.
+fn DrawText(frame:engine.Framebuffer, resources:engine.Resources, text:string, x:int64, y:int64) error
+{
+	for i = 0; i < len(text); i += 1
+	{
+		code = int(text[i]); if code == 32 { x += 4; continue }
+		if code < 33 or code > 95 { ret error("menu: unsupported font character") }
+		patch, e = resources.Patch("STCFN0" + code.str()); if e != nil { ret e }
+		if x + patch.Width > 320 { break }; frame.DrawPatch(patch, x, y); x += patch.Width
+	}
+	ret nil
+}

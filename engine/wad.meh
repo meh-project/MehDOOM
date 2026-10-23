@@ -1,6 +1,7 @@
 @mod engine
 @inc os
 @inc strings
+@inc checksum
 
 // Checked translation of Chocolate Doom 3.1.1 src/w_wad.c and w_file.c.
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
@@ -25,6 +26,8 @@ class WAD
 	lookup:map[string]int64
 
 	fn Count() int64 { ret len(self.lumps) }
+	// Identity separates local preferences for different IWAD contents.
+	fn Identity() string { ret "iwad-" + len(self.data).str() + "-" + checksum.CalcCRC32(self.data).str() }
 
 	fn Entry(index:int64) Lump, error
 	{

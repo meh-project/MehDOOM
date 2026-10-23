@@ -17,8 +17,12 @@ The world preview renders BSP walls, floors, ceilings, sky, lighting and masked
 wall textures. Projection, BSP-side calculations, wall columns and packed floor
 spans match 23,787 samples from the pinned C renderer routines.
 Campaign checks render all 68 supplied classic maps at eight view angles.
-This is not yet a playable game. Sprites, thinkers, gameplay, menus, save/load
-and the full acceptance checks remain.
+Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
+Manual doors, tagged door switches and crossing-triggered doors update the
+world through stable sector thinker indices. A six-second movement sequence
+matches 1,050 position, momentum and angle samples from the pinned C routines.
+This is not yet a complete game. Sprites, combat, key/pickup collection, other
+map specials, campaign progression, menus, save/load and acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 
 ## Build
@@ -34,9 +38,13 @@ mehc build
 the application previews the IWAD's title screen in a resizable 960 × 720 window,
 using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
 to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
-Press Enter to preview the selected map from the player start. Left/Right turns
-the camera; Escape returns to the title. The viewpoint remains stationary;
-the preview does not advance simulation or animate the world.
+Press Enter to enter the selected map from the player start. Use WASD to walk
+and strafe, Left/Right to turn, Shift to run, and E to use doors and door
+switches. Up/Down also walk forwards/backwards. Escape pauses the world and
+returns to the title; Enter resumes it. Controls use held key state and fixed
+35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
+pauses the world and clears held controls. Locked doors report the required key;
+key collection is not implemented yet.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -63,12 +71,15 @@ mehc test options_test.meh
 mehc test wad_test.meh
 mehc test resources_test.meh
 mehc test renderer_test.meh
+mehc test mechanics_test.meh
+mehc test input_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
 bash tools/check-render-reference.sh
+bash tools/check-movement-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
 ```

@@ -1,0 +1,165 @@
+@mod engine
+
+// Adapted from Chocolate Doom 3.1.1 src/doom/p_map.c and p_maputl.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+const PlayerRadius:int64 = 16 << 16
+const PlayerHeight:int64 = 56 << 16
+
+struct CollisionLine
+{
+	Partition:Node
+	Left:int64; Right:int64; Top:int64; Bottom:int64
+}
+
+struct Opening { Bottom:int64; Top:int64; Low:int64 }
+struct MoveCheck { Fits:bool; Floor:int64; Ceiling:int64 }
+
+// Collision reuses the map block grid and stable line indices for player checks.
+class Collision
+{
+	level:Map
+	lines:[]CollisionLine
+	seen:[]int64
+	generation:int64
+
+	fn init(level:Map)
+	{
+		self.level = level; self.lines = new([]CollisionLine); self.seen = integers(len(level.Lines), 0)
+		for line = level.Lines
+		{
+			a:Vertex = level.Vertices[line.V1]; b:Vertex = level.Vertices[line.V2]
+			cached = new CollisionLine; n = new Node
+			n.X = a.X; n.Y = a.Y; n.DX = Fixed(b.X - a.X); n.DY = Fixed(b.Y - a.Y); cached.Partition = n
+			cached.Left = a.X; cached.Right = b.X; if a.X > b.X { cached.Left = b.X; cached.Right = a.X }
+			cached.Bottom = a.Y; cached.Top = b.Y; if a.Y > b.Y { cached.Bottom = b.Y; cached.Top = a.Y }
+			append(self.lines, cached)
+		}
+	}
+
+	fn Opening(index:int64) Opening
+	{
+		out = new Opening; line = self.level.Lines[index]
+		if line.Back < 0 or (line.Flags & 4) == 0 { ret out }
+		front = self.level.Sectors[self.level.Sides[line.Front].Sector]
+		back = self.level.Sectors[self.level.Sides[line.Back].Sector]
+		out.Top = front.Ceiling; if back.Ceiling < out.Top { out.Top = back.Ceiling }
+		out.Bottom = front.Floor; if back.Floor > out.Bottom { out.Bottom = back.Floor }
+		out.Low = front.Floor; if back.Floor < out.Low { out.Low = back.Floor }
+		ret out
+	}
+
+	fn LineSide(index:int64, x:int64, y:int64) int64
+	{
+		line = self.lines[index]; n = line.Partition
+		if n.DX == 0 or n.DY == 0 { ret PointOnSide(x, y, n) }
+		left = FixedMul(n.DY >> 16, Fixed(x - n.X)); right = FixedMul(Fixed(y - n.Y), n.DX >> 16)
+		if right < left { ret 0 }; ret 1
+	}
+
+	fn crossesBox(index:int64, x:int64, y:int64) bool
+	{
+		line = self.lines[index]; n = line.Partition
+		left = x - PlayerRadius; right = x + PlayerRadius; top = y + PlayerRadius; bottom = y - PlayerRadius
+		if right <= line.Left or left >= line.Right or top <= line.Bottom or bottom >= line.Top { ret false }
+		if n.DY == 0 { ret bottom <= n.Y and top > n.Y }
+		if n.DX == 0 { ret left < n.X and right >= n.X }
+		if (n.DX ^ n.DY) >= 0 { ret self.LineSide(index, left, top) != self.LineSide(index, right, bottom) }
+		ret self.LineSide(index, right, top) != self.LineSide(index, left, bottom)
+	}
+
+	fn checkLine(index:int64, x:int64, y:int64, result:MoveCheck) MoveCheck
+	{
+		if self.seen[index] == self.generation { ret result }; self.seen[index] = self.generation
+		if !self.crossesBox(index, x, y) { ret result }
+		line = self.level.Lines[index]
+		if line.Back < 0 or (line.Flags & 4) == 0 or (line.Flags & 1) != 0 { result.Fits = false; ret result }
+		opening = self.Opening(index)
+		if opening.Top < result.Ceiling { result.Ceiling = opening.Top }
+		if opening.Bottom > result.Floor { result.Floor = opening.Bottom }
+		ret result
+	}
+
+	fn Check(x:int64, y:int64, z:int64) MoveCheck
+	{
+		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
+		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling
+		self.generation += 1
+		if self.generation == 2147483647 { self.generation = 1; for i = 0; i < len(self.seen); i += 1 { self.seen[i] = 0 } }
+		if len(self.level.Blocks) == 0
+		{
+			for i = 0; i < len(self.lines); i += 1
+			{
+				result = self.checkLine(i, x, y, result); if !result.Fits { ret result }
+			}
+		}
+		else
+		{
+			left = clamp((x - PlayerRadius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
+			right = clamp((x + PlayerRadius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
+			bottom = clamp((y - PlayerRadius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
+			top = clamp((y + PlayerRadius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
+			for by = bottom; by <= top; by += 1
+			{
+				for bx = left; bx <= right; bx += 1
+				{
+					for index = self.level.Blocks[by * self.level.BlockWidth + bx]
+					{
+						result = self.checkLine(index, x, y, result); if !result.Fits { ret result }
+					}
+				}
+			}
+		}
+		result.Fits = result.Ceiling - result.Floor >= PlayerHeight and result.Ceiling - z >= PlayerHeight and result.Floor - z <= 24 * FracUnit
+		ret result
+	}
+
+	// Intercept uses bounded 24.8 cross products for short movement/use traces.
+	// Unlike C pointer traversal, a hit identifies its owning line by index.
+	fn Intercept(index:int64, x:int64, y:int64, dx:int64, dy:int64) int64
+	{
+		n = self.lines[index].Partition
+		rx = dx >> 8; ry = dy >> 8; lx = n.DX >> 8; ly = n.DY >> 8
+		qx = (n.X - x) >> 8; qy = (n.Y - y) >> 8
+		den = rx * ly - ry * lx; if den == 0 { ret -1 }
+		t = qx * ly - qy * lx; u = qx * ry - qy * rx
+		if den < 0 { den = -den; t = -t; u = -u }
+		if t < 0 or t > den or u < 0 or u > den { ret -1 }
+		ret t * FracUnit / den
+	}
+
+	fn SlideTrace(x:int64, y:int64, dx:int64, dy:int64, playerX:int64, playerY:int64, z:int64) int64, int64
+	{
+		best = FracUnit + 1; hit:int64 = -1
+		for i = 0; i < len(self.lines); i += 1
+		{
+			fraction = self.Intercept(i, x, y, dx, dy); if fraction < 0 or fraction >= best { continue }
+			line = self.level.Lines[i]
+			if line.Back < 0 or (line.Flags & 4) == 0
+			{
+				if self.LineSide(i, playerX, playerY) == 1 { continue }
+			}
+			else
+			{
+				opening = self.Opening(i)
+				if (line.Flags & 1) == 0 and opening.Top - opening.Bottom >= PlayerHeight and opening.Top - z >= PlayerHeight and opening.Bottom - z <= 24 * FracUnit { continue }
+			}
+			best = fraction; hit = i
+		}
+		ret hit, best
+	}
+
+	fn UseTarget(x:int64, y:int64, dx:int64, dy:int64) int64
+	{
+		best = FracUnit + 1; hit:int64 = -1
+		for i = 0; i < len(self.lines); i += 1
+		{
+			fraction = self.Intercept(i, x, y, dx, dy); if fraction < 0 or fraction >= best { continue }
+			line = self.level.Lines[i]; opening = self.Opening(i)
+			if line.Special == 0 and opening.Top > opening.Bottom { continue }
+			best = fraction; hit = i
+		}
+		ret hit
+	}
+}

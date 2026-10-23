@@ -73,6 +73,7 @@ class Renderer
 	// Render replaces the reusable indexed frame from a fixed-point viewpoint.
 	fn Render(view:Camera) error
 	{
+		e = self.refreshSides(); if e != nil { ret e }
 		self.view = view; self.view.Angle = Angle(view.Angle)
 		self.Frame.Clear(0); self.planeCount = 0; self.maskedCount = 0
 		self.VisitedSubsectors = 0; self.DrawnRanges = 0
@@ -104,6 +105,21 @@ class Renderer
 		}
 		e = self.drawPlanes(); if e != nil { ret e }
 		self.drawMasked()
+		ret nil
+	}
+
+	fn refreshSides() error
+	{
+		for i = 0; i < len(self.sides); i += 1
+		{
+			side = self.level.Sides[i]; cached = self.sides[i]
+			if side.Top == "-" or side.Top == "" { cached.Top = nil }
+			else if cached.Top == nil or cached.Top.Name != side.Top { texture, e = self.resources.Texture(side.Top); if e != nil { ret e }; cached.Top = texture }
+			if side.Bottom == "-" or side.Bottom == "" { cached.Bottom = nil }
+			else if cached.Bottom == nil or cached.Bottom.Name != side.Bottom { texture, e = self.resources.Texture(side.Bottom); if e != nil { ret e }; cached.Bottom = texture }
+			if side.Middle == "-" or side.Middle == "" { cached.Middle = nil }
+			else if cached.Middle == nil or cached.Middle.Name != side.Middle { texture, e = self.resources.Texture(side.Middle); if e != nil { ret e }; cached.Middle = texture }
+		}
 		ret nil
 	}
 

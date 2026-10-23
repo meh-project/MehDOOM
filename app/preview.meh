@@ -9,7 +9,10 @@ class Preview
 	world:engine.Renderer
 	title:engine.Framebuffer
 	resources:engine.Resources
-	view:engine.Camera
+	session:engine.Session
+	input:HeldInput
+	clock:TicClock
+	active:bool
 	showingMap:bool
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
@@ -18,33 +21,59 @@ class Preview
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch); self.Frame = self.title
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name))
-		if e != nil { ret e }; self.world = world; self.view = engine.PlayerStartCamera(level)
+		if e != nil { ret e }; self.world = world
+		self.session = new engine.Session(level, world.Projection.Tables)
+		self.input = new HeldInput; self.clock = new TicClock; self.active = true
 		ret self.Frame.Convert(resources.Palettes, 0)
 	}
 
-	// Handle changes only the preview viewpoint; it does not advance simulation.
+	// Handle samples input and advances fixed ticks only on display frame events.
 	fn Handle(event:window.Event) bool, error
 	{
-		if event.Kind != window.KeyDown { ret false, nil }
+		if event.Kind == window.Activation
+		{
+			self.active = event.Code != 0; self.clearInput(); ret false, nil
+		}
+		if event.Kind == window.WindowClosed { self.clearInput(); ret false, nil }
+		if event.Kind == window.Frame
+		{
+			if event.Delta <= 0.0 { self.clearInput(); ret false, nil }
+			if !self.showingMap or !self.active { self.clock.Reset(); ret false, nil }
+			ticks = self.clock.Advance(event.Delta); changed = false
+			for i = 0; i < ticks; i += 1 { changed = self.session.Tick(self.input.Read()) or changed }
+			if !changed { ret false, nil }
+			ret self.renderWorld()
+		}
+		if !self.active { ret false, nil }
+		self.input.Handle(event)
+		if event.Kind != window.KeyDown or event.Repeat { ret false, nil }
 		if event.Code == 53
 		{
 			if !self.showingMap { ret false, nil }
-			self.showingMap = false; self.Frame = self.title; ret true, nil
+			self.showingMap = false; self.clearInput(); self.Frame = self.title; ret true, nil
 		}
 		if event.Code == 36 or event.Code == 76
 		{
 			if self.showingMap { ret false, nil }
-			self.showingMap = true
+			self.showingMap = true; self.clearInput()
 		}
-		else
-		{
-			if !self.showingMap { ret false, nil }
-			if event.Code == 123 { self.view.Angle = engine.Angle(self.view.Angle + engine.Angle90 / 16) }
-			else if event.Code == 124 { self.view.Angle = engine.Angle(self.view.Angle - engine.Angle90 / 16) }
-			else { ret false, nil }
-		}
-		e = self.world.Render(self.view)
+		else { ret false, nil }
+		ret self.renderWorld()
+	}
+
+	fn clearInput() { self.input.Reset(); self.clock.Reset(); self.session.ClearControls() }
+
+	fn renderWorld() bool, error
+	{
+		e = self.world.Render(self.session.Player.Camera())
 		if e != nil { ret false, e }; self.Frame = self.world.Frame
+		message = self.session.Message; x:int64 = 0
+		for i = 0; i < len(message); i += 1
+		{
+			code = int(message[i]); if code == 32 { x += 4; continue }
+			patch, err = self.resources.Patch("STCFN0" + code.str()); if err != nil { ret false, err }
+			if x + patch.Width > 320 { break }; self.Frame.DrawPatch(patch, x, 0); x += patch.Width + 1
+		}
 		ret true, nil
 	}
 

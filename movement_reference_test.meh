@@ -1,0 +1,35 @@
+@inc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+fn testMovementReference(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_MOVEMENT_REFERENCE"); if !ok { t.skip("run bash tools/check-movement-reference.sh"); ret }
+	data, e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	// Leave enough room that the C oracle's deliberately collision-free motion
+	// remains inside the same synthetic sector for the entire input sequence.
+	for i = 0; i < len(level.Vertices); i += 1 { vertex = level.Vertices[i]; vertex.X *= 16; vertex.Y *= 16; level.Vertices[i] = vertex }
+	session = new engine.Session(level, new engine.Tables); tick:int64 = 0
+	for line = strings.Split(strings.Trim(data), "\n")
+	{
+		input = new engine.TicInput
+		if tick < 40 { input.Forward = 1 }
+		else if tick < 60 { input.Forward = 1; input.Run = true }
+		else if tick < 80 { input.Side = 1 }
+		else if tick < 100 { input.Turn = 1; input.Forward = 1 }
+		else if tick < 120 { input.Turn = -1; input.Side = -1 }
+		else if tick < 150 { input.Forward = -1 }
+		_ = session.Tick(input)
+		values = strings.Split(line, " "); p = session.Player; actual = [p.X, p.Y, p.MomX, p.MomY, p.Angle]
+		if len(values) != 5 { t.fail("malformed movement reference row"); ret }
+		for i = 0; i < 5; i += 1
+		{
+			expected, ok = parseInt(values[i]); t.expect(ok and actual[i] == expected, format("tick {}, component {}: expected {}, got {}", tick, i, expected, actual[i]))
+		}
+		tick += 1
+	}
+	t.expect(tick == 210, "complete six-second movement and friction reference sequence")
+}

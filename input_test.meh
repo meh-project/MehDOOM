@@ -1,0 +1,95 @@
+@dot window
+@testinc app
+@inc engine
+@inc testsupport
+@inc test
+@impl objc windowOpen "window/window.m"
+
+fn inputKey(code:uint64, kind:int64, repeat:bool) Event
+{
+	event = new Event; event.Kind = kind; event.Code = code; event.Repeat = repeat; ret event
+}
+
+fn testHeldInput(t:test.Tester)
+{
+	input = new app.HeldInput
+	input.Handle(inputKey(123, KeyDown, false))
+	t.expect(input.Read().Turn == 1 and input.Read().Turn == 1, "a single press stays held across ticks without typing repeat")
+	input.Handle(inputKey(124, KeyDown, false)); t.expect(input.Read().Turn == 0, "opposing arrows cancel")
+	input.Handle(inputKey(124, KeyUp, false)); t.expect(input.Read().Turn == 1, "releasing one arrow leaves the other held")
+	input.Handle(inputKey(123, KeyUp, false)); t.expect(input.Read().Turn == 0, "key release stops turning")
+	input.Handle(inputKey(13, KeyDown, false)); input.Handle(inputKey(2, KeyDown, false)); input.Handle(inputKey(14, KeyDown, false))
+	event = inputKey(56, ModifiersChanged, false); event.Modifiers = Shift; input.Handle(event)
+	state = input.Read(); t.expect(state.Forward == 1 and state.Side == 1 and state.Use and state.Run, "WASD, use and modifier changes form a tick sample")
+	event.Modifiers = 0; input.Handle(event); t.expect(!input.Read().Run and input.Read().Forward == 1, "releasing Shift updates run without another key press")
+	input.Reset(); input.Handle(inputKey(13, KeyDown, true))
+	t.expect(input.Read().Forward == 0 and !input.Read().Use, "typing repeats cannot re-arm controls cleared by focus loss")
+}
+
+fn testTicClock(t:test.Tester)
+{
+	for rate = [30, 60, 120, 144]
+	{
+		clock = new app.TicClock; ticks:int64 = 0
+		for i = 0; i < rate * 2; i += 1 { ticks += clock.Advance(1.0 / float64(rate)) }
+		t.expect(ticks == 70, "two seconds yield 70 simulation ticks independently of display rate")
+	}
+	clock = new app.TicClock
+	t.expect(clock.Advance(10.0) == 8 and clock.Advance(1.0 / 35.0) <= 1, "bound catch-up after a long stall")
+	clock.Reset(); _ = clock.Advance(0.02); clock.Reset()
+	t.expect(clock.Advance(0.01) == 0 and clock.Advance(0.0) == 0, "timing reset drops partial and suspended time")
+}
+
+fn makeInputPreview(t:test.Tester) app.Preview
+{
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }
+	level.Name = "E1M1"; game = new engine.Game; game.Episodes = 1
+	preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret nil }
+	changed, e = preview.Handle(inputKey(36, KeyDown, false))
+	if e != nil or !changed { t.fail("open movement preview"); ret nil }; ret preview
+}
+
+fn testContinuousControls(t:test.Tester)
+{
+	preview = makeInputPreview(t); if preview == nil { ret }
+	before = preview.session.Player.Angle
+	changed, e = preview.Handle(inputKey(123, KeyDown, false))
+	t.expect(e == nil and !changed, "pressing an arrow records state without moving outside a tick")
+	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0
+	for i = 0; i < 5; i += 1
+	{
+		changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+		t.expect(changed and preview.session.Player.Angle != before, "each successive tick turns immediately without a repeat-delay pause")
+	}
+	angle = preview.session.Player.Angle
+	for i = 0; i < 20; i += 1 { changed, e = preview.Handle(inputKey(123, KeyDown, true)) }
+	t.expect(preview.session.Player.Angle == angle, "OS repeat frequency never changes turning speed")
+	changed, e = preview.Handle(inputKey(123, KeyUp, false)); changed, e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.Player.Angle == angle, "release stops turning on the next tick")
+	changed, e = preview.Handle(inputKey(123, KeyDown, false))
+	event = new Event; event.Kind = Activation; event.Code = 0; changed, e = preview.Handle(event)
+	time = preview.session.Time; changed, e = preview.Handle(frame)
+	t.expect(preview.session.Time == time and preview.session.Player.Angle == angle, "focus loss pauses ticks and clears held controls")
+	event.Code = 1; changed, e = preview.Handle(event); changed, e = preview.Handle(frame)
+	t.expect(preview.session.Player.Angle == angle, "focus return does not resume stale held arrows")
+	changed, e = preview.Handle(inputKey(123, KeyDown, false)); frame.Delta = 0.0; changed, e = preview.Handle(frame)
+	frame.Delta = 1.0 / 35.0; changed, e = preview.Handle(frame)
+	t.expect(preview.session.Player.Angle == angle, "resuming a suspended display clears held controls")
+}
+
+fn testMovementAcrossDisplayRates(t:test.Tester)
+{
+	expectedX:int64 = 0; expectedY:int64 = 0
+	for rate = [30, 60, 120]
+	{
+		preview = makeInputPreview(t); if preview == nil { ret }
+		changed, e = preview.Handle(inputKey(13, KeyDown, false))
+		frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / float64(rate)
+		for i = 0; i < rate; i += 1
+		{
+			changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+		}
+		if rate == 30 { expectedX = preview.session.Player.X; expectedY = preview.session.Player.Y }
+		t.expect(preview.session.Time == 35 and preview.session.Player.X == expectedX and preview.session.Player.Y == expectedY, "identical held input produces identical movement at different refresh rates")
+	}
+}

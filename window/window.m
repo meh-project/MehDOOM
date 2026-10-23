@@ -515,6 +515,7 @@ static Event mehEventFromNative(NSEvent *nativeEvent)
 		case NSEventTypeScrollWheel: event.Kind = 11; break;
 		case NSEventTypeKeyDown: event.Kind = 4; event.Repeat=[nativeEvent isARepeat]; break;
 		case NSEventTypeKeyUp: event.Kind = 5; break;
+		case NSEventTypeFlagsChanged: event.Kind = 15; break;
 		default: break;
 	}
 	event.Modifiers = [nativeEvent modifierFlags];
@@ -538,7 +539,7 @@ static Event mehEventFromNative(NSEvent *nativeEvent)
 	}
 	if (event.Kind == 11) { event.ScrollX=[nativeEvent scrollingDeltaX]; event.ScrollY=[nativeEvent scrollingDeltaY]; }
 	if (event.Kind == 2 || event.Kind == 3) { event.Code = [nativeEvent buttonNumber]; event.ClickCount=[nativeEvent clickCount]; }
-	if (event.Kind == 4 || event.Kind == 5) { event.Code = [nativeEvent keyCode]; }
+	if (event.Kind == 4 || event.Kind == 5 || event.Kind == 15) { event.Code = [nativeEvent keyCode]; }
 	return event;
 }
 

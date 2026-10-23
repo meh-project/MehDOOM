@@ -44,6 +44,8 @@ char *NativeKeyboardChecks(void)
 			CHECK(event.Kind==5 && event.Code==codes[i],"deliver key releases to Meh");
 		}
 		CHECK(fallback->downs==0 && fallback->ups==0,"canvas keys must not reach the unhandled-key responder");
+		Event modifiers=mehDispatchEvent(state,mehKeyboardEvent(state,NSEventTypeFlagsChanged,@"",56,NO));
+		CHECK(modifiers.Kind==15 && modifiers.Code==56 && modifiers.Modifiers==NSEventModifierFlagShift,"deliver modifier-key changes without renumbering existing events");
 		[state->canvas setNextResponder:originalNext];
 		meh_ret_windowAddMenu menu={0}; windowAddMenu(h,0,"Keyboard commands",&menu);
 		CHECK(!menu.f1 && windowAddItem(h,menu.f0,42,"Inspect","i",NSEventModifierFlagCommand)==NULL,"configure native shortcut");

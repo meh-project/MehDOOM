@@ -1,0 +1,217 @@
+@mod engine
+
+// Silent single-player movement and sector-door simulation, adapted from
+// Chocolate Doom 3.1.1 p_tick.c, p_doors.c and p_spec.c. Copyright (C)
+// 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard. GPL-2.0-or-later.
+
+class Door
+{
+	Sector:int64; Kind:int64; Direction:int64; Speed:int64; Top:int64; Timer:int64
+}
+struct Button { Side:int64; Part:int64; Texture:string; Timer:int64 }
+
+// Session advances exactly one 35 Hz tick per Tick call, independently of display.
+class Session
+{
+	Player:Player
+	Message:string
+	Time:int64
+	level:Map; collision:Collision; tables:Tables
+	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
+	buttons:[]Button
+	messageTime:int64
+
+	fn init(level:Map, tables:Tables)
+	{
+		self.level = level; self.tables = tables; self.collision = new Collision(level)
+		self.Player = new Player(level, tables, self.collision)
+		self.doors = new([]Door); self.sectorDoor = integers(len(level.Sectors), 0)
+		self.sectorLines = new([][]int64); self.buttons = new([]Button)
+		for sector = level.Sectors { append(self.sectorLines, new([]int64)) }
+		for i = 0; i < len(level.Lines); i += 1
+		{
+			line = level.Lines[i]; front = level.Sides[line.Front].Sector
+			append(self.sectorLines[front], i)
+			if line.Back >= 0
+			{
+				back = level.Sides[line.Back].Sector; if back != front { append(self.sectorLines[back], i) }
+			}
+		}
+	}
+
+	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false }
+
+	fn Tick(input:TicInput) bool
+	{
+		before = self.Player.Camera(); dirty = false
+		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
+		self.Player.Input(input, self.Time)
+		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
+		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input)
+		if oldx != self.Player.X or oldy != self.Player.Y
+		{
+			for i = 0; i < len(self.level.Lines); i += 1
+			{
+				if self.level.Lines[i].Special == 0 or self.collision.LineSide(i, oldx, oldy) == self.collision.LineSide(i, self.Player.X, self.Player.Y) { continue }
+				if self.collision.Intercept(i, oldx, oldy, self.Player.X - oldx, self.Player.Y - oldy) >= 0 { dirty = self.activate(i, true) or dirty }
+			}
+		}
+		dirty = self.tickDoors() or dirty
+		for i = 0; i < len(self.buttons); i += 1
+		{
+			button = self.buttons[i]; if button.Timer == 0 { continue }; button.Timer -= 1
+			if button.Timer == 0 { self.setSideTexture(button.Side, button.Part, button.Texture); dirty = true }
+			self.buttons[i] = button
+		}
+		after = self.Player.Camera()
+		self.Time += 1
+		ret dirty or before.X != after.X or before.Y != after.Y or before.Z != after.Z or before.Angle != after.Angle
+	}
+
+	fn use() bool
+	{
+		p = self.Player
+		index = self.collision.UseTarget(p.X, p.Y, 64 * self.tables.Cos(p.Angle), 64 * self.tables.Sin(p.Angle))
+		if index < 0 or self.collision.LineSide(index, p.X, p.Y) != 0 { ret false }
+		ret self.activate(index, false)
+	}
+
+	fn activate(index:int64, crossed:bool) bool
+	{
+		line = self.level.Lines[index]; special = line.Special
+		kind:int64 = -1; speed = 2 * FracUnit; repeat = false; manual = false
+		if crossed
+		{
+			if special == 2 or special == 86 { kind = 1 }
+			else if special == 3 or special == 75 { kind = 2 }
+			else if special == 4 or special == 90 { kind = 0 }
+			else if special == 16 or special == 76 { kind = 3 }
+			else if special == 108 or special == 105 { kind = 0; speed *= 4 }
+			else if special == 109 or special == 106 { kind = 1; speed *= 4 }
+			else if special == 110 or special == 107 { kind = 2; speed *= 4 }
+			repeat = special == 86 or special == 75 or special == 90 or special == 76 or special == 105 or special == 106 or special == 107
+		}
+		else
+		{
+			if special == 26 or special == 32 { self.Message = "BLUE KEY REQUIRED" }
+			else if special == 27 or special == 34 { self.Message = "YELLOW KEY REQUIRED" }
+			else if special == 28 or special == 33 { self.Message = "RED KEY REQUIRED" }
+			if special == 26 or special == 27 or special == 28 or special == 32 or special == 33 or special == 34 { self.messageTime = 4 * 35; ret true }
+			if special == 1 or special == 31 or special == 117 or special == 118
+			{
+				manual = true; kind = 0; repeat = special == 1 or special == 117
+				if special == 31 or special == 118 { kind = 1 }; if special >= 117 { speed *= 4 }
+			}
+			else if special == 29 or special == 63 { kind = 0; repeat = special == 63 }
+			else if special == 103 { kind = 1 }
+			else if special == 42 or special == 50 { kind = 2; repeat = special == 42 }
+			else if special == 111 or special == 114 { kind = 0; speed *= 4; repeat = special == 114 }
+			else if special == 112 or special == 115 { kind = 1; speed *= 4; repeat = special == 115 }
+			else if special == 113 or special == 116 { kind = 2; speed *= 4; repeat = special == 116 }
+		}
+		if kind < 0 { ret false }
+		changed = false
+		if manual
+		{
+			if line.Back < 0 { ret false }
+			sector = self.level.Sides[line.Back].Sector; active = self.sectorDoor[sector]
+			if active > 0 and repeat
+			{
+				door = self.doors[active - 1]
+				if door.Direction == -1 { door.Direction = 1 } else { door.Direction = -1 }
+				ret true
+			}
+			changed = self.startDoor(sector, kind, speed)
+		}
+		else
+		{
+			for sector = 0; sector < len(self.level.Sectors); sector += 1
+			{
+				if self.level.Sectors[sector].Tag == line.Tag { changed = self.startDoor(sector, kind, speed) or changed }
+			}
+		}
+		if !changed { ret false }
+		if !repeat { line.Special = 0; self.level.Lines[index] = line }
+		if !crossed and !manual { self.switchTexture(line.Front, repeat) }
+		ret true
+	}
+
+	fn startDoor(sector:int64, kind:int64, speed:int64) bool
+	{
+		if self.sectorDoor[sector] != 0 { ret false }
+		door = new Door; door.Sector = sector; door.Kind = kind; door.Speed = speed
+		door.Direction = 1; if kind == 2 or kind == 3 { door.Direction = -1 }
+		top:int64 = 2147483647
+		for index = self.sectorLines[sector]
+		{
+			line = self.level.Lines[index]; if line.Back < 0 or (line.Flags & 4) == 0 { continue }
+			front = self.level.Sides[line.Front].Sector; back = self.level.Sides[line.Back].Sector
+			other = back; if back == sector { other = front }; if other == sector { continue }
+			if self.level.Sectors[other].Ceiling < top { top = self.level.Sectors[other].Ceiling }
+		}
+		if top == 2147483647 { ret false }
+		door.Top = top - 4 * FracUnit; if kind == 3 { door.Top = self.level.Sectors[sector].Ceiling }
+		append(self.doors, door); self.sectorDoor[sector] = len(self.doors)
+		ret true
+	}
+
+	fn tickDoors() bool
+	{
+		dirty = false
+		for i = 0; i < len(self.doors); i += 1
+		{
+			door = self.doors[i]; if door == nil { continue }
+			if door.Direction == 0
+			{
+				door.Timer -= 1
+				if door.Timer == 0 { door.Direction = -1; if door.Kind == 3 { door.Direction = 1 } }
+				continue
+			}
+			sector = self.level.Sectors[door.Sector]; old = sector.Ceiling; finished = false
+			if door.Direction == 1 { sector.Ceiling += door.Speed; if sector.Ceiling > door.Top { sector.Ceiling = door.Top; finished = true } }
+			else { sector.Ceiling -= door.Speed; if sector.Ceiling < sector.Floor { sector.Ceiling = sector.Floor; finished = true } }
+			self.level.Sectors[door.Sector] = sector
+			check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
+			if door.Direction < 0 and check.Ceiling - self.Player.Z < PlayerHeight
+			{
+				sector.Ceiling = old; self.level.Sectors[door.Sector] = sector
+				if door.Kind != 2 { door.Direction = 1 }; continue
+			}
+			dirty = dirty or old != sector.Ceiling
+			if finished
+			{
+				if door.Direction > 0 and door.Kind == 0 { door.Direction = 0; door.Timer = 150 }
+				else if door.Direction < 0 and door.Kind == 3 { door.Direction = 0; door.Timer = 30 * 35 }
+				else { self.doors[i] = nil; self.sectorDoor[door.Sector] = 0 }
+			}
+		}
+		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
+		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
+		ret dirty
+	}
+
+	fn setSideTexture(index:int64, part:int64, name:string)
+	{
+		side = self.level.Sides[index]
+		if part == 0 { side.Top = name }; if part == 1 { side.Middle = name }; if part == 2 { side.Bottom = name }
+		self.level.Sides[index] = side
+	}
+
+	fn switchTexture(index:int64, repeat:bool)
+	{
+		side = self.level.Sides[index]; names = [side.Top, side.Middle, side.Bottom]
+		for part = 0; part < 3; part += 1
+		{
+			name = names[part]; if len(name) < 3 { continue }
+			if name[0:3] != "SW1" and name[0:3] != "SW2" { continue }
+			other = "SW2" + name[3:len(name)]; if name[2] == 50 { other = "SW1" + name[3:len(name)] }
+			self.setSideTexture(index, part, other)
+			if repeat
+			{
+				for button = self.buttons { if button.Side == index and button.Timer > 0 { ret } }
+				button = new Button; button.Side = index; button.Part = part; button.Texture = name; button.Timer = 35; append(self.buttons, button)
+			}
+			ret
+		}
+	}
+}

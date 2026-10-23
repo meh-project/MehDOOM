@@ -41,6 +41,7 @@ const Scroll:int64 = 11
 const ViewportChanged:int64 = 12
 const Activation:int64 = 13
 const GUIWake:int64 = 14
+const ModifiersChanged:int64 = 15
 const Command:uint64 = 1048576
 const Option:uint64 = 524288
 const Control:uint64 = 262144

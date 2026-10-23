@@ -38,11 +38,12 @@ fn main()
 	texture:Texture
 	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
 	if e == nil { e = preview.Draw(canvas, texture) }
+	if e == nil { e = app.StartFrames() }
 	if e != nil { eprintln("mehdoom: " + e.str()); app.Close(); exit(1) }
 	for
 	{
 		event = app.Next()
-		if event.Kind == WindowClosed { texture.Close(); app.Close(); ret }
+		if event.Kind == WindowClosed { _, _ = preview.Handle(event); texture.Close(); app.Close(); ret }
 		changed, e = preview.Handle(event)
 		if e == nil and changed { e = preview.Draw(canvas, texture) }
 		if e != nil { eprintln("mehdoom: " + e.str()); texture.Close(); app.Close(); exit(1) }

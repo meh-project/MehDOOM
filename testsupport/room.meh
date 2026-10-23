@@ -31,12 +31,13 @@ fn Room() engine.Map, engine.Resources, error
 	for i = 0; i < 256; i += 1 { for c = 0; c < 3; c += 1 { palette[i * 3 + c] = byte(i) } }
 	pnames = bytes(12); _ = binary.PutU32LE(pnames, 0, 1)
 	for i = 0; i < 4; i += 1 { pnames[i + 4] = strbytes("WALL")[i] }
-	textures = bytes(76); _ = binary.PutU32LE(textures, 0, 2)
-	for i = 0; i < 2; i += 1
+	textures = bytes(148); _ = binary.PutU32LE(textures, 0, 4)
+	names = ["WALL", "SKY1", "SW1TEST", "SW2TEST"]
+	for i = 0; i < 4; i += 1
 	{
-		at = 12 + i * 32; _ = binary.PutU32LE(textures, 4 + i * 4, at)
-		name = "WALL"; if i == 1 { name = "SKY1" }
-		for j = 0; j < 4; j += 1 { textures[at + j] = strbytes(name)[j] }
+		at = 20 + i * 32; _ = binary.PutU32LE(textures, 4 + i * 4, at)
+		name = names[i]
+		for j = 0; j < len(name); j += 1 { textures[at + j] = strbytes(name)[j] }
 		_ = binary.PutU16LE(textures, at + 12, 128); _ = binary.PutU16LE(textures, at + 14, 128)
 		_ = binary.PutU16LE(textures, at + 20, 1)
 	}
@@ -50,9 +51,21 @@ fn Room() engine.Map, engine.Resources, error
 	}
 	floor = bytes(4096); ceiling = bytes(4096); floor2 = bytes(4096); ceiling2 = bytes(4096)
 	for i = 0; i < 4096; i += 1 { floor[i] = 10; ceiling[i] = 20; floor2[i] = 40; ceiling2[i] = 50 }
-	data = Archive(["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL", "FLOOR2", "CEIL2"], [palette, colours, pnames, textures, patch, floor, ceiling, floor2, ceiling2])
+	data = Archive(["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL", "FLOOR2", "CEIL2", "TITLEPIC"], [palette, colours, pnames, textures, patch, floor, ceiling, floor2, ceiling2, patch])
 	wad, e = engine.ParseWAD(data, "synthetic-room.wad"); if e != nil { ret level, nil, e }
 	resources, e = new engine.Resources(wad); ret level, resources, e
+}
+
+// DoorRoom presents an unlocked manual door within use range of the player.
+fn DoorRoom() engine.Map, engine.Resources, error
+{
+	level, resources, e = PortalRoom(false); if e != nil { ret level, resources, e }
+	back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 0; level.Sectors[1] = back
+	line = level.Lines[6]; line.V1 = 2; line.V2 = 5; line.Front = 3; line.Back = 2; line.Special = 1; level.Lines[6] = line
+	seg = level.Segs[3]; seg.Side = 0; level.Segs[3] = seg
+	seg = level.Segs[7]; seg.Side = 1; level.Segs[7] = seg
+	thing = level.Things[0]; thing.X = -48 * engine.FracUnit; level.Things[0] = thing
+	ret level, resources, nil
 }
 
 // PortalRoom splits the square into two BSP leaves with different plane heights.

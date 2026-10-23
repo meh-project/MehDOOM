@@ -1,0 +1,92 @@
+@testinc engine
+@inc testsupport
+@inc test
+
+fn testWalkingAndSliding(t:test.Tester)
+{
+	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	session = new engine.Session(level, new engine.Tables)
+	input = new engine.TicInput; input.Forward = 1
+	for i = 0; i < 20; i += 1 { _ = session.Tick(input) }
+	walk = session.Player.X
+	t.expect(walk > 60 * engine.FracUnit and walk < 150 * engine.FracUnit, "walk accelerates with fixed-point thrust and friction")
+	running = new engine.Session(level, session.tables); input.Run = true
+	for i = 0; i < 20; i += 1 { _ = running.Tick(input) }
+	t.expect(running.Player.X > walk * 19 / 10, "running applies the original larger thrust")
+	for i = 0; i < 100; i += 1 { _ = running.Tick(input) }
+	t.expect(running.Player.X <= 240 * engine.FracUnit and running.Player.X > 235 * engine.FracUnit, "player radius prevents crossing the room wall")
+	input.Forward = 0
+	for i = 0; i < 100; i += 1 { _ = running.Tick(input) }
+	t.expect(running.Player.MomX == 0 and running.Player.MomY == 0, "friction brings the released player to rest")
+	session = new engine.Session(level, session.tables); session.Player.X = 230 * engine.FracUnit; session.Player.Angle = engine.Angle90 / 2
+	input.Forward = 1; input.Run = false
+	for i = 0; i < 25; i += 1 { _ = session.Tick(input) }
+	t.expect(session.Player.X <= 240 * engine.FracUnit and session.Player.Y > 50 * engine.FracUnit, "slide along a wall while moving diagonally")
+	session = new engine.Session(level, session.tables); input.Forward = 0; input.Side = 1
+	for i = 0; i < 10; i += 1 { _ = session.Tick(input) }
+	t.expect(session.Player.Y < -10 * engine.FracUnit, "strafe right moves perpendicular to the view")
+}
+
+fn testStepsAndGravity(t:test.Tester)
+{
+	level, resources, e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	session = new engine.Session(level, new engine.Tables)
+	t.expect(!session.Player.TryMove(8 * engine.FracUnit, 0), "block a 32-unit step")
+	back = level.Sectors[1]; back.Floor = 24 * engine.FracUnit; level.Sectors[1] = back
+	t.expect(session.Player.TryMove(8 * engine.FracUnit, 0), "allow the original 24-unit step limit")
+	_ = session.Tick(new engine.TicInput)
+	t.expect(session.Player.Z == 24 * engine.FracUnit and session.Player.ViewHeight < 41 * engine.FracUnit, "step up with eye-height smoothing")
+	back.Floor = 0; level.Sectors[1] = back
+	for i = 0; i < 30; i += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(session.Player.Z == 0 and session.Player.MomZ == 0, "gravity settles the player after a drop")
+	back.Ceiling = 55 * engine.FracUnit; level.Sectors[1] = back
+	session = new engine.Session(level, session.tables)
+	t.expect(!session.Player.TryMove(8 * engine.FracUnit, 0), "a 56-unit player cannot enter a 55-unit opening")
+}
+
+fn testManualDoors(t:test.Tester)
+{
+	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	session = new engine.Session(level, new engine.Tables)
+	use = new engine.TicInput; use.Use = true
+	for i = 0; i < 35; i += 1 { _ = session.Tick(use) }
+	t.expect(level.Sectors[1].Ceiling == 70 * engine.FracUnit, "held use opens a door once at two units per tick")
+	t.expect(len(session.doors) == 1 and session.sectorDoor[1] == 1, "one stable door thinker owns the sector")
+	for i = 0; i < 280; i += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[1].Ceiling == 0 and session.doors[0] == nil and session.sectorDoor[1] == 0, "door waits, closes, and removes its thinker")
+	_ = session.Tick(use)
+	t.expect(session.sectorDoor[1] == 2 and level.Sectors[1].Ceiling == 2 * engine.FracUnit, "reactivation appends a fresh stable thinker identifier")
+	for i = 0; i < 70; i += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(session.Player.TryMove(8 * engine.FracUnit, 0), "walk into the open door sector")
+	for i = 0; i < 300; i += 1
+	{
+		_ = session.Tick(new engine.TicInput)
+		if level.Sectors[1].Ceiling < engine.PlayerHeight { t.fail("closing door crushed the player"); ret }
+	}
+	t.expect(true, "closing door reverses when blocked by the player")
+	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	line = level.Lines[6]; line.Special = 31; level.Lines[6] = line
+	session = new engine.Session(level, session.tables); _ = session.Tick(use)
+	for i = 0; i < 250; i += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[1].Ceiling == 124 * engine.FracUnit and level.Lines[6].Special == 0, "open-only door remains open and consumes its special")
+	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	line = level.Lines[6]; line.Special = 26; level.Lines[6] = line
+	session = new engine.Session(level, session.tables); _ = session.Tick(use)
+	t.expect(level.Sectors[1].Ceiling == 0 and session.Message == "BLUE KEY REQUIRED", "locked doors report the missing key")
+}
+
+fn testDoorSwitch(t:test.Tester)
+{
+	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	line = level.Lines[6]; line.Special = 63; line.Tag = 42; level.Lines[6] = line
+	sector = level.Sectors[1]; sector.Tag = 42; level.Sectors[1] = sector
+	side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+	session = new engine.Session(level, new engine.Tables)
+	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
+	input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
+	t.expect(level.Sectors[1].Ceiling == 2 * engine.FracUnit and level.Sides[line.Front].Top == "SW2TEST", "tagged door switch changes its texture and starts the door")
+	e = renderer.Render(session.Player.Camera()); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.sides[line.Front].Top.Name == "SW2TEST", "renderer refreshes a changed switch texture")
+	for i = 0; i < 35; i += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(level.Sides[line.Front].Top == "SW1TEST", "repeatable switch restores its texture after one second")
+}

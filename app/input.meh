@@ -1,0 +1,46 @@
+@mod app
+@inc engine
+@inc window
+
+// HeldInput samples physical key state, independently of macOS typing repeat.
+class HeldInput
+{
+	keys:[]byte
+	run:bool
+	fn init() { self.keys = bytes(128) }
+	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false }
+	fn Handle(event:window.Event)
+	{
+		if event.Kind != window.KeyDown and event.Kind != window.KeyUp and event.Kind != window.ModifiersChanged { ret }
+		self.run = (event.Modifiers & window.Shift) != 0
+		if event.Code >= 128 or event.Kind == window.ModifiersChanged { ret }
+		if event.Kind == window.KeyUp { self.keys[int(event.Code)] = 0 }
+		else if !event.Repeat { self.keys[int(event.Code)] = 1 }
+	}
+	fn Read() engine.TicInput
+	{
+		out = new engine.TicInput; out.Run = self.run
+		if self.keys[13] != 0 or self.keys[126] != 0 { out.Forward += 1 }
+		if self.keys[1] != 0 or self.keys[125] != 0 { out.Forward -= 1 }
+		if self.keys[2] != 0 { out.Side += 1 }; if self.keys[0] != 0 { out.Side -= 1 }
+		if self.keys[123] != 0 { out.Turn += 1 }; if self.keys[124] != 0 { out.Turn -= 1 }
+		out.Use = self.keys[14] != 0; ret out
+	}
+}
+
+// TicClock bounds catch-up and retains only the fractional part of a 35 Hz tick.
+class TicClock
+{
+	remainder:float64
+	fn Reset() { self.remainder = 0.0 }
+	fn Advance(seconds:float64) int64
+	{
+		if seconds <= 0.0 or seconds != seconds { self.Reset(); ret 0 }
+		if seconds > 0.25 { seconds = 0.25; self.remainder = 0.0 }
+		total = self.remainder + seconds
+		ticks = int(total * 35.0 + 0.000000001)
+		if ticks > 8 { ticks = 8; self.remainder = 0.0 }
+		else { self.remainder = total - float64(ticks) / 35.0 }
+		ret ticks
+	}
+}

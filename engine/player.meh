@@ -1,0 +1,153 @@
+@mod engine
+
+// Player movement translated from Chocolate Doom 3.1.1 p_user.c, p_mobj.c,
+// p_map.c and g_game.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+// TicInput is one platform-independent input sample for a 35 Hz simulation tick.
+struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool }
+
+// Player owns the fixed-point single-player movement state.
+class Player
+{
+	X:int64; Y:int64; Z:int64; Angle:int64
+	MomX:int64; MomY:int64; MomZ:int64
+	Floor:int64; Ceiling:int64
+	ViewZ:int64; ViewHeight:int64; ViewDelta:int64
+	UseDown:bool
+	turnHeld:int64
+	tables:Tables
+	collision:Collision
+
+	fn init(level:Map, tables:Tables, collision:Collision)
+	{
+		self.tables = tables; self.collision = collision
+		camera = PlayerStartCamera(level)
+		self.X = camera.X; self.Y = camera.Y; self.Angle = camera.Angle
+		sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(self.X, self.Y))]
+		self.Z = sector.Floor; self.Floor = sector.Floor; self.Ceiling = sector.Ceiling
+		self.ViewHeight = 41 * FracUnit; self.ViewZ = camera.Z
+	}
+
+	fn Camera() Camera
+	{
+		view = new Camera; view.X = self.X; view.Y = self.Y; view.Z = self.ViewZ; view.Angle = self.Angle; ret view
+	}
+
+	fn thrust(angle:int64, amount:int64)
+	{
+		self.MomX = Fixed(self.MomX + FixedMul(amount, self.tables.Cos(angle)))
+		self.MomY = Fixed(self.MomY + FixedMul(amount, self.tables.Sin(angle)))
+	}
+
+	fn Input(input:TicInput, time:int64)
+	{
+		if input.Turn != 0 { self.turnHeld += 1 } else { self.turnHeld = 0 }
+		turn:int64 = 640; if input.Run { turn = 1280 }; if self.turnHeld < 6 { turn = 320 }
+		self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit)
+		if self.Z <= self.Floor
+		{
+			forward:int64 = 25; side:int64 = 24; if input.Run { forward = 50; side = 40 }
+			self.thrust(self.Angle, clamp(input.Forward, -1, 1) * forward * 2048)
+			self.thrust(self.Angle - Angle90, clamp(input.Side, -1, 1) * side * 2048)
+		}
+		self.calcHeight(time)
+	}
+
+	fn TryMove(x:int64, y:int64) bool
+	{
+		check = self.collision.Check(x, y, self.Z); if !check.Fits { ret false }
+		self.X = x; self.Y = y; self.Floor = check.Floor; self.Ceiling = check.Ceiling; ret true
+	}
+
+	fn Move(input:TicInput)
+	{
+		self.MomX = clamp(self.MomX, -30 * FracUnit, 30 * FracUnit)
+		self.MomY = clamp(self.MomY, -30 * FracUnit, 30 * FracUnit)
+		xmove = self.MomX; ymove = self.MomY
+		for xmove != 0 or ymove != 0
+		{
+			dx = xmove; dy = ymove
+			if absolute(xmove) > 15 * FracUnit or absolute(ymove) > 15 * FracUnit
+			{
+				dx = xmove / 2; dy = ymove / 2; xmove = xmove >> 1; ymove = ymove >> 1
+			}
+			else { xmove = 0; ymove = 0 }
+			if !self.TryMove(Fixed(self.X + dx), Fixed(self.Y + dy)) { self.slide() }
+		}
+		if self.Z <= self.Floor
+		{
+			if absolute(self.MomX) < 0x1000 and absolute(self.MomY) < 0x1000 and input.Forward == 0 and input.Side == 0 { self.MomX = 0; self.MomY = 0 }
+			else { self.MomX = FixedMul(self.MomX, 0xe800); self.MomY = FixedMul(self.MomY, 0xe800) }
+		}
+		self.moveZ()
+	}
+
+	fn slide()
+	{
+		for retry = 0; retry < 2; retry += 1
+		{
+			leadx = self.X - PlayerRadius; trailx = self.X + PlayerRadius
+			leady = self.Y - PlayerRadius; traily = self.Y + PlayerRadius
+			if self.MomX > 0 { leadx = self.X + PlayerRadius; trailx = self.X - PlayerRadius }
+			if self.MomY > 0 { leady = self.Y + PlayerRadius; traily = self.Y - PlayerRadius }
+			line, fraction = self.collision.SlideTrace(leadx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z)
+			second, amount = self.collision.SlideTrace(trailx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z)
+			if amount < fraction { line = second; fraction = amount }
+			second, amount = self.collision.SlideTrace(leadx, traily, self.MomX, self.MomY, self.X, self.Y, self.Z)
+			if amount < fraction { line = second; fraction = amount }
+			if line < 0 { break }
+			near = fraction - 0x800
+			if near > 0 and !self.TryMove(self.X + FixedMul(self.MomX, near), self.Y + FixedMul(self.MomY, near)) { break }
+			remaining = clamp(FracUnit - fraction, 0, FracUnit); if remaining == 0 { ret }
+			dx = FixedMul(self.MomX, remaining); dy = FixedMul(self.MomY, remaining)
+			wall = self.collision.lines[line]; n = wall.Partition
+			if n.DY == 0 { dy = 0 }
+			else if n.DX == 0 { dx = 0 }
+			else
+			{
+				angle = self.tables.PointAngle(0, 0, n.DX, n.DY)
+				if self.collision.LineSide(line, self.X, self.Y) == 1 { angle = Angle(angle + Angle180) }
+				moveAngle = self.tables.PointAngle(0, 0, dx, dy); delta = Angle(moveAngle - angle)
+				if delta > Angle180 { delta = Angle(delta + Angle180) }
+				ax = absolute(dx); ay = absolute(dy); shorter = ax; if ay < shorter { shorter = ay }
+				length = FixedMul(ax + ay - (shorter >> 1), self.tables.Cos(delta))
+				dx = FixedMul(length, self.tables.Cos(angle)); dy = FixedMul(length, self.tables.Sin(angle))
+			}
+			self.MomX = dx; self.MomY = dy
+			if self.TryMove(self.X + dx, self.Y + dy) { ret }
+		}
+		if !self.TryMove(self.X, self.Y + self.MomY) { _ = self.TryMove(self.X + self.MomX, self.Y) }
+	}
+
+	fn moveZ()
+	{
+		if self.Z < self.Floor { self.ViewHeight -= self.Floor - self.Z; self.ViewDelta = (41 * FracUnit - self.ViewHeight) >> 3 }
+		self.Z = Fixed(self.Z + self.MomZ)
+		if self.Z <= self.Floor
+		{
+			if self.MomZ < -8 * FracUnit { self.ViewDelta = self.MomZ >> 3 }
+			self.MomZ = 0; self.Z = self.Floor
+		}
+		else if self.MomZ == 0 { self.MomZ = -2 * FracUnit }
+		else { self.MomZ -= FracUnit }
+		if self.Z + PlayerHeight > self.Ceiling
+		{
+			if self.MomZ > 0 { self.MomZ = 0 }; self.Z = self.Ceiling - PlayerHeight
+		}
+	}
+
+	fn calcHeight(time:int64)
+	{
+		bob = Fixed(FixedMul(self.MomX, self.MomX) + FixedMul(self.MomY, self.MomY)) >> 2
+		bob = clamp(bob, 0, 16 * FracUnit)
+		if self.Z > self.Floor { self.ViewZ = self.Z + self.ViewHeight; ret }
+		bob = FixedMul(bob / 2, self.tables.Sine[(409 * time) & 8191])
+		self.ViewHeight += self.ViewDelta
+		if self.ViewHeight > 41 * FracUnit { self.ViewHeight = 41 * FracUnit; self.ViewDelta = 0 }
+		if self.ViewHeight < 41 * FracUnit / 2 { self.ViewHeight = 41 * FracUnit / 2; if self.ViewDelta <= 0 { self.ViewDelta = 1 } }
+		if self.ViewDelta != 0 { self.ViewDelta += FracUnit / 4; if self.ViewDelta == 0 { self.ViewDelta = 1 } }
+		self.ViewZ = self.Z + self.ViewHeight + bob
+		if self.ViewZ > self.Ceiling - 4 * FracUnit { self.ViewZ = self.Ceiling - 4 * FracUnit }
+	}
+}

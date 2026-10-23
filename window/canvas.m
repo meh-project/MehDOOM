@@ -221,6 +221,7 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 // them here keeps AppKit from treating canvas controls as unhandled commands.
 - (void)keyDown:(NSEvent *)event { (void)event; }
 - (void)keyUp:(NSEvent *)event { (void)event; }
+- (void)flagsChanged:(NSEvent *)event { (void)event; }
 - (BOOL)wantsUpdateLayer { return YES; }
 - (CALayer *)makeBackingLayer { return mehClassMessage("CAMetalLayer", "layer"); }
 

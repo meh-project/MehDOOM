@@ -23,10 +23,13 @@ class Collision
 	lines:[]CollisionLine
 	seen:[]int64
 	generation:int64
+	Actors:[]Actor
+	radius:int64
 
 	fn init(level:Map)
 	{
 		self.level = level; self.lines = new([]CollisionLine); self.seen = integers(len(level.Lines), 0)
+		self.Actors = new([]Actor); self.radius = PlayerRadius
 		for line = level.Lines
 		{
 			a:Vertex = level.Vertices[line.V1]; b:Vertex = level.Vertices[line.V2]
@@ -61,7 +64,7 @@ class Collision
 	fn crossesBox(index:int64, x:int64, y:int64) bool
 	{
 		line = self.lines[index]; n = line.Partition
-		left = x - PlayerRadius; right = x + PlayerRadius; top = y + PlayerRadius; bottom = y - PlayerRadius
+		left = x - self.radius; right = x + self.radius; top = y + self.radius; bottom = y - self.radius
 		if right <= line.Left or left >= line.Right or top <= line.Bottom or bottom >= line.Top { ret false }
 		if n.DY == 0 { ret bottom <= n.Y and top > n.Y }
 		if n.DX == 0 { ret left < n.X and right >= n.X }
@@ -82,7 +85,11 @@ class Collision
 	}
 
 	fn Check(x:int64, y:int64, z:int64) MoveCheck
+	{ ret self.CheckBody(x,y,z,PlayerRadius,PlayerHeight,0) }
+
+	fn CheckBody(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64) MoveCheck
 	{
+		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
 		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling
 		self.generation += 1
@@ -96,10 +103,10 @@ class Collision
 		}
 		else
 		{
-			left = clamp((x - PlayerRadius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
-			right = clamp((x + PlayerRadius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
-			bottom = clamp((y - PlayerRadius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
-			top = clamp((y + PlayerRadius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
+			left = clamp((x - radius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
+			right = clamp((x + radius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
+			bottom = clamp((y - radius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
+			top = clamp((y + radius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
 			for by = bottom; by <= top; by += 1
 			{
 				for bx = left; bx <= right; bx += 1
@@ -111,7 +118,12 @@ class Collision
 				}
 			}
 		}
-		result.Fits = result.Ceiling - result.Floor >= PlayerHeight and result.Ceiling - z >= PlayerHeight and result.Floor - z <= 24 * FracUnit
+		result.Fits = result.Ceiling - result.Floor >= height and result.Ceiling - z >= height and result.Floor - z <= 24 * FracUnit
+		for actor = self.Actors
+		{
+			if actor.Removed or actor.ID == ignore or (actor.Flags & 2) == 0 { continue }
+			if absolute(x - actor.X) < radius + actor.Radius and absolute(y - actor.Y) < radius + actor.Radius { result.Fits = false; break }
+		}
 		ret result
 	}
 

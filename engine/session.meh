@@ -18,6 +18,11 @@ class Session
 	Time:int64
 	Exit:int64 // 0: playing, 1: normal exit, 2: secret exit.
 	Sounds:[]SoundEvent
+	Actors:[]Actor
+	Catalog:ActorCatalog
+	Gear:Inventory
+	Skill:int64
+	Commercial:bool
 	level:Map; collision:Collision; tables:Tables
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
@@ -34,6 +39,7 @@ class Session
 		self.doors = new([]Door); self.sectorDoor = integers(len(level.Sectors), 0)
 		self.floors = new([]FloorMotion); self.sectorFloor = integers(len(level.Sectors), 0)
 		self.thinkers = new([]SectorThinker); self.random = new Random
+		self.Catalog = new ActorCatalog; self.Gear = new Inventory; self.Skill = 3; self.spawnThings()
 		self.sectorLines = new([][]int64); self.buttons = new([]Button)
 		for sector = level.Sectors { append(self.sectorLines, new([]int64)) }
 		for i = 0; i < len(level.Lines); i += 1
@@ -74,6 +80,8 @@ class Session
 		}
 		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
 		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
+		dirty = self.tickActors() or dirty
+		dirty = self.collectPickups() or dirty
 		for i = 0; i < len(self.buttons); i += 1
 		{
 			button = self.buttons[i]; if button.Timer == 0 { continue }; button.Timer -= 1
@@ -119,14 +127,18 @@ class Session
 		}
 		else
 		{
-			if special == 26 or special == 32 { self.Message = "BLUE KEY REQUIRED" }
-			else if special == 27 or special == 34 { self.Message = "YELLOW KEY REQUIRED" }
-			else if special == 28 or special == 33 { self.Message = "RED KEY REQUIRED" }
-			if special == 26 or special == 27 or special == 28 or special == 32 or special == 33 or special == 34 { self.messageTime = 4 * 35; self.sound("OOF",0,0,0); ret true }
-			if special == 1 or special == 31 or special == 117 or special == 118
+			key:int64 = -1
+			if special == 26 or special == 32 or special == 133 or special == 99 { key = 0 }
+			if special == 27 or special == 34 or special == 137 or special == 136 { key = 1 }
+			if special == 28 or special == 33 or special == 135 or special == 134 { key = 2 }
+			if key >= 0 and !self.Gear.HasKey(key)
 			{
-				manual = true; kind = 0; repeat = special == 1 or special == 117
-				if special == 31 or special == 118 { kind = 1 }; if special >= 117 { speed *= 4 }
+				names = ["BLUE","YELLOW","RED"]; self.Message = names[key] + " KEY REQUIRED"; self.messageTime = 4 * 35; self.sound("OOF",0,0,0); ret true
+			}
+			if special == 1 or special == 31 or special == 117 or special == 118 or special == 26 or special == 27 or special == 28 or special == 32 or special == 33 or special == 34
+			{
+				manual = true; kind = 0; repeat = special == 1 or special == 117 or special == 26 or special == 27 or special == 28
+				if special == 31 or special == 118 or special == 32 or special == 33 or special == 34 { kind = 1 }; if special >= 117 { speed *= 4 }
 			}
 			else if special == 29 or special == 63 { kind = 0; repeat = special == 63 }
 			else if special == 103 { kind = 1 }
@@ -134,6 +146,7 @@ class Session
 			else if special == 111 or special == 114 { kind = 0; speed *= 4; repeat = special == 114 }
 			else if special == 112 or special == 115 { kind = 1; speed *= 4; repeat = special == 115 }
 			else if special == 113 or special == 116 { kind = 2; speed *= 4; repeat = special == 116 }
+			else if special == 133 or special == 99 or special == 135 or special == 134 or special == 137 or special == 136 { kind = 1; speed *= 4; repeat = special == 99 or special == 134 or special == 136 }
 		}
 		if kind < 0 { ret false }
 		changed = false

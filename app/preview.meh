@@ -17,6 +17,7 @@ class Preview
 	resources:engine.Resources
 	initial:engine.Map
 	current:string
+	skill:int64
 	game:engine.Game
 	session:engine.Session
 	input:HeldInput
@@ -31,6 +32,7 @@ class Preview
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
 		self.resources = resources; self.game = game; self.initial = level.CopyWorld(); self.current = level.Name
+		self.skill = 3
 		self.Settings = new Settings; self.Menu = new Menu(self.Settings)
 		self.input = new HeldInput; self.clock = new TicClock; self.active = true
 		self.Sounds = new([]engine.SoundEvent)
@@ -43,6 +45,7 @@ class Preview
 	}
 
 	fn Configure(settings:Settings) { self.Settings = settings; self.Menu.Config = settings }
+	fn ConfigureGame(skill:int64) { self.skill = skill; self.session.ConfigureGame(skill,self.game.Commercial) }
 	fn Listener() engine.Camera { ret self.session.Player.Camera() }
 	fn TakeSounds() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; append(self.Sounds,event) }
@@ -119,6 +122,7 @@ class Preview
 			level = self.initial.CopyWorld()
 			world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, level.Name)); if e != nil { ret false, e }
 			self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = level.Name; self.Menu.HasGame = true
+			self.session.ConfigureGame(self.skill,self.game.Commercial)
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
@@ -148,7 +152,9 @@ class Preview
 		}
 		level, e = self.resources.LoadLevel(name); if e != nil { ret false, e }
 		world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, name)); if e != nil { ret false, e }
+		gear = self.session.Gear; gear.NextLevel()
 		self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = name
+		self.session.ConfigureGame(self.skill,self.game.Commercial); self.session.Gear = gear
 		self.clearInput(); self.fpsElapsed = 0.0; self.presented = 0
 		ret self.redraw()
 	}
@@ -159,7 +165,8 @@ class Preview
 		base = self.title
 		if self.Menu.HasGame
 		{
-			e = self.world.Render(self.session.Player.Camera()); if e != nil { ret false, e }; base = self.world.Frame
+			e = self.world.RenderActors(self.session.Player.Camera(),self.session.Actors,self.session.Catalog); if e != nil { ret false, e }; base = self.world.Frame
+			e = drawHUD(base,self.resources,self.session.Gear); if e != nil { ret false,e }
 			e = DrawText(base, self.resources, self.session.Message, 0, 0); if e != nil { ret false, e }
 		}
 		if self.Menu.Screen != MenuClosed
@@ -201,7 +208,16 @@ class Preview
 
 	fn Draw(canvas:window.Canvas, texture:window.Texture) error
 	{
-		e = self.Frame.Convert(self.resources.Palettes, 0)
+		palette:int64 = 0
+		if self.Menu.HasGame and self.Menu.Screen == MenuClosed
+		{
+			gear = self.session.Gear
+			if gear.Damage > 0 { palette = 1 + gear.Damage / 8; if palette > 8 { palette = 8 } }
+			else if gear.Bonus > 0 { palette = 9 + gear.Bonus / 8; if palette > 12 { palette = 12 } }
+			else if gear.Suit > 4 * 35 or (gear.Suit & 8) != 0 { palette = 13 }
+		}
+		if palette >= len(self.resources.Palettes) / 768 { palette = 0 }
+		e = self.Frame.Convert(self.resources.Palettes, palette)
 		if e == nil { e = texture.UpdatePixels(self.Frame.RGBA) }
 		if e == nil { e = canvas.Begin(window.RGBA(0.0, 0.0, 0.0, 1.0)) }
 		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }

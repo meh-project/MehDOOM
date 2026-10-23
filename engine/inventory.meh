@@ -1,0 +1,100 @@
+@mod engine
+
+// Pickup quantities and inventory rules follow Chocolate Doom p_inter.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class Inventory
+{
+	Health:int64; Armor:int64; ArmorType:int64
+	Ammo:[]int64; MaxAmmo:[]int64; Weapons:[]byte; Keys:[]byte
+	Weapon:int64; PendingWeapon:int64; Backpack:bool
+	Invulnerable:int64; Invisible:int64; Suit:int64; Infrared:int64; Berserk:bool; Map:bool
+	Bonus:int64; Damage:int64; Kills:int64; Items:int64; Secrets:int64
+	fn init()
+	{
+		self.Health = 100; self.Ammo = [50,0,0,0]; self.MaxAmmo = [200,50,300,50]
+		self.Weapons = bytes(10); self.Weapons[1] = 1; self.Weapons[2] = 1; self.Keys = bytes(6); self.Weapon = 2
+	}
+	fn HasKey(colour:int64) bool { ret self.Keys[colour] != 0 or self.Keys[colour + 3] != 0 }
+	fn GiveAmmo(kind:int64, amount:int64, skill:int64) bool
+	{
+		if self.Ammo[kind] >= self.MaxAmmo[kind] { ret false }
+		if skill == 1 or skill == 5 { amount *= 2 }
+		self.Ammo[kind] += amount; if self.Ammo[kind] > self.MaxAmmo[kind] { self.Ammo[kind] = self.MaxAmmo[kind] }; ret true
+	}
+	fn NextLevel()
+	{
+		self.Keys = bytes(6); self.Invulnerable = 0; self.Invisible = 0; self.Suit = 0; self.Infrared = 0; self.Map = false
+		self.Bonus = 0; self.Damage = 0; self.Kills = 0; self.Items = 0; self.Secrets = 0
+	}
+	fn Tick()
+	{
+		if self.Invulnerable > 0 { self.Invulnerable -= 1 }; if self.Invisible > 0 { self.Invisible -= 1 }
+		if self.Suit > 0 { self.Suit -= 1 }; if self.Infrared > 0 { self.Infrared -= 1 }
+		if self.Bonus > 0 { self.Bonus -= 1 }; if self.Damage > 0 { self.Damage -= 1 }
+	}
+}
+
+extend class Session
+{
+	fn collectPickups() bool
+	{
+		self.Gear.Tick(); if self.Gear.Health <= 0 { ret false }; dirty = false
+		for actor = self.Actors
+		{
+			if actor.Removed or (actor.Flags & 1) == 0 { continue }
+			if absolute(actor.X - self.Player.X) >= actor.Radius + PlayerRadius or absolute(actor.Y - self.Player.Y) >= actor.Radius + PlayerRadius { continue }
+			if actor.Z - self.Player.Z > PlayerHeight or actor.Z - self.Player.Z < -8 * FracUnit { continue }
+			if !self.pickup(actor) { continue }
+			actor.Removed = true; self.Gear.Bonus = 6
+			if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; dirty = true
+		}
+		ret dirty
+	}
+	fn pickup(actor:Actor) bool
+	{
+		number = self.Catalog.Types[actor.Type].Number; gear = self.Gear; accepted = false; message = ""; sound = "ITEMUP"
+		ammo = [[2007,0,10],[2048,0,50],[2008,1,4],[2049,1,20],[2047,2,20],[17,2,100],[2010,3,1],[2046,3,5]]
+		for row = ammo
+		{
+			if number == row[0] { amount = row[2]; if (actor.Flags & 0x20000) != 0 { amount /= 2 }; accepted = gear.GiveAmmo(row[1],amount,self.Skill); message = "PICKED UP AMMO" }
+		}
+		for row = [[5,0],[6,1],[13,2],[40,3],[39,4],[38,5]]
+		{
+			if number == row[0] { if gear.Keys[row[1]] != 0 { ret false }; gear.Keys[row[1]] = 1; accepted = true; message = "PICKED UP A KEY" }
+		}
+		for row = [[2001,3,1,8],[2002,4,0,20],[2003,5,3,2],[2004,6,2,40],[2006,7,2,40],[2005,8,0,0],[82,9,1,8]]
+		{
+			if number != row[0] { continue }; if !self.Commercial and row[1] == 9 { ret false }
+			amount = row[3]; if (actor.Flags & 0x20000) != 0 { amount /= 2 }
+			if amount > 0 { accepted = gear.GiveAmmo(row[2],amount,self.Skill) }
+			if gear.Weapons[row[1]] == 0 { gear.Weapons[row[1]] = 1; gear.PendingWeapon = row[1]; accepted = true }
+			message = "PICKED UP A WEAPON"; sound = "WPNUP"
+		}
+		if number == 2011 or number == 2012
+		{
+			if gear.Health >= 100 { ret false }; amount:int64 = 10; if number == 2012 { amount = 25 }; gear.Health += amount; if gear.Health > 100 { gear.Health = 100 }; accepted = true; message = "PICKED UP HEALTH"
+		}
+		if number == 2014 { gear.Health += 1; if gear.Health > 200 { gear.Health = 200 }; accepted = true; message = "PICKED UP A HEALTH BONUS" }
+		if number == 2015 { gear.Armor += 1; if gear.Armor > 200 { gear.Armor = 200 }; if gear.ArmorType == 0 { gear.ArmorType = 1 }; accepted = true; message = "PICKED UP AN ARMOR BONUS" }
+		if number == 2018 or number == 2019
+		{
+			amount:int64 = 100; armorType:int64 = 1; if number == 2019 { amount = 200; armorType = 2 }; if gear.Armor >= amount { ret false }
+			gear.Armor = amount; gear.ArmorType = armorType; accepted = true; message = "PICKED UP ARMOR"
+		}
+		if number == 2013 { gear.Health += 100; if gear.Health > 200 { gear.Health = 200 }; accepted = true; message = "SUPERCHARGE"; sound = "GETPOW" }
+		if number == 83 { gear.Health = 200; gear.Armor = 200; gear.ArmorType = 2; accepted = true; message = "MEGASPHERE"; sound = "GETPOW" }
+		if number == 8
+		{
+			if !gear.Backpack { for i = 0; i < 4; i += 1 { gear.MaxAmmo[i] *= 2 }; gear.Backpack = true }
+			amounts = [10,4,20,1]; for i = 0; i < 4; i += 1 { _ = gear.GiveAmmo(i,amounts[i],self.Skill) }; accepted = true; message = "PICKED UP A BACKPACK"
+		}
+		if number == 2022 { gear.Invulnerable = 30 * 35; accepted = true; message = "INVULNERABILITY"; sound = "GETPOW" }
+		if number == 2023 { gear.Berserk = true; if gear.Health < 100 { gear.Health = 100 }; gear.PendingWeapon = 1; accepted = true; message = "BERSERK"; sound = "GETPOW" }
+		if number == 2024 { gear.Invisible = 60 * 35; accepted = true; message = "PARTIAL INVISIBILITY"; sound = "GETPOW" }
+		if number == 2025 { gear.Suit = 60 * 35; accepted = true; message = "RADIATION SHIELDING SUIT"; sound = "GETPOW" }
+		if number == 2026 { if gear.Map { ret false }; gear.Map = true; accepted = true; message = "COMPUTER AREA MAP"; sound = "GETPOW" }
+		if number == 2045 { gear.Infrared = 120 * 35; accepted = true; message = "LIGHT AMPLIFICATION VISOR"; sound = "GETPOW" }
+		if !accepted { ret false }; self.Message = message; self.messageTime = 4 * 35; self.sound(sound,0,0,0); ret true
+	}
+}

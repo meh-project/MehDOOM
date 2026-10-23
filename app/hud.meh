@@ -1,0 +1,48 @@
+@mod app
+@inc engine
+
+fn drawHUD(frame:engine.Framebuffer, resources:engine.Resources, gear:engine.Inventory) error
+{
+	if !resources.HasLump("STBAR") { ret nil }
+	for item = [["STBAR","0","168"],["STARMS","104","168"],["STFB0","143","169"]]
+	{
+		x,_ = parseInt(item[1]); y,_ = parseInt(item[2]); patch,e = resources.Patch(item[0]); if e != nil { ret e }; frame.DrawPatch(patch,x,y)
+	}
+	face = "STFDEAD0"
+	if gear.Health > 0 { pain = 4 - (gear.Health * 5 / 101); if pain < 0 { pain = 0 }; face = "STFST" + pain.str() + "0" }
+	if gear.Invulnerable > 0 { face = "STFGOD0" }
+	patch,e = resources.Patch(face); if e != nil { ret e }; frame.DrawPatch(patch,143,168)
+	ammoTypes = [-1,-1,0,1,0,3,2,2,-1,1]; ammo = ammoTypes[gear.Weapon]
+	if ammo >= 0 { e = hudNumber(frame,resources,gear.Ammo[ammo],44,171,false); if e != nil { ret e } }
+	e = hudNumber(frame,resources,gear.Health,90,171,false); if e != nil { ret e }
+	e = hudNumber(frame,resources,gear.Armor,221,171,false); if e != nil { ret e }
+	percent,e = resources.Patch("STTPRCNT"); if e != nil { ret e }; frame.DrawPatch(percent,90,171); frame.DrawPatch(percent,221,171)
+	for i = 0; i < 6; i += 1
+	{
+		weapon = i + 2; owned = gear.Weapons[weapon] != 0; if weapon == 3 and gear.Weapons[9] != 0 { owned = true }
+		name = "STGNUM" + weapon.str(); if owned { name = "STYSNUM" + weapon.str() }
+		patch,e = resources.Patch(name); if e != nil { ret e }; frame.DrawPatch(patch,111 + (i % 3) * 12,172 + (i / 3) * 10)
+	}
+	for colour = 0; colour < 3; colour += 1
+	{
+		key = colour; if gear.Keys[colour + 3] != 0 { key += 3 }
+		if gear.Keys[key] != 0 { patch,e = resources.Patch("STKEYS" + key.str()); if e != nil { ret e }; frame.DrawPatch(patch,239,171 + colour * 10) }
+	}
+	for i = 0; i < 4; i += 1
+	{
+		indices = [0,1,3,2]; ammo = indices[i]
+		e = hudNumber(frame,resources,gear.Ammo[ammo],288,173 + i * 6,true); if e != nil { ret e }
+		e = hudNumber(frame,resources,gear.MaxAmmo[ammo],314,173 + i * 6,true); if e != nil { ret e }
+	}
+	ret nil
+}
+fn hudNumber(frame:engine.Framebuffer, resources:engine.Resources, number:int64, right:int64, y:int64, small:bool) error
+{
+	if number < 0 { number = 0 }; if number > 999 { number = 999 }
+	for
+	{
+		name = "STTNUM"; if small { name = "STYSNUM" }; patch,e = resources.Patch(name + (number % 10).str()); if e != nil { ret e }
+		right -= patch.Width; frame.DrawPatch(patch,right,y); number /= 10; if number == 0 { break }
+	}
+	ret nil
+}

@@ -23,6 +23,7 @@ class Resources
 	textureNames:map[string]int64
 	patches:map[string]Patch
 	flats:map[string][]byte
+	spriteFrames:map[string]SpriteFrame
 
 	// LoadLevel decodes and validates another map from the same resource archive.
 	fn LoadLevel(name:string) Map, error
@@ -30,12 +31,14 @@ class Resources
 		level, e = LoadMap(self.wad, name); if e != nil { ret nil, e }
 		e = self.ValidateMap(level); if e != nil { ret nil, e }; ret level, nil
 	}
+	fn HasLump(name:string) bool { ret self.wad.Find(name) >= 0 }
 
 	fn init(wad:WAD) error
 	{
 		self.wad = wad; self.Textures = new([]WallTexture)
 		self.textureNames = new(map[string]int64)
 		self.patches = new(map[string]Patch); self.flats = new(map[string][]byte)
+		self.spriteFrames = new(map[string]SpriteFrame)
 		data, e = wad.Require("PLAYPAL")
 		if e != nil { ret e }
 		if len(data) < 768 or len(data) % 768 != 0 { ret error(wad.Path + ": PLAYPAL: incomplete palettes") }

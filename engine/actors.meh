@@ -1,0 +1,73 @@
+@mod engine
+
+// Stable world objects and state timing adapted from Chocolate Doom p_mobj.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+class Actor
+{
+	ID:int64; Type:int64; X:int64; Y:int64; Z:int64; Angle:int64
+	Radius:int64; Height:int64; Health:int64; Flags:int64
+	State:int64; Tics:int64; Removed:bool; Ambush:bool
+	Alert:bool; Reaction:int64; MoveDirection:int64; MoveCount:int64
+	MomX:int64; MomY:int64; MomZ:int64; Owner:int64
+}
+
+extend class Session
+{
+	fn ConfigureGame(skill:int64, commercial:bool)
+	{
+		self.Skill = skill; self.Commercial = commercial; self.random.Clear(); self.spawnThings()
+	}
+	fn spawnThings()
+	{
+		self.Actors = new([]Actor)
+		bit:int64 = 2; if self.Skill <= 2 { bit = 1 }; if self.Skill >= 4 { bit = 4 }
+		for thing = self.level.Things
+		{
+			if (thing.Flags & 16) != 0 or (thing.Flags & bit) == 0 { continue }
+			typeID = self.Catalog.Numbers[thing.Type]; if typeID == 0 { continue }
+			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 { continue }
+			actor = self.spawnActor(typeID - 1,thing.X,thing.Y,0)
+			actor.Angle = Angle((thing.Angle / 45) * (Angle90 / 2)); actor.Ambush = (thing.Flags & 8) != 0
+			if actor.Tics > 0 { actor.Tics = 1 + self.random.Play() % actor.Tics }
+		}
+		self.collision.Actors = self.Actors
+	}
+	fn spawnActor(typeID:int64, x:int64, y:int64, z:int64) Actor
+	{
+		kind = self.Catalog.Types[typeID]; actor = new Actor; actor.ID = len(self.Actors) + 1; actor.Type = typeID
+		actor.X = x; actor.Y = y; actor.Flags = kind.Flags; actor.Radius = kind.Radius; actor.Height = kind.Height; actor.Health = kind.Health; actor.Reaction = kind.Reaction
+		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]; actor.Z = sector.Floor
+		if (kind.Flags & 256) != 0 { actor.Z = sector.Ceiling - kind.Height }; if z != 0 { actor.Z = z }
+		actor.State = kind.Spawn; state = self.Catalog.States[kind.Spawn]; actor.Tics = state.Tics
+		append(self.Actors,actor); ret actor
+	}
+	fn tickActors() bool
+	{
+		dirty = false
+		for actor = self.Actors
+		{
+			if actor.Removed { continue }
+			sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
+			if (actor.Flags & 256) != 0 { actor.Z = sector.Ceiling - actor.Height }
+			else if (actor.Flags & 512) == 0 { actor.Z = sector.Floor }
+			if actor.Tics > 0
+			{
+				actor.Tics -= 1
+				if actor.Tics == 0 { self.setActorState(actor,self.Catalog.States[actor.State].Next); dirty = true }
+			}
+		}
+		ret dirty
+	}
+	fn setActorState(actor:Actor, index:int64)
+	{
+		for guard = 0; guard < len(self.Catalog.States); guard += 1
+		{
+			if index == 0 { actor.Removed = true; actor.State = 0; ret }
+			actor.State = index; state = self.Catalog.States[index]; actor.Tics = state.Tics
+			if actor.Tics != 0 { ret }; index = state.Next
+		}
+		actor.Removed = true
+	}
+}

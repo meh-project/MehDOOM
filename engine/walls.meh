@@ -169,7 +169,7 @@ extend class Renderer
 			if row >= 0 and row < texture.Height
 			{
 				source = row * texture.Width + column
-				if !masked or texture.Mask[source] != 0 { self.Frame.Pixels[y * 320 + x] = colours[light * 256 + int(texture.Pixels[source])] }
+				if !masked or texture.Mask[source] != 0 { self.Frame.Pixels[y * 320 + x] = colours[light * 256 + int(texture.Pixels[source])]; self.Depth[y * 320 + x] = scale }
 			}
 			frac = Fixed(frac + step)
 		}

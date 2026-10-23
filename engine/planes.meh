@@ -51,6 +51,7 @@ extend class Renderer
 				{
 					column = Angle(self.view.Angle + self.Projection.XToAngle[x]) >> 22
 					self.wallColumn(self.sky, x, plane.Top[x + 1], plane.Bottom[x + 1], column, 100 * FracUnit, FracUnit, 0, false)
+					for y = plane.Top[x + 1]; y <= plane.Bottom[x + 1]; y += 1 { if y >= 0 and y < 200 { self.Depth[y * 320 + x] = 0 } }
 				}
 				continue
 			}
@@ -98,10 +99,12 @@ extend class Renderer
 		position = ((xfrac << 10) & 0xffff0000) | ((yfrac >> 6) & 0xffff)
 		step = ((xstep << 10) & 0xffff0000) | ((ystep >> 6) & 0xffff)
 		colours = self.resources.Colormap
+		scale:int64 = 0; if self.cachedDistance[y] > 0 { scale = FixedDiv(160 * FracUnit,self.cachedDistance[y]) }
 		for x = x1; x <= x2; x += 1
 		{
 			spot = (position >> 26) | ((position >> 4) & 0xfc0)
 			self.Frame.Pixels[y * 320 + x] = colours[light * 256 + int(flat[spot])]
+			self.Depth[y * 320 + x] = scale
 			position = Angle(position + step)
 		}
 	}

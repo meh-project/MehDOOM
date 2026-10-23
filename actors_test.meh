@@ -1,0 +1,81 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+
+fn testActorCatalog(t:test.Tester)
+{
+	catalog = new engine.ActorCatalog
+	t.expect(len(catalog.States) == 967 and len(catalog.Types) == 137,"import complete pinned state and actor tables")
+	for state = catalog.States { if state.Next < 0 or state.Next >= len(catalog.States) or state.Tics < -1 { t.fail("invalid imported state reference"); ret } }
+	kind = catalog.Types[catalog.Numbers[3001] - 1]
+	t.expect(kind.Name == "MT_TROOP" and kind.Health == 60 and kind.Radius == 20 * engine.FracUnit and kind.SeeSound == "BGSIT1","imp data retains original health, size and sounds")
+}
+
+fn testPickupsAndKeys(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	session = new engine.Session(level,new engine.Tables)
+	key = session.spawnActor(session.Catalog.Numbers[5] - 1,session.Player.X,session.Player.Y,0)
+	_ = session.Tick(new engine.TicInput)
+	t.expect(key.Removed and session.Gear.HasKey(0) and session.Message == "PICKED UP A KEY","touching a blue card adds it to inventory and removes its sprite")
+	line = level.Lines[6]; line.Special = 26; level.Lines[6] = line
+	input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
+	t.expect(level.Sectors[1].Ceiling > 0,"collected card unlocks a blue door")
+	kit = session.spawnActor(session.Catalog.Numbers[2012] - 1,session.Player.X,session.Player.Y,0)
+	_ = session.Tick(new engine.TicInput); t.expect(!kit.Removed,"health kits remain when health is full")
+	session.Gear.Health = 40; _ = session.Tick(new engine.TicInput)
+	t.expect(kit.Removed and session.Gear.Health == 65,"medikit heals and disappears when needed")
+	ammo = session.spawnActor(session.Catalog.Numbers[2007] - 1,session.Player.X,session.Player.Y,0)
+	_ = session.Tick(new engine.TicInput); t.expect(ammo.Removed and session.Gear.Ammo[0] == 60,"ammo pickup grants original clip quantity")
+	gear = session.Gear; gear.NextLevel(); t.expect(!gear.HasKey(0) and gear.Ammo[0] == 60 and gear.Health == 65,"level transitions keep health and ammunition and clear keys")
+}
+
+fn testSolidActors(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	thing = new engine.Thing; thing.Type = 2035; thing.X = 64 * engine.FracUnit; thing.Flags = 7; append(level.Things,thing)
+	session = new engine.Session(level,new engine.Tables)
+	t.expect(!session.Player.TryMove(48 * engine.FracUnit,0),"solid barrels obstruct player movement")
+	session.Actors[0].Removed = true
+	t.expect(session.Player.TryMove(48 * engine.FracUnit,0),"removed objects no longer obstruct movement")
+}
+
+fn testIWADActors(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for world sprites"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad)
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E1M1","E1M2","E2M1","E3M1","E4M1"]; if game.Commercial { names = ["MAP01","MAP02","MAP14","MAP30"] }
+	for name = names
+	{
+		level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }
+		session = new engine.Session(level,new engine.Tables); renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }
+		for turn = 0; turn < 8; turn += 1
+		{
+			view = session.Player.Camera(); view.Angle = turn * engine.Angle90 / 2; e = renderer.RenderActors(view,session.Actors,session.Catalog)
+			if e != nil { t.fail(e.str()); ret }
+		}
+		t.expect(len(session.Actors) > 0,name + " objects render at eight view angles")
+	}
+}
+
+fn testSpriteDepth(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	patch = new engine.Patch; patch.Width = 32; patch.Height = 64; patch.Left = 16; patch.Top = 64; patch.Pixels = bytes(2048); patch.Mask = bytes(2048)
+	for i = 0; i < 2048; i += 1 { patch.Pixels[i] = 199; patch.Mask[i] = 1 }
+	resources.patches["TESTA0"] = patch
+	for rotation = 1; rotation <= 8; rotation += 1 { frame = new engine.SpriteFrame; frame.Name = "TESTA0"; resources.spriteFrames["TESTA" + rotation.str()] = frame }
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	view = engine.PlayerStartCamera(level); state = new engine.ActorState; state.Sprite = "TEST"
+	actor = new engine.Actor; actor.X = 128 * engine.FracUnit
+	e = renderer.Render(view); if e == nil { e = renderer.drawActor(actor,state) }; if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[100 * 320 + 160] == 199,"sprite in front of a wall covers it")
+	actor.X = 384 * engine.FracUnit; e = renderer.Render(view); if e == nil { e = renderer.drawActor(actor,state) }; if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[100 * 320 + 160] != 199,"opaque wall hides a sprite behind it")
+	actor.X = 128 * engine.FracUnit
+	for y = 16; y < 32; y += 1 { for x = 12; x < 20; x += 1 { patch.Mask[y * 32 + x] = 0 } }
+	e = renderer.Render(view); behind = renderer.Frame.Pixels[100 * 320 + 160]; if e == nil { e = renderer.drawActor(actor,state) }; if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.Frame.Pixels[100 * 320 + 160] == behind,"transparent sprite pixels retain the world underneath")
+}

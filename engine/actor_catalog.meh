@@ -1,0 +1,75 @@
+@mod engine
+
+// State and object definitions translated from pinned Chocolate Doom info.c.
+// See generated actor_states*.meh and actor_types.meh for source attribution.
+struct ActorState { Sprite:string; Frame:int64; Tics:int64; Action:string; Next:int64 }
+class ActorType
+{
+	Name:string; Number:int64; Spawn:int64; Health:int64; See:int64; Reaction:int64
+	Pain:int64; PainChance:int64; Melee:int64; Missile:int64; Death:int64; XDeath:int64
+	Speed:int64; Radius:int64; Height:int64; Mass:int64; Damage:int64; Flags:int64; Raise:int64
+	SeeSound:string; AttackSound:string; PainSound:string; DeathSound:string; ActiveSound:string
+}
+class ActorCatalog
+{
+	States:[]ActorState
+	Types:[]ActorType
+	StateNames:map[string]int64
+	TypeNames:map[string]int64
+	Numbers:map[int64]int64
+	fn init()
+	{
+		self.States = new([]ActorState); self.Types = new([]ActorType)
+		self.StateNames = new(map[string]int64); self.TypeNames = new(map[string]int64); self.Numbers = new(map[int64]int64)
+		actorStates0(self)
+		actorStates1(self)
+		actorStates2(self)
+		actorStates3(self)
+		actorStates4(self)
+		actorStates5(self)
+		actorStates6(self)
+		actorStates7(self)
+		actorStates8(self)
+		actorStates9(self)
+		actorStates10(self)
+		actorStates11(self)
+		actorStates12(self)
+		actorStates13(self)
+		actorStates14(self)
+		actorStates15(self)
+		actorStates16(self)
+		actorStates17(self)
+		actorStates18(self)
+		actorStates19(self)
+		actorStates20(self)
+		actorStates21(self)
+		actorStates22(self)
+		actorStates23(self)
+		actorStates24(self)
+		actorStates25(self)
+		actorStates26(self)
+		actorStates27(self)
+		actorStates28(self)
+		actorStates29(self)
+		actorStates30(self)
+		actorTypes0(self)
+		actorTypes1(self)
+		actorTypes2(self)
+		actorTypes3(self)
+		actorTypes4(self)
+	}
+	fn addState(name:string, sprite:string, frame:int64, tics:int64, action:string, next:int64)
+	{
+		self.StateNames[name] = len(self.States)
+		state = new ActorState; state.Sprite = sprite; state.Frame = frame; state.Tics = tics; state.Action = action; state.Next = next; append(self.States,state)
+	}
+	fn addType(name:string, fields:[]int64, sounds:[]string)
+	{
+		kind = new ActorType; kind.Name = name; kind.Number = fields[0]; kind.Spawn = fields[1]; kind.Health = fields[2]; kind.See = fields[3]; kind.Reaction = fields[4]
+		kind.Pain = fields[5]; kind.PainChance = fields[6]; kind.Melee = fields[7]; kind.Missile = fields[8]; kind.Death = fields[9]; kind.XDeath = fields[10]
+		kind.Speed = fields[11]; kind.Radius = fields[12]; kind.Height = fields[13]; kind.Mass = fields[14]; kind.Damage = fields[15]; kind.Flags = fields[16]; kind.Raise = fields[17]
+		kind.SeeSound = sounds[0]; kind.AttackSound = sounds[1]; kind.PainSound = sounds[2]; kind.DeathSound = sounds[3]; kind.ActiveSound = sounds[4]
+		self.TypeNames[name] = len(self.Types); append(self.Types,kind)
+		if kind.Number > 0 { self.Numbers[kind.Number] = len(self.Types) }
+	}
+}

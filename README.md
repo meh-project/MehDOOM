@@ -34,7 +34,12 @@ Normal and repeatable teleporters resolve tagged destinations, preserve destinat
 facing and apply the original 18-tick arrival pause. Teleport fog awaits sprite rendering.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
-This is not yet a complete game. Sprites, combat, key/pickup collection, other
+World sprites, solid decorations, original object animations, pickups, keys and
+the original status bar are implemented. Objects use the pinned 967 states and
+137 object definitions; sprite masks and world depth clip them against geometry.
+Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
+keys unlock matching doors. Health and ammunition carry between maps.
+This is not yet a complete game. Combat, active monsters, other
 map specials (including boss and damage-sector exits), original intermissions
 and finales, save/load and acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
@@ -65,8 +70,8 @@ Resume Game or press Escape again to resume. After a focus change or fullscreen
 transition, click the game view to capture the pointer again.
 Controls use held key state and fixed
 35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
-pauses the world and clears held controls. Locked doors report the required key;
-key collection is not implemented yet. New Game restarts the map selected at launch.
+pauses the world and clears held controls. Walk over items to collect them;
+locked doors report the required key. New Game restarts the map selected at launch.
 Use E on an exit switch to advance; transitions currently load the next map directly.
 
 Options provides free look, invert mouse, sensitivity, always run, fullscreen
@@ -111,7 +116,9 @@ mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
 mehc test sound_test.meh
+mehc test actors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test sound_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test actors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh
@@ -132,6 +139,7 @@ The reference check requires the pinned Chocolate Doom source at
 `reference/chocolate-doom/`. It compiles an independent test oracle in `/tmp`
 and cleans it up afterwards. The game does not link the C engine. Literal
 lookup tables are reproducible with `bash tools/import-tables.sh`; initialisers
+for original objects and states with `bash tools/import-actors.sh`. Initialisers
 are split into small chunks to accommodate the installed ARM64 compiler.
 `MEHDOOM_RENDER_ALL=1` checks every campaign map at eight view angles; otherwise
 the renderer test uses representative maps. Set `MEHDOOM_RENDER_DUMP` to an

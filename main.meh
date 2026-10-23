@@ -34,6 +34,7 @@ fn main()
 	}
 	preview, e = new app.Preview(level, resources, game)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	preview.ConfigureGame(options.Skill)
 	settingsPath, pathError = app.SettingsPath(wad)
 	if pathError != nil { eprintln("mehdoom: " + pathError.str()) }
 	else

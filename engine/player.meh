@@ -16,6 +16,7 @@ class Player
 	Floor:int64; Ceiling:int64
 	ViewZ:int64; ViewHeight:int64; ViewDelta:int64
 	UseDown:bool
+	Reaction:int64
 	turnHeld:int64
 	tables:Tables
 	collision:Collision
@@ -43,6 +44,7 @@ class Player
 
 	fn Input(input:TicInput, time:int64)
 	{
+		if self.Reaction > 0 { self.Reaction -= 1; self.calcHeight(time); ret }
 		if input.Turn != 0 { self.turnHeld += 1 } else { self.turnHeld = 0 }
 		turn:int64 = 640; if input.Run { turn = 1280 }; if self.turnHeld < 6 { turn = 320 }
 		self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit + input.MouseTurn)

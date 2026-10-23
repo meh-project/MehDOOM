@@ -29,6 +29,8 @@ raised/lowered floors and stair builders are implemented. Grounded players ride
 moving floors; obstructed lifts reverse. Door and floor thinkers share their
 original activation order and prevent competing actions on the same sector.
 Platform movement and rider clipping match 2,000 samples from the pinned C routines.
+Normal and repeatable teleporters resolve tagged destinations, preserve destination
+facing and apply the original 18-tick arrival pause. Teleport fog awaits sprite rendering.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 This is not yet a complete game. Sprites, combat, key/pickup collection, other
@@ -97,12 +99,14 @@ mehc test resources_test.meh
 mehc test renderer_test.meh
 mehc test mechanics_test.meh
 mehc test floors_test.meh
+mehc test teleport_test.meh
 mehc test campaign_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh

@@ -1,0 +1,40 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 p_telept.c and p_spec.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+extend class Session
+{
+	fn crossLine(index:int64, side:int64) bool
+	{
+		line = self.level.Lines[index]
+		if line.Special != 39 and line.Special != 97 { ret self.activate(index,true) }
+		changed = false; if side == 0 { changed = self.teleport(line.Tag) }
+		// Vanilla consumes a W1 teleport even when crossing the back or when
+		// no destination exists; WR teleports remain available.
+		if line.Special == 39 { line.Special = 0; self.level.Lines[index] = line }
+		ret changed
+	}
+
+	fn teleport(tag:int64) bool
+	{
+		// Search in sector order, then map-thing order, as the reference thinker
+		// list does. Teleport destinations are type 14, not player starts.
+		for sector = 0; sector < len(self.level.Sectors); sector += 1
+		{
+			if self.level.Sectors[sector].Tag != tag { continue }
+			for thing = self.level.Things
+			{
+				if thing.Type != 14 or (thing.Flags & 16) != 0 { continue }
+				if self.level.SubsectorSector(self.level.SubsectorAt(thing.X,thing.Y)) != sector { continue }
+				world = self.level.Sectors[sector]; p = self.Player
+				p.X = thing.X; p.Y = thing.Y; p.Floor = world.Floor; p.Ceiling = world.Ceiling; p.Z = p.Floor
+				p.ViewZ = p.Z + p.ViewHeight; p.Angle = Angle((thing.Angle / 45) * (Angle90 / 2))
+				p.MomX = 0; p.MomY = 0; p.MomZ = 0; p.Reaction = 18
+				self.teleported = true; ret true
+			}
+		}
+		ret false
+	}
+}

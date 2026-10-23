@@ -21,6 +21,7 @@ class Session
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
 	random:Random
+	teleported:bool
 	buttons:[]Button
 	messageTime:int64
 
@@ -54,14 +55,14 @@ class Session
 		self.Player.Input(input, self.Time)
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
 		if self.Exit != 0 { self.Time += 1; ret true }
-		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input)
+		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input); self.teleported = false
 		if oldx != self.Player.X or oldy != self.Player.Y
 		{
 			for i = 0; i < len(self.level.Lines); i += 1
 			{
 				if self.level.Lines[i].Special == 0 or self.collision.LineSide(i, oldx, oldy) == self.collision.LineSide(i, self.Player.X, self.Player.Y) { continue }
-				if self.collision.Intercept(i, oldx, oldy, self.Player.X - oldx, self.Player.Y - oldy) >= 0 { dirty = self.activate(i, true) or dirty }
-				if self.Exit != 0 { break }
+				if self.collision.Intercept(i, oldx, oldy, self.Player.X - oldx, self.Player.Y - oldy) >= 0 { dirty = self.crossLine(i, self.collision.LineSide(i, oldx, oldy)) or dirty }
+				if self.Exit != 0 or self.teleported { break }
 			}
 		}
 		for thinker = self.thinkers

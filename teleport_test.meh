@@ -1,0 +1,82 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+
+fn teleportRoom(t:test.Tester, special:int64) engine.Map, engine.Session
+{
+	level, resources, e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret nil,nil }
+	sector = level.Sectors[1]; sector.Tag = 42; sector.Floor = 0; level.Sectors[1] = sector
+	line = level.Lines[6]; line.Special = special; line.Tag = 42; level.Lines[6] = line
+	thing = new engine.Thing; thing.Type = 14; thing.Flags = 7; thing.X = 128 * engine.FracUnit; thing.Y = 64 * engine.FracUnit; thing.Angle = 90; append(level.Things,thing)
+	ret level,new engine.Session(level,new engine.Tables)
+}
+
+fn testTeleportRules(t:test.Tester)
+{
+	for special = [39,97]
+	{
+		level, session = teleportRoom(t,special); if session == nil { ret }
+		p = session.Player; x = p.X; y = p.Y
+		t.expect(!session.crossLine(6,1) and p.X == x and p.Y == y,"back-side crossing does not teleport")
+		t.expect((level.Lines[6].Special == 0) == (special == 39),"W1 teleport is consumed even from its back side")
+		line = level.Lines[6]; line.Special = special; level.Lines[6] = line
+		p.MomX = engine.FracUnit; p.MomY = engine.FracUnit; p.MomZ = engine.FracUnit
+		t.expect(session.crossLine(6,0),"front-side crossing finds the tagged destination")
+		t.expect(p.X == 128 * engine.FracUnit and p.Y == 64 * engine.FracUnit and p.Angle == engine.Angle90,"arrival uses destination position and angle")
+		t.expect(p.Z == p.Floor and p.ViewZ == p.Z + p.ViewHeight and p.MomX == 0 and p.MomY == 0 and p.MomZ == 0,"arrival resets momentum and places the camera on the destination floor")
+		input = new engine.TicInput; input.Forward = 1; input.Turn = 1
+		for tick = 0; tick < 18; tick += 1 { _ = session.Tick(input) }
+		t.expect(p.X == 128 * engine.FracUnit and p.Y == 64 * engine.FracUnit and p.Angle == engine.Angle90 and p.Reaction == 0,"post-teleport reaction prevents movement and turning for 18 ticks")
+		_ = session.Tick(input); t.expect(p.Y > 64 * engine.FracUnit and p.Angle != engine.Angle90,"movement resumes after the arrival pause")
+	}
+	level, session = teleportRoom(t,97); if session == nil { ret }
+	x = session.Player.X; level.Things = level.Things[0:1]
+	t.expect(!session.crossLine(6,0) and session.Player.X == x and level.Lines[6].Special == 97,"missing teleport destination leaves the player and repeatable trigger intact")
+	level, session = teleportRoom(t,97); if session == nil { ret }
+	sector = level.Sectors[0]; sector.Tag = 42; level.Sectors[0] = sector
+	destination = new engine.Thing; destination.Type = 14; destination.Flags = 7; destination.X = -128 * engine.FracUnit; destination.Y = 96 * engine.FracUnit; destination.Angle = 180
+	append(level.Things,destination); _ = session.crossLine(6,0)
+	t.expect(session.Player.X == destination.X and session.Player.Y == destination.Y and session.Player.Angle == engine.Angle180,"destination choice follows sector order before map-thing order")
+}
+
+fn testWalkingIntoTeleport(t:test.Tester)
+{
+	level, session = teleportRoom(t,97); if session == nil { ret }
+	// Orient the central line with the starting room on its front side.
+	line = level.Lines[6]; line.V1 = 2; line.V2 = 5; level.Lines[6] = line
+	// This exit lies between the source and destination, beyond the teleport
+	// line. Arrival must not fabricate a crossing across the intervening space.
+	a = new engine.Vertex; a.X = 64 * engine.FracUnit; a.Y = -256 * engine.FracUnit
+	b = a; b.Y = 256 * engine.FracUnit; append(level.Vertices,a); append(level.Vertices,b)
+	exitLine = new engine.Line; exitLine.V1 = 6; exitLine.V2 = 7; exitLine.Front = 0; exitLine.Back = 0; exitLine.Flags = 4; exitLine.Special = 52; append(level.Lines,exitLine)
+	session = new engine.Session(level,session.tables); input = new engine.TicInput; input.Forward = 1
+	for tick = 0; tick < 100; tick += 1
+	{
+		_ = session.Tick(input); if session.Player.Reaction > 0 { break }
+	}
+	t.expect(session.Player.X == 128 * engine.FracUnit and session.Player.Y == 64 * engine.FracUnit and session.Player.Reaction == 18,"walking through a teleport line performs the transition during the crossing tick")
+	t.expect(session.Exit == 0,"teleport arrival does not cross triggers between source and destination")
+}
+
+fn testCampaignTeleports(t:test.Tester)
+{
+	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign teleports"); ret }
+	wad, e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }
+	game, e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E2M1","E3M1","E4M1"]; if game.Commercial { names = ["MAP04","MAP14","MAP30"] }
+	tables = new engine.Tables; checked:int64 = 0
+	for name = names
+	{
+		level, e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }
+		session = new engine.Session(level,tables)
+		for index = 0; index < len(level.Lines); index += 1
+		{
+			line = level.Lines[index]; if line.Special != 39 and line.Special != 97 { continue }
+			if !session.crossLine(index,0) { continue }
+			p = session.Player; sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(p.X,p.Y))]
+			t.expect(sector.Tag == line.Tag and p.Z == sector.Floor and p.Reaction == 18,name + " teleport resolves a destination in the tagged sector"); checked += 1
+		}
+	}
+	t.expect(checked > 0,"exercise campaign teleport destinations")
+}

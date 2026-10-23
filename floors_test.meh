@@ -149,3 +149,14 @@ fn testPerpetualPlatform(t:test.Tester)
 	for tick = 0; tick < 140; tick += 1 { _ = session.Tick(new engine.TicInput) }
 	t.expect(session.floors[0] != nil and level.Sectors[1].Floor != height,"resumed perpetual platform keeps cycling")
 }
+
+fn testFloorFinishingTexture(t:test.Tester)
+{
+	level, resources, session = liftRoom(t,37); if session == nil { ret }
+	sector = level.Sectors[1]; sector.FloorFlat = "FLOOR2"; sector.Special = 9; level.Sectors[1] = sector
+	_ = session.activate(6,true)
+	for tick = 0; tick < 64; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[1].Floor == 0 and level.Sectors[1].FloorFlat == "FLOOR2","lower-and-change reaches the destination before the terminal thinker tick")
+	changed = session.Tick(new engine.TicInput)
+	t.expect(changed and level.Sectors[1].FloorFlat == level.Sectors[0].FloorFlat and level.Sectors[1].Special == level.Sectors[0].Special,"terminal texture and special changes request a redraw even when the floor no longer moves")
+}

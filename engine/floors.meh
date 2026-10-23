@@ -193,6 +193,6 @@ extend class Session
 			}
 			else { motion.Direction = 0; motion.Timer = motion.Wait }
 		}
-		ret old != self.level.Sectors[motion.Sector].Floor
+		ret old != self.level.Sectors[motion.Sector].Floor or (result == PlanePast and motion.ChangeOnFinish)
 	}
 }

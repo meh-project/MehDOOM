@@ -1,0 +1,84 @@
+@mod engine
+@inc binary
+
+// DMX sound decoding follows Chocolate Doom 3.1.1 i_sdlsound.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+struct SoundEvent { Name:string; Source:int64; X:int64; Y:int64 }
+class SoundSample { Rate:int64; Samples:[]byte }
+
+fn DecodeSound(data:[]byte, context:string) SoundSample, error
+{
+	if len(data) < 8 or u16(data,0) != 3 { ret nil,error(context + ": expected DMX PCM sound (format 3)") }
+	rate = u16(data,2); count = u32(data,4)
+	if rate < 1000 or rate > 48000 or count <= 48 or count > len(data) - 8 or count > rate * 30 { ret nil,error(context + ": invalid sample rate or sample count") }
+	out = new SoundSample; out.Rate = rate; out.Samples = data[24:8 + count - 16]; ret out,nil
+}
+
+// PCM converts unsigned mono DMX samples to 44.1 kHz signed 16-bit PCM.
+// Resampling stays in Meh; the platform only buffers and plays PCM.
+fn SoundPCM(sample:SoundSample) []byte
+{
+	count = len(sample.Samples) * 44100 / sample.Rate; out = bytes(count * 2)
+	for i = 0; i < count; i += 1
+	{
+		position = i * sample.Rate; at = position / 44100; fraction = position % 44100
+		a = int(sample.Samples[at]) - 128; b = a; if at + 1 < len(sample.Samples) { b = int(sample.Samples[at + 1]) - 128 }
+		value = a * 256 + (b - a) * 256 * fraction / 44100
+		_ = binary.PutU16LE(out,i * 2,value & 65535)
+	}
+	ret out
+}
+
+extend class Resources
+{
+	fn Sound(name:string) SoundSample, error
+	{
+		data,e = self.wad.Require("DS" + name); if e != nil { ret nil,e }
+		ret DecodeSound(data,self.wad.Path + ": DS" + name)
+	}
+}
+
+extend class Session
+{
+	fn doorSound(door:Door)
+	{
+		name = "DOROPN"; if door.Direction < 0 { name = "DORCLS" }
+		if door.Speed > 2 * FracUnit { name = "BDOPN"; if door.Direction < 0 { name = "BDCLS" } }
+		self.sectorSound(name,door.Sector)
+	}
+	fn sound(name:string, source:int64, x:int64, y:int64)
+	{
+		event = new SoundEvent; event.Name = name; event.Source = source; event.X = x; event.Y = y; append(self.Sounds,event)
+	}
+	fn sectorSound(name:string, sector:int64)
+	{
+		left:int64 = 2147483647; right:int64 = -2147483648; bottom = left; top = right
+		for index = self.sectorLines[sector]
+		{
+			line = self.level.Lines[index]; point = self.level.Vertices[line.V1]
+			if point.X < left { left = point.X }; if point.X > right { right = point.X }
+			if point.Y < bottom { bottom = point.Y }; if point.Y > top { top = point.Y }
+			point = self.level.Vertices[line.V2]
+			if point.X < left { left = point.X }; if point.X > right { right = point.X }
+			if point.Y < bottom { bottom = point.Y }; if point.Y > top { top = point.Y }
+		}
+		self.sound(name,sector + 1,(left + right) / 2,(bottom + top) / 2)
+	}
+	fn TakeSounds() []SoundEvent { out = self.Sounds; self.Sounds = new([]SoundEvent); ret out }
+}
+
+// SoundPosition gives distance attenuation and stereo placement for a source.
+fn SoundPosition(event:SoundEvent, listener:Camera, tables:Tables) float64, float64
+{
+	if event.Source == 0 { ret 1.0,0.0 }
+	dx = event.X - listener.X; dy = event.Y - listener.Y
+	ax = absolute(dx); ay = absolute(dy); shorter = ax; if ay < shorter { shorter = ay }
+	distance = (ax + ay - shorter / 2) >> 16
+	if distance >= 1200 { ret 0.0,0.0 }
+	gain:float64 = 1.0; if distance > 160 { gain = float64(1200 - distance) / 1040.0 }
+	angle = tables.PointAngle(listener.X,listener.Y,event.X,event.Y) - listener.Angle
+	pan = -float64(tables.Sin(angle)) / float64(FracUnit) * 0.75
+	ret gain,pan
+}

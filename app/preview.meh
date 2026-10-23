@@ -10,6 +10,8 @@ class Preview
 	Menu:Menu
 	SettingsDirty:bool
 	QuitRequested:bool
+	AudioReset:bool
+	Sounds:[]engine.SoundEvent
 	world:engine.Renderer
 	title:engine.Framebuffer
 	resources:engine.Resources
@@ -31,6 +33,7 @@ class Preview
 		self.resources = resources; self.game = game; self.initial = level.CopyWorld(); self.current = level.Name
 		self.Settings = new Settings; self.Menu = new Menu(self.Settings)
 		self.input = new HeldInput; self.clock = new TicClock; self.active = true
+		self.Sounds = new([]engine.SoundEvent)
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
@@ -40,6 +43,9 @@ class Preview
 	}
 
 	fn Configure(settings:Settings) { self.Settings = settings; self.Menu.Config = settings }
+	fn Listener() engine.Camera { ret self.session.Player.Camera() }
+	fn TakeSounds() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
+	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; append(self.Sounds,event) }
 	fn WantsCapture() bool { ret self.captured and self.active and self.Menu.HasGame and self.Menu.Screen == MenuClosed }
 
 	fn Handle(event:window.Event) bool, error
@@ -55,11 +61,11 @@ class Preview
 		if self.Menu.Screen != MenuClosed
 		{
 			action, changed = self.Menu.Handle(event)
-			if !changed { ret false, nil }; ret self.menuAction(action)
+			if !changed { ret false, nil }; self.menuSound("PSTOP"); ret self.menuAction(action)
 		}
 		if event.Kind == window.KeyDown and event.Code == 53 and !event.Repeat
 		{
-			self.Menu.Open(); self.releaseInput(); ret self.redraw()
+			self.Menu.Open(); self.releaseInput(); self.menuSound("SWTCHN"); ret self.redraw()
 		}
 		if !self.Menu.HasGame
 		{
@@ -91,6 +97,7 @@ class Preview
 		{
 			input = self.input.TakeMouse(self.input.Read(), self.Settings)
 			changed = self.session.Tick(input) or changed
+			for sound = self.session.TakeSounds() { append(self.Sounds,sound) }
 			if self.session.Exit != 0 { ret self.finishLevel() }
 		}
 		self.fpsElapsed += event.Delta
@@ -108,6 +115,7 @@ class Preview
 		if action == ActionQuit { self.QuitRequested = true; self.releaseInput(); ret true, nil }
 		if action == ActionNewGame
 		{
+			self.AudioReset = true
 			level = self.initial.CopyWorld()
 			world, e = new engine.Renderer(level, self.resources, engine.SkyName(self.game, level.Name)); if e != nil { ret false, e }
 			self.world = world; self.session = new engine.Session(level, world.Projection.Tables); self.current = level.Name; self.Menu.HasGame = true
@@ -129,6 +137,7 @@ class Preview
 
 	fn finishLevel() bool, error
 	{
+		self.AudioReset = true
 		name, e = engine.NextMap(self.game, self.current, self.session.Exit == 2)
 		if e != nil { ret false, e }
 		if name == ""
@@ -143,7 +152,7 @@ class Preview
 		self.clearInput(); self.fpsElapsed = 0.0; self.presented = 0
 		ret self.redraw()
 	}
-	fn releaseInput() { self.captured = false; self.captureRequested = false; self.clearInput() }
+	fn releaseInput() { self.captured = false; self.captureRequested = false; self.AudioReset = true; self.clearInput() }
 
 	fn redraw() bool, error
 	{

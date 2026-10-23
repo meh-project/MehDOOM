@@ -29,7 +29,7 @@ class Menu
 	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Status = "" }
 	fn count() int64
 	{
-		if self.Screen == MenuSettings { ret 7 }
+		if self.Screen == MenuSettings { ret 8 }
 		if self.HasGame { ret 4 }; ret 3
 	}
 	fn Animate(seconds:float64) bool
@@ -84,7 +84,7 @@ class Menu
 	{
 		if self.Screen == MenuSettings
 		{
-			if self.Selected == 6 { self.Open(); ret ActionNone }
+			if self.Selected == 7 { self.Open(); ret ActionNone }
 			if self.Selected == 0 { self.Config.FreeLook = !self.Config.FreeLook }
 			if self.Selected == 1 { self.Config.InvertMouse = !self.Config.InvertMouse }
 			if self.Selected == 2
@@ -94,6 +94,7 @@ class Menu
 			if self.Selected == 3 { self.Config.AlwaysRun = !self.Config.AlwaysRun }
 			if self.Selected == 4 { self.ToggleFullscreen = true }
 			if self.Selected == 5 { self.Config.ShowFPS = !self.Config.ShowFPS }
+			if self.Selected == 6 { value = self.Config.SoundVolume + direction; if value < 0 { value = 0 }; if value > 10 { value = 10 }; self.Config.SoundVolume = value }
 			ret ActionSetting
 		}
 		row = self.Selected
@@ -120,9 +121,9 @@ class Menu
 		if self.Screen == MenuSettings
 		{
 			patch, e = resources.Patch("M_OPTTTL"); if e != nil { ret e }; self.Frame.DrawPatch(patch, 160 - patch.Width / 2, 10)
-			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "BACK"]
-			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS), ""]
-			for i = 0; i < 7; i += 1
+			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "BACK"]
+			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10", ""]
+			for i = 0; i < 8; i += 1
 			{
 				e = DrawText(self.Frame, resources, labels[i], 38, 50 + i * 16); if e != nil { ret e }
 				e = DrawText(self.Frame, resources, values[i], 234, 50 + i * 16); if e != nil { ret e }

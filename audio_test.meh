@@ -1,0 +1,11 @@
+@inc test
+@link darwin framework Foundation
+@link darwin framework AVFAudio
+@impl objc NativeAudioChecks "tests/audio.m"
+extern fn doomAudioOpen(manual:bool) error
+extern fn doomAudioLoad(pcm:[]byte) uint64,error
+extern fn doomAudioPlay(buffer:uint64, source:int64, gain:float64, pan:float64) error
+extern fn doomAudioStop()
+extern fn doomAudioClose()
+extern fn NativeAudioChecks() error
+fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }

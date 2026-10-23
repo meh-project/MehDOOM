@@ -1,8 +1,9 @@
 # MehDOOM
 
 A macOS Meh translation of Chocolate Doom 3.1.1, using a local copy of Gooey
-for AppKit windowing and Metal 4 presentation. The intended delivery is silent
-DOOM / Ultimate DOOM and DOOM II single-player; audio is deferred.
+for AppKit windowing and Metal 4 presentation. The intended delivery is
+DOOM / Ultimate DOOM and DOOM II single-player. Sound effects use native macOS
+playback; music is not implemented yet.
 
 ## Status
 
@@ -37,6 +38,10 @@ This is not yet a complete game. Sprites, combat, key/pickup collection, other
 map specials (including boss and damage-sector exits), original intermissions
 and finales, save/load and acceptance checks remain.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
+Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
+with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
+Audio stops on focus loss and shutdown. Audio-device failures are reported while
+allowing the game to continue.
 
 ## Build
 
@@ -65,7 +70,7 @@ key collection is not implemented yet. New Game restarts the map selected at lau
 Use E on an exit switch to advance; transitions currently load the next map directly.
 
 Options provides free look, invert mouse, sensitivity, always run, fullscreen
-and FPS display. With always run enabled, Shift walks. Use Up/Down to select,
+FPS display and sound volume (0 mutes). With always run enabled, Shift walks. Use Up/Down to select,
 Left/Right or Enter to change a setting, and Escape to return; mouse selection
 also works. FPS counts presented frames, so it falls while the view is idle.
 Settings are saved atomically beneath
@@ -83,6 +88,7 @@ mehc test resize_test.meh
 mehc test framebuffer_test.meh
 mehc test keyboard_test.meh
 mehc test pointer_test.meh
+mehc test audio_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 ```
 
@@ -104,6 +110,8 @@ mehc test campaign_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
+mehc test sound_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test sound_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh

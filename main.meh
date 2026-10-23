@@ -1,8 +1,10 @@
 @dot window
 @inc engine
 @inc app
+@inc audio
 @link darwin framework AppKit
 @impl objc windowOpen "window/window.m"
+@impl objc doomAudioOpen "audio/audio.m"
 
 fn main()
 {
@@ -41,18 +43,27 @@ fn main()
 	}
 	app, e = new Application("MehDOOM — renderer preview", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	sound, soundError = new audio.Output(resources)
+	if soundError != nil { eprintln("mehdoom: " + soundError.str()) }
 	canvas, e = app.Canvas()
 	texture:Texture
 	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
 	if e == nil { e = preview.Draw(canvas, texture) }
 	if e == nil and preview.Settings.Fullscreen { e = app.ToggleFullscreen() }
 	if e == nil { e = app.StartFrames() }
-	if e != nil { eprintln("mehdoom: " + e.str()); app.Close(); exit(1) }
+	if e != nil { eprintln("mehdoom: " + e.str()); if sound != nil { sound.Close() }; app.Close(); exit(1) }
 	for
 	{
 		event = app.Next()
-		if event.Kind == WindowClosed { _, _ = preview.Handle(event); texture.Close(); app.Close(); ret }
+		if event.Kind == WindowClosed { _, _ = preview.Handle(event); if sound != nil { sound.Close() }; texture.Close(); app.Close(); ret }
 		changed, e = preview.Handle(event)
+		sounds = preview.TakeSounds()
+		if sound != nil
+		{
+			if preview.AudioReset or preview.Settings.SoundVolume == 0 { sound.Stop() }; preview.AudioReset = false
+			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
+			if soundError != nil { eprintln("mehdoom: " + soundError.str()); sound.Close(); sound = nil }
+		}
 		if e == nil
 		{
 			platformChanged, platformError = preview.SyncPlatform(app); changed = changed or platformChanged
@@ -68,6 +79,6 @@ fn main()
 			}
 		}
 		if e == nil and changed { e = preview.Draw(canvas, texture) }
-		if e != nil { eprintln("mehdoom: " + e.str()); texture.Close(); app.Close(); exit(1) }
+		if e != nil { eprintln("mehdoom: " + e.str()); if sound != nil { sound.Close() }; texture.Close(); app.Close(); exit(1) }
 	}
 }

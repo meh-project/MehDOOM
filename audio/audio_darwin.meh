@@ -1,0 +1,41 @@
+@mod audio
+@inc engine
+@link darwin framework AVFAudio
+
+extern fn doomAudioOpen(manual:bool) error
+extern fn doomAudioLoad(pcm:[]byte) uint64,error
+extern fn doomAudioPlay(buffer:uint64, source:int64, gain:float64, pan:float64) error
+extern fn doomAudioStop()
+extern fn doomAudioClose()
+
+// Output owns native playback. WAD decoding and sound positioning remain in Meh.
+class Output
+{
+	resources:engine.Resources
+	tables:engine.Tables
+	buffers:map[string]uint64
+	open:bool
+	fn init(resources:engine.Resources) error
+	{
+		self.resources = resources; self.tables = new engine.Tables; self.buffers = new(map[string]uint64)
+		e = doomAudioOpen(false); if e != nil { ret e }; self.open = true; ret nil
+	}
+	fn Play(events:[]engine.SoundEvent, listener:engine.Camera, volume:int64) error
+	{
+		if !self.open or volume <= 0 { ret nil }
+		for event = events
+		{
+			gain,pan = engine.SoundPosition(event,listener,self.tables); if gain <= 0.0 { continue }
+			buffer = self.buffers[event.Name]
+			if buffer == 0
+			{
+				sample,e = self.resources.Sound(event.Name); if e != nil { ret e }
+				buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { ret e }; self.buffers[event.Name] = buffer
+			}
+			e = doomAudioPlay(buffer,event.Source,gain * float64(volume) / 10.0,pan); if e != nil { ret e }
+		}
+		ret nil
+	}
+	fn Stop() { if self.open { doomAudioStop() } }
+	fn Close() { if self.open { doomAudioClose(); self.open = false } }
+}

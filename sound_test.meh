@@ -1,0 +1,44 @@
+@testinc engine
+@inc testsupport
+@inc binary
+@inc test
+@inc os
+
+fn testDMXSound(t:test.Tester)
+{
+	data = bytes(72); _ = binary.PutU16LE(data,0,3); _ = binary.PutU16LE(data,2,11025); _ = binary.PutU32LE(data,4,64)
+	for i = 24; i < 56; i += 1 { data[i] = 128 }; data[24] = 0; data[25] = 255
+	sample,e = engine.DecodeSound(data,"fixture"); if e != nil { t.fail(e.str()); ret }
+	t.expect(sample.Rate == 11025 and len(sample.Samples) == 32 and sample.Samples[0] == 0 and sample.Samples[31] == 128,"DMX decoding discards both 16-sample padding regions")
+	pcm = engine.SoundPCM(sample)
+	t.expect(len(pcm) == 256 and pcm[0] == 0 and pcm[1] == 128 and pcm[8] == 0 and pcm[9] == 127,"resampling retains signed amplitude at original sample positions")
+	for broken = [bytes(0),data[0:20]] { bad,e = engine.DecodeSound(broken,"fixture"); t.expect(e != nil,"reject truncated sounds") }
+	for field = [0,2,4]
+	{
+		badData = binary.Clone(data); _ = binary.PutU16LE(badData,field,0); bad,e = engine.DecodeSound(badData,"fixture"); t.expect(e != nil,"reject unsupported format, zero rate and invalid length")
+	}
+}
+
+fn testSoundEvents(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	session = new engine.Session(level,new engine.Tables); input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
+	events = session.TakeSounds(); t.expect(len(events) == 1 and events[0].Name == "DOROPN" and events[0].Source == 2,"door activation emits a positional opening sound")
+	for tick = 0; tick < 10; tick += 1 { _ = session.Tick(input) }
+	t.expect(len(session.TakeSounds()) == 0,"held use does not repeat the door sound")
+	listener = session.Player.Camera(); event = new engine.SoundEvent; event.Source = 1; event.X = listener.X; event.Y = listener.Y + 100 * engine.FracUnit
+	gain,pan = engine.SoundPosition(event,listener,session.tables); t.expect(gain == 1.0 and pan < -0.7,"source to the left is panned left")
+	event.Y = listener.Y - 100 * engine.FracUnit; gain,pan = engine.SoundPosition(event,listener,session.tables); t.expect(pan > 0.7,"source to the right is panned right")
+	event.X += 2000 * engine.FracUnit; gain,pan = engine.SoundPosition(event,listener,session.tables); t.expect(gain == 0.0,"distant sounds are culled")
+}
+
+fn testIWADSounds(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for game sounds"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	for name = ["DOROPN","DORCLS","BDOPN","BDCLS","SWTCHN","SWTCHX","PSTART","PSTOP","STNMOV","TELEPT","PISTOL","SHOTGN","NOWAY","OOF","ITEMUP"]
+	{
+		sample,e = resources.Sound(name); if e != nil { t.fail(e.str()); ret }
+		t.expect(len(engine.SoundPCM(sample)) > 0,"decode and resample DS" + name)
+	}
+}

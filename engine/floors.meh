@@ -101,7 +101,10 @@ extend class Session
 			if action == Floor24Change { source = self.level.Sectors[self.level.Sides[line.Front].Sector]; world.FloorFlat = source.FloorFlat; world.Special = source.Special }
 		}
 		else if action == Floor512 { motion.High += 512 * FracUnit }
-		self.level.Sectors[sector] = world; self.addFloor(motion); ret true
+		self.level.Sectors[sector] = world; self.addFloor(motion)
+		if motion.Kind == MotionLift or motion.Kind == MotionPerpetual { self.sectorSound("PSTART",sector) }
+		else if motion.Kind == MotionRaisePlat { self.sectorSound("STNMOV",sector) }
+		ret true
 	}
 
 	fn buildStairs(sector:int64, fast:bool) bool
@@ -177,15 +180,17 @@ extend class Session
 		if motion.Direction == 0
 		{
 			motion.Timer -= 1
-			if motion.Timer == 0 { motion.Direction = -1; if self.level.Sectors[motion.Sector].Floor == motion.Low { motion.Direction = 1 } }
+			if motion.Timer == 0 { motion.Direction = -1; if self.level.Sectors[motion.Sector].Floor == motion.Low { motion.Direction = 1 }; self.sectorSound("PSTART",motion.Sector) }
 			ret false
 		}
 		old = self.level.Sectors[motion.Sector].Floor; destination = motion.High; if motion.Direction < 0 { destination = motion.Low }
 		result = self.moveFloor(motion.Sector, motion.Speed, destination, motion.Direction)
-		if result == PlaneBlocked and motion.Direction > 0 and motion.Kind != MotionFloor { motion.Direction = -1; motion.Timer = motion.Wait }
+		if (motion.Kind == MotionFloor or motion.Kind == MotionRaisePlat) and (self.Time & 7) == 0 { self.sectorSound("STNMOV",motion.Sector) }
+		if result == PlaneBlocked and motion.Direction > 0 and motion.Kind != MotionFloor { motion.Direction = -1; motion.Timer = motion.Wait; self.sectorSound("PSTART",motion.Sector) }
 		else if result == PlanePast
 		{
 			motion.Timer = motion.Wait
+			self.sectorSound("PSTOP",motion.Sector)
 			if motion.Kind == MotionFloor or (motion.Direction > 0 and motion.Kind != MotionPerpetual)
 			{
 				if motion.ChangeOnFinish { world = self.level.Sectors[motion.Sector]; world.FloorFlat = motion.Texture; world.Special = motion.Special; self.level.Sectors[motion.Sector] = world }

@@ -29,9 +29,11 @@ extend class Session
 				if thing.Type != 14 or (thing.Flags & 16) != 0 { continue }
 				if self.level.SubsectorSector(self.level.SubsectorAt(thing.X,thing.Y)) != sector { continue }
 				world = self.level.Sectors[sector]; p = self.Player
+				self.sound("TELEPT",-1,p.X,p.Y)
 				p.X = thing.X; p.Y = thing.Y; p.Floor = world.Floor; p.Ceiling = world.Ceiling; p.Z = p.Floor
 				p.ViewZ = p.Z + p.ViewHeight; p.Angle = Angle((thing.Angle / 45) * (Angle90 / 2))
 				p.MomX = 0; p.MomY = 0; p.MomZ = 0; p.Reaction = 18
+				self.sound("TELEPT",-2,p.X,p.Y)
 				self.teleported = true; ret true
 			}
 		}

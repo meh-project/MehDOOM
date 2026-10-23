@@ -1,0 +1,113 @@
+@mod engine
+@inc binary
+
+// Checked MUS-to-MIDI translation of Chocolate Doom 3.1.1 mus2mid.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard;
+// 2006 Ben Ryves. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class MusicScore { MIDI:[]byte; Ticks:int64; Events:int64 }
+class MUSReader
+{
+	Data:[]byte; At:int64; End:int64; Context:string
+	fn Read() int64,error { if self.At >= self.End { ret 0,error(self.Context + ": truncated MUS event") }; value = int(self.Data[self.At]); self.At += 1; ret value,nil }
+}
+class MIDITrack
+{
+	Data:[]byte; Pending:int64; Channels:[]int64; Velocity:[]int64; NextChannel:int64
+	fn init() { self.Data = bytes(0); self.Channels = integers(16,-1); self.Velocity = integers(16,127) }
+	fn Delta()
+	{
+		value = self.Pending; group = value & 127; value >>= 7
+		for value != 0 { group = (group << 8) | (value & 127) | 128; value >>= 7 }
+		for { append(self.Data,byte(group & 255)); if (group & 128) == 0 { break }; group >>= 8 }; self.Pending = 0
+	}
+	fn Event(status:int64, first:int64, second:int64)
+	{
+		self.Delta(); append(self.Data,byte(status)); append(self.Data,byte(first))
+		if (status & 240) != 192 { append(self.Data,byte(second)) }
+	}
+	fn Channel(mus:int64) int64
+	{
+		if mus == 15 { ret 9 }; mapped = self.Channels[mus]; if mapped >= 0 { ret mapped }
+		mapped = self.NextChannel; if mapped == 9 { mapped += 1 }; self.NextChannel = mapped + 1; self.Channels[mus] = mapped
+		self.Event(176 | mapped,123,0); ret mapped
+	}
+}
+
+fn DecodeMusic(data:[]byte, context:string) MusicScore,error
+{
+	if len(data) >= 4 and str(data[0:4]) == "MThd" { ret decodeMIDI(data,context) }
+	if len(data) < 16 or data[0] != 77 or data[1] != 85 or data[2] != 83 or data[3] != 26 { ret nil,error(context + ": expected MUS or MIDI music") }
+	length = u16(data,4); start = u16(data,6); instruments = u16(data,12)
+	if start < 16 + instruments * 2 or length == 0 or !hasBytes(data,start,length) or u16(data,8) > 15 { ret nil,error(context + ": invalid MUS header or score range") }
+	reader = new MUSReader; reader.Data = data; reader.At = start; reader.End = start + length; reader.Context = context
+	track = new MIDITrack; ticks:int64 = 0; events:int64 = 0
+	controllers = [0,32,1,7,10,11,91,93,64,67,120,123,126,127,121]
+	for reader.At < reader.End
+	{
+		descriptor,e = reader.Read(); if e != nil { ret nil,e }; channel = track.Channel(descriptor & 15); kind = (descriptor >> 4) & 7
+		if kind == 6
+		{
+			track.Delta(); append(track.Data,byte(255)); append(track.Data,byte(47)); append(track.Data,byte(0))
+			out = new MusicScore; out.Ticks = ticks; out.Events = events; out.MIDI = bytes(22)
+			for i = 0; i < 4; i += 1 { out.MIDI[i] = strbytes("MThd")[i]; out.MIDI[14 + i] = strbytes("MTrk")[i] }
+			_ = binary.PutU32BE(out.MIDI,4,6); _ = binary.PutU16BE(out.MIDI,10,1); _ = binary.PutU16BE(out.MIDI,12,70); _ = binary.PutU32BE(out.MIDI,18,len(track.Data))
+			for value = track.Data { append(out.MIDI,value) }; ret out,nil
+		}
+		value,e = reader.Read(); if e != nil { ret nil,e }
+		if kind == 0 { track.Event(128 | channel,value & 127,0) }
+		else if kind == 1
+		{
+			if (value & 128) != 0 { velocity,e = reader.Read(); if e != nil { ret nil,e }; track.Velocity[channel] = velocity & 127 }
+			track.Event(144 | channel,value & 127,track.Velocity[channel])
+		}
+		else if kind == 2 { bend = value * 64; track.Event(224 | channel,bend & 127,bend >> 7) }
+		else if kind == 3 { if value < 10 or value > 14 { ret nil,error(context + ": invalid MUS system controller") }; track.Event(176 | channel,controllers[value],0) }
+		else if kind == 4
+		{
+			setting,e = reader.Read(); if e != nil { ret nil,e }; if value > 9 { ret nil,error(context + ": invalid MUS controller") }
+			if value == 0 { track.Event(192 | channel,setting & 127,0) } else { if setting > 127 { setting = 127 }; track.Event(176 | channel,controllers[value],setting) }
+		}
+		else { ret nil,error(context + ": unsupported MUS event type") }
+		events += 1
+		if (descriptor & 128) != 0
+		{
+			delay:int64 = 0; finished = false
+			for group = 0; group < 4; group += 1 { value,e = reader.Read(); if e != nil { ret nil,e }; delay = delay * 128 + (value & 127); if (value & 128) == 0 { finished = true; break } }
+			if !finished or track.Pending + delay > 268435455 { ret nil,error(context + ": MUS delay is too large") }
+			track.Pending += delay; ticks += delay
+		}
+	}
+	ret nil,error(context + ": missing MUS score-end event")
+}
+
+fn decodeMIDI(data:[]byte, context:string) MusicScore,error
+{
+	if len(data) < 14 { ret nil,error(context + ": truncated MIDI header") }
+	header,_ = binary.U32BE(data,4); tracks,_ = binary.U16BE(data,10); format,_ = binary.U16BE(data,8); division,_ = binary.U16BE(data,12)
+	if header != 6 or format > 1 or tracks == 0 or tracks > 64 or division == 0 { ret nil,error(context + ": unsupported MIDI header") }
+	at:int64 = 14
+	for track = 0; track < tracks; track += 1
+	{
+		if !hasBytes(data,at,8) or str(data[at:at + 4]) != "MTrk" { ret nil,error(context + ": missing MIDI track") }
+		length,_ = binary.U32BE(data,at + 4); at += 8; if !hasBytes(data,at,length) { ret nil,error(context + ": MIDI track outside lump") }; at += length
+	}
+	out = new MusicScore; out.MIDI = data; ret out,nil
+}
+
+fn MusicName(game:Game, mapName:string, playing:bool) string
+{
+	if !playing { if game.Commercial { ret "DM2TTL" }; ret "INTRO" }
+	if game.Commercial
+	{
+		tracks = ["RUNNIN","STALKS","COUNTD","BETWEE","DOOM","THE_DA","SHAWN","DDTBLU","IN_CIT","DEAD","STLKS2","THEDA2","DOOM2","DDTBL2","RUNNI2","DEAD2","STLKS3","ROMERO","SHAWN2","MESSAG","COUNT2","DDTBL3","AMPIE","THEDA3","ADRIAN","MESSG2","ROMER2","TENSE","SHAWN3","OPENIN","EVIL","ULTIMA"]
+		if len(mapName) != 5 { ret "" }; number,ok = decimalOption(mapName[3:5]); if !ok or number > 32 { ret "" }; ret tracks[number - 1]
+	}
+	if len(mapName) != 4 { ret "" }
+	if mapName[1] == 52 { tracks = ["E3M4","E3M2","E3M3","E1M5","E2M7","E2M4","E2M6","E2M5","E1M9"]; number = int(mapName[3]) - 49; if number < 0 or number >= 9 { ret "" }; ret tracks[number] }
+	ret mapName
+}
+
+extend class Resources
+{
+	fn Music(name:string) MusicScore,error { data,e = self.wad.Require("D_" + name); if e != nil { ret nil,e }; ret DecodeMusic(data,self.wad.Path + ": D_" + name) }
+}

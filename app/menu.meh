@@ -18,6 +18,7 @@ class Menu
 {
 	Screen:int64
 	Selected:int64
+	Scroll:int64
 	HasGame:bool
 	Config:Settings
 	Frame:engine.Framebuffer
@@ -26,10 +27,10 @@ class Menu
 	animation:float64
 	skull:int64
 	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Open() }
-	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Status = "" }
+	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = "" }
 	fn count() int64
 	{
-		if self.Screen == MenuSettings { ret 8 }
+		if self.Screen == MenuSettings { ret 9 }
 		if self.HasGame { ret 4 }; ret 3
 	}
 	fn Animate(seconds:float64) bool
@@ -41,6 +42,10 @@ class Menu
 	}
 	fn Handle(event:window.Event) int64, bool
 	{
+		if event.Kind == window.Scroll and self.Screen == MenuSettings and event.ScrollY != 0.0
+		{
+			direction:int64 = 1; if event.ScrollY > 0.0 { direction = -1 }; self.moveSelection(direction); ret ActionNone,true
+		}
 		if event.Kind == window.MouseMoved or event.Kind == window.MouseDown
 		{
 			x = event.X * 320.0; y = event.Y * 320.0
@@ -52,8 +57,9 @@ class Menu
 			}
 			top:float64 = 64.0; left:float64 = 65.0
 			if self.Screen == MenuSettings { top = 50.0; left = 8.0 }
-			if x < left or x >= 310.0 or y < top or y >= top + float64(self.count() * 16) { ret ActionNone, false }
-			row = int((y - top) / 16.0); changed = row != self.Selected; self.Selected = row
+			visible = self.count(); if self.Screen == MenuSettings { visible = 8 }
+			if x < left or x >= 310.0 or y < top or y >= top + float64(visible * 16) { ret ActionNone, false }
+			row = int((y - top) / 16.0); if self.Screen == MenuSettings { row += self.Scroll }; changed = row != self.Selected; self.Selected = row
 			if event.Kind == window.MouseDown and event.Code == 0 { action = self.choose(1); ret action, true }
 			ret ActionNone, changed
 		}
@@ -72,19 +78,24 @@ class Menu
 			if self.Screen == MenuSettings { self.Open(); ret ActionNone, true }
 			if self.HasGame { ret ActionResume, true }; self.Screen = MenuClosed; ret ActionNone, true
 		}
-		if key == 126 { self.Selected = (self.Selected + self.count() - 1) % self.count(); ret ActionNone, true }
-		if key == 125 { self.Selected = (self.Selected + 1) % self.count(); ret ActionNone, true }
+		if key == 126 { self.moveSelection(-1); ret ActionNone, true }
+		if key == 125 { self.moveSelection(1); ret ActionNone, true }
 		if self.Screen == MenuSettings and (key == 123 or key == 124)
 		{
 			direction:int64 = 1; if key == 123 { direction = -1 }; ret self.choose(direction), true
 		}
 		if key == 36 or key == 76 { ret self.choose(1), true }; ret ActionNone, false
 	}
+	fn moveSelection(direction:int64)
+	{
+		self.Selected = (self.Selected + direction + self.count()) % self.count()
+		if self.Screen == MenuSettings { if self.Selected < self.Scroll { self.Scroll = self.Selected }; if self.Selected >= self.Scroll + 8 { self.Scroll = self.Selected - 7 } }
+	}
 	fn choose(direction:int64) int64
 	{
 		if self.Screen == MenuSettings
 		{
-			if self.Selected == 7 { self.Open(); ret ActionNone }
+			if self.Selected == 8 { self.Open(); ret ActionNone }
 			if self.Selected == 0 { self.Config.FreeLook = !self.Config.FreeLook }
 			if self.Selected == 1 { self.Config.InvertMouse = !self.Config.InvertMouse }
 			if self.Selected == 2
@@ -95,6 +106,7 @@ class Menu
 			if self.Selected == 4 { self.ToggleFullscreen = true }
 			if self.Selected == 5 { self.Config.ShowFPS = !self.Config.ShowFPS }
 			if self.Selected == 6 { value = self.Config.SoundVolume + direction; if value < 0 { value = 0 }; if value > 10 { value = 10 }; self.Config.SoundVolume = value }
+			if self.Selected == 7 { value = self.Config.MusicVolume + direction; if value < 0 { value = 0 }; if value > 10 { value = 10 }; self.Config.MusicVolume = value }
 			ret ActionSetting
 		}
 		row = self.Selected
@@ -121,14 +133,15 @@ class Menu
 		if self.Screen == MenuSettings
 		{
 			patch, e = resources.Patch("M_OPTTTL"); if e != nil { ret e }; self.Frame.DrawPatch(patch, 160 - patch.Width / 2, 10)
-			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "BACK"]
-			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10", ""]
+			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "BACK"]
+			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10", ""]
 			for i = 0; i < 8; i += 1
 			{
-				e = DrawText(self.Frame, resources, labels[i], 38, 50 + i * 16); if e != nil { ret e }
-				e = DrawText(self.Frame, resources, values[i], 234, 50 + i * 16); if e != nil { ret e }
+				row = i + self.Scroll
+				e = DrawText(self.Frame, resources, labels[row], 38, 50 + i * 16); if e != nil { ret e }
+				e = DrawText(self.Frame, resources, values[row], 234, 50 + i * 16); if e != nil { ret e }
 			}
-			e = self.drawSkull(resources, 6, 47 + self.Selected * 16); if e != nil { ret e }
+			e = self.drawSkull(resources, 6, 47 + (self.Selected - self.Scroll) * 16); if e != nil { ret e }
 			if self.Status != "" { ret DrawText(self.Frame, resources, self.Status, 20, 180) }
 			ret DrawText(self.Frame, resources, "ARROWS/ENTER: CHANGE   ESC: BACK", 8, 180)
 		}

@@ -7,6 +7,8 @@ extern fn doomAudioLoad(pcm:[]byte) uint64,error
 extern fn doomAudioPlay(buffer:uint64, source:int64, gain:float64, pan:float64) error
 extern fn doomAudioStop()
 extern fn doomAudioClose()
+extern fn doomMusicLoad(midi:[]byte) error
+extern fn doomMusicControl(volume:float64, active:bool) error
 
 // Output owns native playback. WAD decoding and sound positioning remain in Meh.
 class Output
@@ -15,9 +17,13 @@ class Output
 	tables:engine.Tables
 	buffers:map[string]uint64
 	open:bool
+	musicName:string
+	musicScores:map[string]engine.MusicScore
+	MusicError:bool
 	fn init(resources:engine.Resources) error
 	{
 		self.resources = resources; self.tables = new engine.Tables; self.buffers = new(map[string]uint64)
+		self.musicScores = new(map[string]engine.MusicScore)
 		e = doomAudioOpen(false); if e != nil { ret e }; self.open = true; ret nil
 	}
 	fn Play(events:[]engine.SoundEvent, listener:engine.Camera, volume:int64) error
@@ -37,5 +43,17 @@ class Output
 		ret nil
 	}
 	fn Stop() { if self.open { doomAudioStop() } }
+	fn musicFailure(e:error) error { self.MusicError = true; _ = doomMusicControl(0,false); ret e }
+	fn Music(name:string, volume:int64, active:bool) error
+	{
+		if !self.open or self.MusicError or name == "" { ret nil }
+		if self.musicName != name
+		{
+			score = self.musicScores[name]; e:error
+			if score == nil { score,e = self.resources.Music(name); if e != nil { ret self.musicFailure(e) }; self.musicScores[name] = score }
+			e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) }; self.musicName = name
+		}
+		e = doomMusicControl(float64(volume) / 10.0,active); if e != nil { ret self.musicFailure(e) }; ret nil
+	}
 	fn Close() { if self.open { doomAudioClose(); self.open = false } }
 }

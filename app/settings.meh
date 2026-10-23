@@ -13,10 +13,11 @@ class Settings
 	Fullscreen:bool
 	Sensitivity:int64
 	SoundVolume:int64
-	fn init() { self.FreeLook = true; self.Sensitivity = 5; self.SoundVolume = 8 }
+	MusicVolume:int64
+	fn init() { self.FreeLook = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5 }
 	fn Encode() string
 	{
-		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume)
+		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume)
 	}
 	fn Save(path:string) error
 	{
@@ -57,6 +58,7 @@ fn ParseSettings(data:string) Settings, error
 		parts = strings.Split(line, " "); if len(parts) != 2 { ret nil, error("malformed setting: " + line) }
 		value, ok = parseInt(parts[1]); if !ok { ret nil, error("invalid setting value: " + line) }
 		if parts[0] == "sound_volume" { if value < 0 or value > 10 { ret nil,error("sound volume must be between 0 and 10") }; out.SoundVolume = value; continue }
+		if parts[0] == "music_volume" { if value < 0 or value > 10 { ret nil,error("music volume must be between 0 and 10") }; out.MusicVolume = value; continue }
 		if parts[0] == "sensitivity"
 		{
 			if value < 1 or value > 20 { ret nil, error("mouse sensitivity must be between 1 and 20") }; out.Sensitivity = value; continue

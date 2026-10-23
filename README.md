@@ -2,8 +2,8 @@
 
 A macOS Meh translation of Chocolate Doom 3.1.1, using a local copy of Gooey
 for AppKit windowing and Metal 4 presentation. The intended delivery is
-DOOM / Ultimate DOOM and DOOM II single-player. Sound effects use native macOS
-playback; music is not implemented yet.
+DOOM / Ultimate DOOM and DOOM II single-player. Sound effects and music use native
+macOS playback.
 
 ## Status
 
@@ -47,13 +47,18 @@ infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
 This is not yet a complete game. Advanced monster/boss behaviour (including
 arch-viles and the Icon of Sin), remaining map specials, automap, original
-intermissions and finales, save/load, music and full acceptance checks remain.
+intermissions and finales, save/load and full acceptance checks remain.
 Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
 with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
 Audio stops on focus loss and shutdown. Audio-device failures are reported while
 allowing the game to continue.
+Title and level music now plays through the macOS General MIDI synthesiser,
+loops independently of game/display ticks and pauses on focus loss. Checked
+MUS conversion matches the pinned C converter byte-for-byte across the supplied
+DOOM and DOOM II music tracks, including the Ultimate DOOM episode-four choices.
+The rerelease's wider status-bar artwork is centred behind the classic HUD widgets.
 
 ## Build
 
@@ -85,7 +90,7 @@ Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
 8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
 
 Options provides free look, invert mouse, sensitivity, always run, fullscreen,
-FPS display and sound volume (0 mutes). With always run enabled, Shift walks.
+FPS display, sound volume and music volume (0 mutes). With always run enabled, Shift walks.
 Use Up/Down to select,
 Left/Right or Enter to change a setting, and Escape to return; mouse selection
 also works. FPS counts presented frames, so it falls while the view is idle.
@@ -127,6 +132,8 @@ mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
 mehc test sound_test.meh
+mehc test music_test.meh
+mehc test hud_test.meh
 mehc test actors_test.meh
 mehc test combat_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test combat_wad_test.meh
@@ -144,6 +151,7 @@ bash tools/check-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-platform-reference.sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
 ```

@@ -61,6 +61,8 @@ fn main()
 		sounds = preview.TakeSounds()
 		if sound != nil
 		{
+			musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())
+			if musicError != nil { eprintln("mehdoom: " + musicError.str()) }
 			if preview.AudioReset or preview.Settings.SoundVolume == 0 { sound.Stop() }; preview.AudioReset = false
 			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
 			if soundError != nil { eprintln("mehdoom: " + soundError.str()); sound.Close(); sound = nil }

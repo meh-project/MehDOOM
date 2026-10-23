@@ -20,10 +20,12 @@ static char *doomAudioFailure(NSString *operation,NSError *error) {
 	snprintf(doomAudioError,sizeof doomAudioError,"sound: %s: %s",operation.UTF8String,error?error.localizedDescription.UTF8String:"audio device is unavailable");
 	return doomAudioError;
 }
+#include "music.m"
 void doomAudioStop(void) {
 	for (int i=0;i<16;i++) { [doomAudioVoices[i] stop]; doomAudioSources[i]=0; }
 }
 void doomAudioClose(void) {
+	doomMusicClose();
 	doomAudioStop(); [doomAudioEngine stop];
 	for (int i=0;i<16;i++) { [doomAudioVoices[i] release]; doomAudioVoices[i]=nil; }
 	[doomAudioEngine release]; doomAudioEngine=nil;
@@ -40,6 +42,7 @@ char *doomAudioOpen(bool manual) {
 				[doomAudioEngine connect:doomAudioVoices[i] to:doomAudioEngine.mainMixerNode format:doomAudioFormat];
 			}
 			NSError *error=nil;
+			doomMusicInitialise();
 			if (manual) {
 				AVAudioFormat *format=[[[AVAudioFormat alloc] initStandardFormatWithSampleRate:44100 channels:2] autorelease];
 				if (![doomAudioEngine enableManualRenderingMode:AVAudioEngineManualRenderingModeOffline format:format maximumFrameCount:4096 error:&error]) { doomAudioClose(); return doomAudioFailure(@"configure offline output",error); }

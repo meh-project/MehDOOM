@@ -4,7 +4,7 @@
 
 fn testSettingsFormat(t:test.Tester)
 {
-	settings = new app.Settings; settings.InvertMouse = true; settings.AlwaysRun = true; settings.ShowFPS = true; settings.Fullscreen = true; settings.Sensitivity = 17; settings.SoundVolume = 3
+	settings = new app.Settings; settings.InvertMouse = true; settings.AlwaysRun = true; settings.ShowFPS = true; settings.Fullscreen = true; settings.Sensitivity = 17; settings.SoundVolume = 3; settings.MusicVolume = 2
 	loaded, e = app.ParseSettings(settings.Encode())
 	t.expect(e == nil and loaded.Encode() == settings.Encode(), "all settings round-trip through the versioned format")
 	for invalid = ["", "mehdoom-settings 2\n", "mehdoom-settings 1\nsensitivity 0\n", "mehdoom-settings 1\nsensitivity 21\n", "mehdoom-settings 1\nfree_look 2\n", "mehdoom-settings 1\nunknown 1\n", "mehdoom-settings 1\nshow_fps nope\n"]

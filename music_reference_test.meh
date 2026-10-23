@@ -1,0 +1,19 @@
+@inc engine
+@inc os
+@inc binary
+@inc test
+fn testMusicReference(t:test.Tester)
+{
+	directory,ok = os.Getenv("MEHDOOM_MUSIC_REFERENCE"); if !ok { t.skip("run bash tools/check-music-reference.sh"); ret }
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.fail("missing IWAD fixture"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; checked:int64 = 0
+	for index = 0; index < wad.Count(); index += 1
+	{
+		entry,e = wad.Entry(index); if len(entry.Name) < 2 or entry.Name[0:2] != "D_" { continue }; data,e = wad.Read(index)
+		if len(data) < 4 or data[0] != 77 or data[1] != 85 or data[2] != 83 or data[3] != 26 { continue }
+		score,e = engine.DecodeMusic(data,entry.Name); if e != nil { t.fail(e.str()); ret }
+		expected,e = os.Readfile(os.PathJoin(directory,entry.Name + ".mid")); if e != nil { t.fail(e.str()); ret }
+		t.expect(binary.Equal(score.MIDI,strbytes(expected)),entry.Name + " MIDI bytes match pinned mus2mid.c"); checked += 1
+	}
+	t.expect(checked > 0,"compare every MUS track in the IWAD")
+}

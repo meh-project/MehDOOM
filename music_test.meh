@@ -1,0 +1,34 @@
+@inc engine
+@inc binary
+@inc test
+@inc os
+
+fn testMUSConversion(t:test.Tester)
+{
+	data = bytes(16); data[0] = 77; data[1] = 85; data[2] = 83; data[3] = 26; _ = binary.PutU16LE(data,6,16)
+	// Note on with explicit velocity, 140 ticks, note off, then score end.
+	for value = [144,188,100,129,12,0,60,96] { append(data,byte(value)) }; _ = binary.PutU16LE(data,4,len(data) - 16)
+	score,e = engine.DecodeMusic(data,"fixture"); if e != nil { t.fail(e.str()); ret }
+	t.expect(score.Ticks == 140 and score.Events == 2 and str(score.MIDI[0:4]) == "MThd","MUS conversion preserves event count and 140 Hz timing")
+	roundtrip,e = engine.DecodeMusic(score.MIDI,"converted.mid"); t.expect(e == nil and len(roundtrip.MIDI) == len(score.MIDI),"converted standard MIDI validates")
+	for broken = [bytes(0),data[0:17],score.MIDI[0:15]] { bad,e = engine.DecodeMusic(broken,"broken"); t.expect(e != nil,"reject truncated score and track data") }
+	badData = data[0:len(data)]; badData[len(badData) - 1] = 112; bad,e = engine.DecodeMusic(badData,"bad event"); t.expect(e != nil,"reject unsupported MUS events")
+}
+fn testMusicSelection(t:test.Tester)
+{
+	game = new engine.Game; game.Episodes = 4
+	for pair = [["E1M1","E1M1"],["E4M1","E3M4"],["E4M9","E1M9"]] { t.expect(engine.MusicName(game,pair[0],true) == pair[1],"episode music selection") }
+	game.Commercial = true; t.expect(engine.MusicName(game,"MAP01",true) == "RUNNIN" and engine.MusicName(game,"MAP32",true) == "ULTIMA","DOOM II map music selection")
+	t.expect(engine.MusicName(game,"MAP01",false) == "DM2TTL","title music selection")
+}
+fn testIWADMusic(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for music decoding"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; checked:int64 = 0
+	for index = 0; index < wad.Count(); index += 1
+	{
+		entry,e = wad.Entry(index); if len(entry.Name) < 2 or entry.Name[0:2] != "D_" { continue }
+		data,e = wad.Read(index); score,e = engine.DecodeMusic(data,entry.Name); if e != nil { t.fail(e.str()); ret }; checked += 1
+	}
+	t.expect(checked > 0,"all IWAD music lumps decode to standard MIDI")
+}

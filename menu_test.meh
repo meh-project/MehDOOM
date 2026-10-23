@@ -109,3 +109,12 @@ fn testDeathRestart(t:test.Tester)
 	changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50 and preview.Menu.Screen == app.MenuClosed,"Enter after death restarts the current map with a fresh inventory")
 }
+
+fn testMusicOptionsScroll(t:test.Tester)
+{
+	settings = new app.Settings; menu = new app.Menu(settings); menu.Screen = app.MenuSettings
+	for i = 0; i < 7; i += 1 { action,changed = menu.Handle(menuKey(125)) }
+	action,changed = menu.Handle(menuKey(124)); t.expect(menu.Selected == 7 and settings.MusicVolume == 6,"music volume is adjustable separately from effects")
+	action,changed = menu.Handle(menuKey(125)); t.expect(menu.Scroll == 1 and menu.Selected == 8,"settings scroll to keep Back above the footer")
+	action,changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuMain and menu.Scroll == 0,"Back returns to the main menu and resets scrolling")
+}

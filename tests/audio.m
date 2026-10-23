@@ -19,6 +19,27 @@ char *NativeAudioChecks(void) {
 		doomAudioStop();
 		if (!error && doomAudioVoices[0].isPlaying) { error="stopped sound voice is still playing"; }
 		if (!error && !doomAudioPlay(loaded.f0,1,2,0)) { error="invalid sound gain was accepted"; }
+		if (!error) {
+			uint8_t song[]={'M','T','h','d',0,0,0,6,0,0,0,1,0,70,'M','T','r','k',0,0,0,15,0,192,0,0,144,60,100,70,128,60,0,0,255,47,0};
+			meh_list midi={0}; midi.items=(int64_t *)song; midi.length=sizeof song;
+			error=doomMusicLoad(&midi);
+			if (!error && (doomMusicSequence.tracks.count!=1 || !doomMusicSequence.tracks[0].isLoopingEnabled || doomMusicSequence.tracks[0].numberOfLoops!=AVMusicTrackLoopCountForever)) { error="music track did not configure continuous looping"; }
+			if (!error) {
+				doomMusicMixer.outputVolume=0.5; [doomMusicInstrument startNote:69 withVelocity:100 onChannel:0]; double energy=0;
+				for (int attempt=0;attempt<8;attempt++) {
+					AVAudioEngineManualRenderingStatus status=[doomAudioEngine renderOffline:1024 toBuffer:buffer error:&nativeError];
+					if (status==AVAudioEngineManualRenderingStatusError) { error=doomAudioFailure(@"render MIDI",nativeError); break; }
+					for (AVAudioFrameCount i=0;i<buffer.frameLength;i++) { energy+=fabs(buffer.floatChannelData[0][i])+fabs(buffer.floatChannelData[1][i]); }
+				}
+				if (!error && energy<=1) { error="system MIDI synthesiser produced no audio"; }
+				doomMusicSilence();
+				if (!error) { error=doomMusicControl(0.5,true); }
+				if (!error) { error=doomMusicControl(0.5,false); }
+				if (!error && (doomMusicSequence.isPlaying || doomMusicMixer.outputVolume!=0)) { error="music did not pause and silence on focus loss"; }
+				if (!error) { error=doomMusicControl(0,true); }
+				if (!error && doomMusicMixer.outputVolume!=0) { error="music mute failed"; }
+			}
+		}
 		doomAudioClose();
 		if (!error && !doomAudioPlay(loaded.f0,1,1,0)) { error="closed output accepted sound playback"; }
 		doomAudioClose(); return error;

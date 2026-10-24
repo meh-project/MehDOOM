@@ -1,0 +1,29 @@
+@mod app
+@inc engine
+
+extend class Preview
+{
+	fn cheatActions() bool
+	{
+		if self.cheats.Music != 0 or self.cheats.Warp != "" { self.hudNoticeTicks = 0 }
+		if self.cheats.Music > 0
+		{
+			name = engine.MusicLump(self.cheats.Music); score,e = self.resources.Music(name)
+			if e != nil { self.cheatFailure("MUSIC UNAVAILABLE - SEE TERMINAL",e) } else { self.musicOverride = name }
+		}
+		if self.cheats.Warp == "" { ret false }
+		level,e = self.resources.LoadLevel(self.cheats.Warp)
+		if e == nil { e = self.startLevel(level,nil,false) }
+		if e != nil { self.cheatFailure("MAP UNAVAILABLE - SEE TERMINAL",e); ret false }
+		self.secretVisited = false; self.paused = false; self.Menu.HasGame = true; self.Menu.Screen = MenuClosed; self.Menu.Skill = self.skill
+		if !self.game.Commercial { self.Menu.Episode = int(self.current[1]) - 48 }
+		self.clearInput(); self.Sounds = new([]engine.SoundEvent); self.AudioReset = true
+		self.captured = true; self.captureRequested = true; self.session.cheatMessage("CHANGING LEVEL...")
+		ret true
+	}
+	fn cheatFailure(message:string, e:error)
+	{
+		eprintln("mehdoom: " + e.str()); self.hudNotice = message; self.hudNoticeTicks = 4 * 35
+		self.session.cheatMessage(message)
+	}
+}

@@ -17,7 +17,7 @@ extend class Preview
 		{
 			if self.Menu.Screen != MenuClosed or !self.Menu.HasGame or self.intermission != nil or self.finale != nil or self.wipe != nil { ret false,false,nil }
 			// P remains a pause shortcut unless it continues an original cheat.
-			if key == 35 and !self.paused and self.cheats.Expects(112) { ret false,false,nil }
+			if key == 35 and self.cheats.Expects(112) { ret false,false,nil }
 			self.paused = !self.paused; self.releaseInput(); if !self.paused { self.captured = true; self.captureRequested = true }
 			changed,e = self.redraw(); ret true,changed,e
 		}

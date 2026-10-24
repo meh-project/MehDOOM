@@ -1,6 +1,65 @@
 @testinc engine
 @inc testsupport
 @inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testAutomapReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_AUTOMAP_REFERENCE"); if !ok { t.skip("run bash tools/check-automap-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 1236 { t.fail("incomplete automap reference samples"); ret }
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; map = new engine.Automap(level,new engine.Tables)
+	angles = [0,1,engine.Angle90 / 2,engine.Angle90,engine.Angle180,4294967295]
+	positions = [[0,0],[100 * engine.FracUnit,-100 * engine.FracUnit],[2147483647 - 4 * engine.FracUnit,-2147483648 + 4 * engine.FracUnit]]
+	for row = rows
+	{
+		parts = strings.Split(row," "); values = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid automap reference integer"); ret }; append(values,value) }
+		if values[0] == 0
+		{
+			if len(values) != 8 { t.fail("invalid automap wall row"); ret }
+			map.Cheat = values[1]; line = level.Lines[6]; line.Front = 3; line.Back = -1; if values[3] != 0 { line.Back = 2 }
+			line.Flags = 0; if (values[4] & 1) != 0 { line.Flags = line.Flags | 256 }; if (values[4] & 2) != 0 { line.Flags = line.Flags | 32 }; if (values[4] & 4) != 0 { line.Flags = line.Flags | 128 }
+			line.Special = 0; if values[5] != 0 { line.Special = 39 }
+			sector = level.Sectors[1]; sector.Floor = 0; sector.Ceiling = 128 * engine.FracUnit
+			if (values[6] & 1) != 0 { sector.Floor = 16 * engine.FracUnit }; if (values[6] & 2) != 0 { sector.Ceiling = 64 * engine.FracUnit }; level.Sectors[1] = sector
+			actual = map.wallColour(line,values[2] != 0)
+			if actual != values[7] { t.fail(format("automap wall {}: expected {}, got {}",row,values[7],actual)); ret }
+		}
+		else
+		{
+			if len(values) != 9 { t.fail("invalid automap character row"); ret }; shape = map.playerArrow; scale:int64 = 0
+			if values[1] == 1 { shape = map.cheatArrow }; if values[1] == 2 { shape = map.triangle; scale = 16 * engine.FracUnit }
+			segment = shape[values[4]]; position = positions[values[3]]; angle = angles[values[2]]
+			x1,y1 = map.characterPoint(segment[0],segment[1],scale,angle,position[0],position[1]); x2,y2 = map.characterPoint(segment[2],segment[3],scale,angle,position[0],position[1])
+			if x1 != values[5] or y1 != values[6] or x2 != values[7] or y2 != values[8] { t.fail("automap vector diverged from C: " + row); ret }
+		}
+	}
+	t.expect(true,"768 pinned C wall decisions and 468 transformed vector segments match in normal and cheat modes")
+}
+
+fn testAutomapCheatRendering(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); map = new engine.Automap(level,s.tables); frame = new engine.Framebuffer; view = s.Player.Camera()
+	for key = strbytes("iddt") { _ = map.CheatKey(int(key)) }; t.expect(map.Cheat == 0,"automap cheat is inactive while the map is closed")
+	map.Active = true
+	for expected = [1,2,0] { for key = strbytes("iddt") { _ = map.CheatKey(int(key)) }; t.expect(map.Cheat == expected,"iddt cycles walls, things and normal discovery") }
+	map.Cheat = 1; map.Scale = engine.FracUnit / 4; line = level.Lines[2]; line.Flags = 128; level.Lines[2] = line; map.Draw(frame,view,false)
+	t.expect(frame.Pixels[84 * 320 + 224] == 176,"iddt reveals even never-draw walls")
+	actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,64 * engine.FracUnit,0); actor.Angle = engine.Angle90
+	map.Cheat = 2; map.DrawActors(frame,view,false,s.Actors); visible = binary.Clone(frame.Pixels); actor.Flags = actor.Flags | 8; map.DrawActors(frame,view,false,s.Actors)
+	t.expect(!binary.Equal(visible,frame.Pixels),"thing reveal draws actors with their original triangle while excluding NOSECTOR objects")
+	hidden = binary.Clone(frame.Pixels); actor.Flags = actor.Flags & ~8; actor.Removed = true; map.DrawActors(frame,view,false,s.Actors)
+	t.expect(binary.Equal(hidden,frame.Pixels),"removed things disappear from cheat rendering")
+	map.Cheat = 1; actor.Removed = false; map.DrawActors(frame,view,false,s.Actors); hidden = binary.Clone(frame.Pixels); actor.X = -128 * engine.FracUnit; map.DrawActors(frame,view,false,s.Actors)
+	t.expect(binary.Equal(hidden,frame.Pixels),"the first reveal mode does not expose thing positions")
+	_ = frame.Resize(426); frame.Pixels[168 * 426] = 77; map.Cheat = 2; map.Scale = engine.FracUnit / 2; actor.X = 360 * engine.FracUnit; actor.Y = 0
+	map.DrawActors(frame,view,false,s.Actors); green:int64 = 0
+	for y = 0; y < 168; y += 1 { for x = 380; x < 426; x += 1 { if frame.Pixels[y * 426 + x] == 112 { green += 1 } } }
+	t.expect(green > 0 and frame.Pixels[168 * 426] == 77,"revealed things use the extra widescreen columns without overwriting the HUD")
+}
 
 fn testAutomapDiscovery(t:test.Tester)
 {
@@ -15,7 +74,7 @@ fn testAutomapDiscovery(t:test.Tester)
 	t.expect(frame.Pixels[168 * 320] == 77,"automap leaves the HUD intact")
 	line = level.Lines[2]; line.Flags = line.Flags | 128; level.Lines[2] = line; map.Draw(frame,view,true)
 	t.expect(frame.Pixels[84 * 320 + 224] == 0,"never-draw walls stay hidden even with area map")
-	line.Flags = 32; t.expect(map.wallColour(line,true) == -1,"area map does not expose unseen secret doors")
+	line.Flags = 32; t.expect(map.wallColour(line,true) == 99,"area map reveals unseen secret doors in grey")
 	line.Flags = 32 | 256; t.expect(map.wallColour(line,true) == 176,"seen secret doors look like ordinary walls")
 }
 

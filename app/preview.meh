@@ -23,6 +23,7 @@ class Preview
 	session:engine.Session
 	input:HeldInput
 	cheats:engine.Cheats
+	musicOverride:string
 	automap:engine.Automap
 	mapControls:MapControls
 	intermission:Intermission
@@ -80,6 +81,7 @@ class Preview
 	{
 		if self.finale != nil { ret self.finale.MusicTrack() }
 		if self.intermission != nil { if self.game.Commercial { ret "DM2INT" }; ret "INTER" }
+		if self.Menu.HasGame and self.musicOverride != "" { ret self.musicOverride }
 		ret engine.MusicName(self.game,self.current,self.Menu.HasGame)
 	}
 	fn AudioActive() bool { ret self.active and !self.paused }
@@ -108,7 +110,7 @@ class Preview
 		{
 			self.Menu.Open(); self.releaseInput(); self.menuSound("SWTCHN"); ret self.redraw()
 		}
-		if self.wipe != nil or self.paused { ret false,nil }
+		if self.wipe != nil { ret false,nil }
 		if !self.Menu.HasGame
 		{
 			if event.Kind == window.KeyDown or event.Kind == window.MouseDown { self.Menu.Open(); ret self.redraw() }
@@ -136,8 +138,12 @@ class Preview
 		if event.Kind == window.KeyDown
 		{
 			character = saveKeyCharacter(event.Code); if character >= 65 and character <= 90 { character += 32 }
-			cheatChanged = self.cheats.Key(character,self.session)
+			if character < 0 { character = 0 }
+			if self.automap.Active { cheatChanged = self.automap.CheatKey(character) }
+			cheatChanged = self.cheats.Key(character,self.session) or cheatChanged
+			if self.cheatActions() { ret self.redraw() }
 		}
+		if self.paused { if cheatChanged { ret self.redraw() }; ret false,nil }
 		if !self.session.PlayerAlive() and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14)
 		{
 			level = self.initial.CopyWorld(); e:error
@@ -255,7 +261,9 @@ class Preview
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
 		self.levelRevision += 1
 		self.hudNoticeTicks = 0
-		self.automap = new engine.Automap(level,world.Projection.Tables)
+		previousMap = self.automap
+		self.automap = new engine.Automap(level,world.Projection.Tables); self.automap.RetainCheat(previousMap)
+		self.musicOverride = ""
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
 		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous)
@@ -334,7 +342,7 @@ class Preview
 			base.OriginX = (base.Width - 320) / 2
 			if self.automap.Active
 			{
-				self.automap.Draw(base,self.session.Player.Camera(),gear.Map)
+				self.automap.DrawActors(base,self.session.Player.Camera(),gear.Map,self.session.Actors)
 				e = DrawText(base,self.resources,self.current,0,158); if e != nil { ret false,e }
 				for i = 0; i < len(self.automap.Marks); i += 1
 				{

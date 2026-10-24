@@ -1,0 +1,44 @@
+@mod engine
+
+// Vector characters and transforms translated from Chocolate Doom am_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Automap
+{
+	fn initCharacters()
+	{
+		r = 8 * PlayerRadius / 7
+		self.playerArrow = [[-r + r / 8,0,r,0],[r,0,r - r / 2,r / 4],[r,0,r - r / 2,-r / 4],[-r + r / 8,0,-r - r / 8,r / 4],[-r + r / 8,0,-r - r / 8,-r / 4],[-r + 3 * r / 8,0,-r + r / 8,r / 4],[-r + 3 * r / 8,0,-r + r / 8,-r / 4]]
+		self.cheatArrow = [[-r + r / 8,0,r,0],[r,0,r - r / 2,r / 6],[r,0,r - r / 2,-r / 6],[-r + r / 8,0,-r - r / 8,r / 6],[-r + r / 8,0,-r - r / 8,-r / 6],[-r + 3 * r / 8,0,-r + r / 8,r / 6],[-r + 3 * r / 8,0,-r + r / 8,-r / 6],[-r / 2,0,-r / 2,-r / 6],[-r / 2,-r / 6,-r / 2 + r / 6,-r / 6],[-r / 2 + r / 6,-r / 6,-r / 2 + r / 6,r / 4],[-r / 6,0,-r / 6,-r / 6],[-r / 6,-r / 6,0,-r / 6],[0,-r / 6,0,r / 4],[r / 6,r / 4,r / 6,-r / 7],[r / 6,-r / 7,r / 6 + r / 32,-r / 7 - r / 32],[r / 6 + r / 32,-r / 7 - r / 32,r / 6 + r / 10,-r / 7]]
+		self.triangle = [[-FracUnit / 2,-FracUnit * 7 / 10,FracUnit,0],[FracUnit,0,-FracUnit / 2,FracUnit * 7 / 10],[-FracUnit / 2,FracUnit * 7 / 10,-FracUnit / 2,-FracUnit * 7 / 10]]
+	}
+	fn characterPoint(x:int64, y:int64, scale:int64, angle:int64, originX:int64, originY:int64) int64,int64
+	{
+		if scale != 0 { x = FixedMul(scale,x); y = FixedMul(scale,y) }
+		if angle != 0
+		{
+			rotated = Fixed(FixedMul(x,self.tables.Cos(angle)) - FixedMul(y,self.tables.Sin(angle)))
+			y = Fixed(FixedMul(x,self.tables.Sin(angle)) + FixedMul(y,self.tables.Cos(angle))); x = rotated
+		}
+		ret Fixed(x + originX),Fixed(y + originY)
+	}
+	fn drawCharacter(frame:Framebuffer, segments:[][]int64, scale:int64, angle:int64, x:int64, y:int64, colour:byte)
+	{
+		for segment = segments
+		{
+			a,b = self.characterPoint(segment[0],segment[1],scale,angle,x,y); x1,y1 = self.Point(a,b)
+			a,b = self.characterPoint(segment[2],segment[3],scale,angle,x,y); x2,y2 = self.Point(a,b)
+			MapLine(frame,x1,y1,x2,y2,colour)
+		}
+	}
+	fn drawThings(frame:Framebuffer, view:Camera, actors:[]Actor)
+	{
+		if self.Cheat != 2 { ret }
+		self.drawCharacter(frame,self.triangle,16 * FracUnit,view.Angle,view.X,view.Y,112)
+		for actor = actors
+		{
+			if actor.Removed or (actor.Flags & 8) != 0 { continue }
+			self.drawCharacter(frame,self.triangle,16 * FracUnit,actor.Angle,actor.X,actor.Y,112)
+		}
+	}
+}

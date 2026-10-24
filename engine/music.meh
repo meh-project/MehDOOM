@@ -94,13 +94,20 @@ fn decodeMIDI(data:[]byte, context:string) MusicScore,error
 	out = new MusicScore; out.MIDI = data; ret out,nil
 }
 
+// MusicLump follows the original musicenum_t, including title/finale tracks.
+fn MusicLump(number:int64) string
+{
+	if number >= 1 and number <= 27 { ret format("E{}M{}",(number - 1) / 9 + 1,(number - 1) % 9 + 1) }
+	tracks = ["INTER","INTRO","BUNNY","VICTOR","INTROA","RUNNIN","STALKS","COUNTD","BETWEE","DOOM","THE_DA","SHAWN","DDTBLU","IN_CIT","DEAD","STLKS2","THEDA2","DOOM2","DDTBL2","RUNNI2","DEAD2","STLKS3","ROMERO","SHAWN2","MESSAG","COUNT2","DDTBL3","AMPIE","THEDA3","ADRIAN","MESSG2","ROMER2","TENSE","SHAWN3","OPENIN","EVIL","ULTIMA","READ_M","DM2TTL","DM2INT"]
+	if number < 28 or number >= 28 + len(tracks) { ret "" }; ret tracks[number - 28]
+}
+
 fn MusicName(game:Game, mapName:string, playing:bool) string
 {
 	if !playing { if game.Commercial { ret "DM2TTL" }; ret "INTRO" }
 	if game.Commercial
 	{
-		tracks = ["RUNNIN","STALKS","COUNTD","BETWEE","DOOM","THE_DA","SHAWN","DDTBLU","IN_CIT","DEAD","STLKS2","THEDA2","DOOM2","DDTBL2","RUNNI2","DEAD2","STLKS3","ROMERO","SHAWN2","MESSAG","COUNT2","DDTBL3","AMPIE","THEDA3","ADRIAN","MESSG2","ROMER2","TENSE","SHAWN3","OPENIN","EVIL","ULTIMA"]
-		if len(mapName) != 5 { ret "" }; number,ok = decimalOption(mapName[3:5]); if !ok or number > 32 { ret "" }; ret tracks[number - 1]
+		if len(mapName) != 5 { ret "" }; number,ok = decimalOption(mapName[3:5]); if !ok or number > 32 { ret "" }; ret MusicLump(number + 32)
 	}
 	if len(mapName) != 4 { ret "" }
 	if mapName[1] == 52 { tracks = ["E3M4","E3M2","E3M3","E1M5","E2M7","E2M4","E2M6","E2M5","E1M9"]; number = int(mapName[3]) - 49; if number < 0 or number >= 9 { ret "" }; ret tracks[number] }

@@ -9,16 +9,25 @@
 fn typeCheat(cheats:engine.Cheats, s:engine.Session, code:string)
 { for key = strbytes(code) { _ = cheats.Key(int(key),s) } }
 
+fn testMusicLumpReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MUSIC_NAMES_REFERENCE"); if !ok { t.skip("run bash tools/check-cheat-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; names = strings.Split(strings.Trim(data),"\n")
+	if len(names) != 68 { t.fail("incomplete original music table"); ret }
+	for i = 1; i < len(names); i += 1 { if engine.MusicLump(i) != names[i] { t.fail("music lump differs from original at index " + i.str()); ret } }
+	t.expect(engine.MusicLump(-1) == "" and engine.MusicLump(0) == "" and engine.MusicLump(68) == "","all original music names match and invalid indices are rejected")
+}
+
 fn testCheatReference(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_CHEAT_REFERENCE"); if !ok { t.skip("run bash tools/check-cheat-reference.sh"); ret }
 	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
-	if len(rows) != 1608 { t.fail("incomplete cheat reference samples: " + len(rows).str()); ret }
+	if len(rows) != 13888 { t.fail("incomplete cheat reference samples: " + len(rows).str()); ret }
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables
 	s:engine.Session; cheats:engine.Cheats; previous:int64 = -1
 	for row = rows
 	{
-		parts = strings.Split(row," "); if len(parts) != 31 { t.fail("malformed cheat reference row"); ret }; values = new([]int64)
+		parts = strings.Split(row," "); if len(parts) != 34 { t.fail("malformed cheat reference row"); ret }; values = new([]int64)
 		for part = parts { value,ok = parseInt(part); if !ok { t.fail("malformed cheat reference integer"); ret }; append(values,value) }
 		mode = values[0]
 		if mode != previous
@@ -31,10 +40,16 @@ fn testCheatReference(t:test.Tester)
 		_ = cheats.Key(values[1],s); g = s.Gear; mapPower:int64 = 0; if g.Map { mapPower = 1 }
 		actual = [s.Player.Cheats,g.Health,g.Armor,g.ArmorType,g.Invulnerable,g.Strength,g.Invisible,g.Suit,mapPower,g.Infrared]
 		for i = 1; i < 10; i += 1 { append(actual,int(g.Weapons[i])) }; for amount = g.Ammo { append(actual,amount) }; for key = g.Keys { append(actual,int(key)) }
+		episode:int64 = 0; map:int64 = 0
+		if cheats.Warp != ""
+		{
+			if s.Commercial { map = (int(cheats.Warp[3]) - 48) * 10 + int(cheats.Warp[4]) - 48 } else { episode = int(cheats.Warp[1]) - 48; map = int(cheats.Warp[3]) - 48 }
+		}
+		append(actual,cheats.Music); append(actual,episode); append(actual,map)
 		for i = 0; i < len(actual); i += 1 { if actual[i] != values[i + 2] { t.fail(format("cheat mode {}, key {}, part {}: expected {}, got {}",mode,values[1],i,values[i + 2],actual[i])); ret } }
 		play,misc = s.random.State(); if play != 0 or misc != 0 { t.fail("cheat consumed a random number"); ret }
 	}
-	t.expect(true,"1608 pinned C input steps match god, arsenal, game-specific noclip and power-up cheats, malformed prefixes and Nightmare restrictions")
+	t.expect(true,"13888 pinned C input steps match player cheats, music indices, level warps, arbitrary parameters and Nightmare restrictions")
 }
 
 fn testGodModeDamageAndDeath(t:test.Tester)

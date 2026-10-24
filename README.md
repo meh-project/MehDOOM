@@ -230,9 +230,16 @@ DOOM II; it skips pickups and crossing triggers as in the original.
 `idbehold` shows the power-up choices; append V, S, I, R, A or L for
 invulnerability, berserk, invisibility, radiation protection, the area map or
 light amplification. `idchoppers` grants the chainsaw and `idmypos` reports
-fixed-point position and angle. These cheats are disabled on Nightmare.
+fixed-point position and angle. Player and music cheats are disabled on Nightmare.
 God and noclip flags persist through normal level changes and save/load;
-a fresh game clears them. Music, warp and automap reveal cheats remain to be added.
+a fresh game clears them. `idmus` followed by two digits selects music (episode
+and map for Ultimate DOOM, track 01–35 for DOOM II). `idclev` followed by an
+episode/map or a two-digit DOOM II map number starts that level with fresh gear
+at the current skill. Warp and `iddt` also work on Nightmare. With the automap
+open, `iddt` cycles through all walls, walls plus things, and normal discovery.
+Its reveal mode persists across level changes and loads within the running
+process; it is not archived. Selected music resets when a level loads.
+Unavailable map or music data reports a visible error and keeps the current game.
 Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
 2 pistol, 3 shotgun/super shotgun, 4 chaingun, 5 rockets, 6 plasma and 7 BFG;
 8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
@@ -365,6 +372,7 @@ bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-cheat-reference.sh
+bash tools/check-automap-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-monster-reference.sh

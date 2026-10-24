@@ -6,6 +6,9 @@
 class Automap
 {
 	Active:bool; Follow:bool; Grid:bool
+	Cheat:int64
+	cheatSequence:CheatSequence
+	playerArrow:[][]int64; cheatArrow:[][]int64; triangle:[][]int64
 	width:int64
 	X:int64; Y:int64; Scale:int64
 	Marks:[]Vertex
@@ -16,6 +19,7 @@ class Automap
 	fn init(level:Map, tables:Tables)
 	{
 		self.width = 320
+		self.cheatSequence = new CheatSequence("iddt"); self.initCharacters()
 		self.level = level; self.tables = tables; self.Follow = true; self.Marks = new([]Vertex)
 		left = level.Vertices[0].X; right = left; top = level.Vertices[0].Y; bottom = top
 		for v = level.Vertices { if v.X < left { left = v.X }; if v.X > right { right = v.X }; if v.Y < bottom { bottom = v.Y }; if v.Y > top { top = v.Y } }
@@ -26,6 +30,11 @@ class Automap
 		self.Scale = clamp(FracUnit / 5,self.minimum,16 * FracUnit)
 	}
 	fn Toggle(view:Camera) { self.Active = !self.Active; if self.Active and self.Follow { self.X = view.X; self.Y = view.Y } }
+	fn CheatKey(key:int64) bool
+	{
+		if !self.Active { ret false }; if !self.cheatSequence.Key(key) { ret false }; self.Cheat = (self.Cheat + 1) % 3; ret true
+	}
+	fn RetainCheat(previous:Automap) { self.Cheat = previous.Cheat; self.cheatSequence = previous.cheatSequence }
 	fn Zoom(direction:int64)
 	{
 		if self.overview { self.Overview() }
@@ -46,14 +55,17 @@ class Automap
 	fn Point(x:int64, y:int64) int64,int64 { ret self.width / 2 + (x - self.X) * self.Scale / FracUnit / FracUnit,84 - (y - self.Y) * self.Scale / FracUnit / FracUnit }
 	fn wallColour(line:Line, reveal:bool) int64
 	{
-		if (line.Flags & 128) != 0 { ret -1 }
-		if (line.Flags & 256) == 0 { if reveal and (line.Flags & 32) == 0 { ret 99 }; ret -1 }
-		if line.Back < 0 or (line.Flags & 32) != 0 { ret 176 }
+		if (line.Flags & 128) != 0 and self.Cheat == 0 { ret -1 }
+		if (line.Flags & 256) == 0 and self.Cheat == 0 { if reveal { ret 99 }; ret -1 }
+		if line.Back < 0 { ret 176 }
 		if line.Special == 39 { ret 184 }
+		if (line.Flags & 32) != 0 { ret 176 }
 		front = self.level.Sectors[self.level.Sides[line.Front].Sector]; back = self.level.Sectors[self.level.Sides[line.Back].Sector]
-		if front.Floor != back.Floor { ret 64 }; if front.Ceiling != back.Ceiling { ret 231 }; ret -1
+		if front.Floor != back.Floor { ret 64 }; if front.Ceiling != back.Ceiling { ret 231 }; if self.Cheat != 0 { ret 96 }; ret -1
 	}
 	fn Draw(frame:Framebuffer, view:Camera, reveal:bool)
+	{ self.DrawActors(frame,view,reveal,new([]Actor)) }
+	fn DrawActors(frame:Framebuffer, view:Camera, reveal:bool, actors:[]Actor)
 	{
 		self.width = frame.Width
 		for i = 0; i < frame.Width * 168; i += 1 { frame.Pixels[i] = 0 }
@@ -77,14 +89,8 @@ class Automap
 			a = self.level.Vertices[line.V1]; b = self.level.Vertices[line.V2]; x1,y1 = self.Point(a.X,a.Y); x2,y2 = self.Point(b.X,b.Y)
 			MapLine(frame,x1,y1,x2,y2,byte(colour))
 		}
-		// The original seven-line player arrow, in map units.
-		for segment = [[-9,0,18,0],[18,0,9,5],[18,0,9,-5],[-9,0,-14,5],[-9,0,-14,-5],[-14,5,-9,5],[-14,-5,-9,-5]]
-		{
-			cosine = self.tables.Cos(view.Angle); sine = self.tables.Sin(view.Angle)
-			x1,y1 = self.Point(view.X + segment[0] * cosine - segment[1] * sine,view.Y + segment[0] * sine + segment[1] * cosine)
-			x2,y2 = self.Point(view.X + segment[2] * cosine - segment[3] * sine,view.Y + segment[2] * sine + segment[3] * cosine)
-			MapLine(frame,x1,y1,x2,y2,209)
-		}
+		arrow = self.playerArrow; if self.Cheat != 0 { arrow = self.cheatArrow }; self.drawCharacter(frame,arrow,0,view.Angle,view.X,view.Y,209)
+		self.drawThings(frame,view,actors)
 		MapLine(frame,frame.Width / 2 - 1,84,frame.Width / 2 + 1,84,96)
 		for mark = self.Marks { x,y = self.Point(mark.X,mark.Y); MapLine(frame,x - 2,y,x + 2,y,231); MapLine(frame,x,y - 2,x,y + 2,231) }
 	}

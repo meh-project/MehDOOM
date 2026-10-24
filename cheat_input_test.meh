@@ -3,6 +3,7 @@
 @testinc engine
 @inc testsupport
 @inc test
+@inc os
 @impl objc windowOpen "window/window.m"
 
 fn cheatInputRoom(t:test.Tester) app.Preview
@@ -43,6 +44,8 @@ fn testCheatsThroughGameplayInput(t:test.Tester)
 	t.expect(e == nil and (p.session.Player.Cheats & engine.CheatGod) != 0,"repeated key-down events reach the original cheat matcher")
 	changed,e = p.Handle(cheatInputKey(2,KeyDown)); t.expect(e == nil and (p.session.Player.Cheats & engine.CheatGod) != 0 and p.input.Read().Side == 1,"completing a cheat keeps the same key available to normal movement")
 	changed,e = p.Handle(cheatInputKey(2,KeyUp)); changed,e = p.Handle(cheatInputKey(35,KeyDown)); t.expect(e == nil and p.paused,"P still pauses when it is not continuing a cheat")
+	time = p.session.Time; e = enterCheat(p,"IDSPISPOPD")
+	t.expect(e == nil and p.paused and p.session.Time == time and (p.session.Player.Cheats & engine.CheatNoclip) == 0,"cheats remain available during explicit pause without advancing simulation")
 }
 
 fn testCheatInputBoundaries(t:test.Tester)
@@ -52,8 +55,47 @@ fn testCheatInputBoundaries(t:test.Tester)
 	p.Menu.Screen = app.MenuClosed; p.session.Skill = 5; e = enterCheat(p,"IDKFA")
 	t.expect(e == nil and p.session.Gear.Weapons[7] == 0 and p.session.Player.Cheats == 0,"Nightmare blocks status-bar cheats through the application")
 	p.session.Skill = 3; e = enterCheat(p,"IDDQD"); if e != nil { t.fail(e.str()); ret }; old = p.session
+	p.automap.Active = true; e = enterCheat(p,"ID"); if e != nil { t.fail(e.str()); ret }
 	e = p.startLevel(p.initial.CopyWorld(),old.Gear,true)
 	t.expect(e == nil and p.session.Player.Cheats == engine.CheatGod,"normal level progression retains player cheat flags")
+	p.automap.Active = true; e = enterCheat(p,"DT"); t.expect(e == nil and p.automap.Cheat == 1,"partial automap cheat input survives a level change as in the original static responder")
 	e = p.startLevel(p.initial.CopyWorld(),nil,false)
-	t.expect(e == nil and p.session.Player.Cheats == 0 and p.session.PlayerAlive(),"a fresh game clears cheat flags and death state")
+	t.expect(e == nil and p.session.Player.Cheats == 0 and p.session.PlayerAlive() and p.automap.Cheat == 1,"a fresh game clears player cheat flags and death state while retaining the process's automap reveal mode")
+}
+
+fn testUnavailableCheatResources(t:test.Tester)
+{
+	p = cheatInputRoom(t); if p == nil { ret }; session = p.session; track = p.MusicTrack()
+	e = enterCheat(p,"IDMUS12")
+	t.expect(e == nil and p.MusicTrack() == track and p.hudNotice == "MUSIC UNAVAILABLE - SEE TERMINAL","missing music reports the resource failure and preserves the current track")
+	e = enterCheat(p,"IDCLEV12")
+	t.expect(e == nil and p.session == session and p.current == "E1M1" and p.hudNotice == "MAP UNAVAILABLE - SEE TERMINAL","missing warp map leaves the running world intact with a visible error")
+	e = enterCheat(p,"IDMUS1P"); t.expect(e == nil and !p.paused and p.session.Message == "IMPOSSIBLE SELECTION" and p.hudNoticeTicks == 0,"arbitrary parameter keys reach the matcher without invoking pause or retaining a stale failure notice")
+	p.session.Skill = 5; e = enterCheat(p,"IDMUS11")
+	t.expect(e == nil and p.musicOverride == "","Nightmare still disables music-selection cheats")
+	changed,e = p.Handle(cheatInputKey(48,KeyDown)); e = enterCheat(p,"IDDT")
+	t.expect(e == nil and p.automap.Cheat == 1,"automap reveal works on Nightmare")
+}
+
+fn testIWADCheatActions(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for music and warp integration"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; name = "E1M1"; next = "E1M2"; music = "E1M2"; musicCode = "IDMUS12"; warpCode = "IDCLEV12"
+	if game.Commercial { name = "MAP01"; next = "MAP02"; music = "STALKS"; musicCode = "IDMUS02"; warpCode = "IDCLEV02" }
+	level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; p,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; e = p.StartLaunch(); if e != nil { t.fail(e.str()); ret }
+	e = enterCheat(p,musicCode); t.expect(e == nil and p.MusicTrack() == music and p.session.Message == "MUSIC CHANGE","music cheat selects and validates the requested IWAD score")
+	e = enterCheat(p,"IDMUS99"); t.expect(e == nil and p.MusicTrack() == music and p.session.Message == "IMPOSSIBLE SELECTION","invalid selection preserves the playing score")
+	changed,e = p.Handle(cheatInputKey(48,KeyDown)); e = enterCheat(p,"IDDT"); e = enterCheat(p,"IDDT")
+	t.expect(e == nil and p.automap.Cheat == 2,"reveal cycles through the real IWAD automap and things")
+	p.session.Gear.Health = 7; p.session.Gear.Weapons[7] = 1; p.session.Gear.Keys[0] = 1; p.session.Player.Cheats = 3; p.secretVisited = true; p.session.Time = 123
+	p.ConfigureGame(5); p.paused = true; e = enterCheat(p,warpCode)
+	t.expect(e == nil and p.current == next and p.session.Skill == 5 and p.session.Time == 0 and p.session.Gear.Health == 100 and p.session.Gear.Ammo[0] == 50 and p.session.Gear.Weapons[7] == 0 and p.session.Gear.Keys[0] == 0 and p.session.Player.Cheats == 0,"Nightmare level warp starts the selected map with fresh player state")
+	t.expect(!p.secretVisited and !p.paused and p.automap.Cheat == 2 and !p.automap.Active and p.musicOverride == "" and p.AudioReset and p.WantsCapture(),"warping clears campaign progress, pause, held controls and selected music while retaining the original automap cheat mode")
+	p.ConfigureGame(3); e = enterCheat(p,musicCode); if e != nil { t.fail(e.str()); ret }
+	file,directory,e = os.CreateTemp("","mehdoom-cheat-save-*",0o600); if e != nil { t.fail(e.str()); ret }; _ = file.close(); _ = os.Remove(directory); e = os.Mkdirall(directory,0o700); if e != nil { t.fail(e.str()); ret }
+	store = new app.SaveStore(wad,directory); p.Store = store; e = store.Save(0,p.session,p.automap,false)
+	if e == nil { p.automap.Cheat = 1; e = p.loadSlot(0) }
+	savedPath,pathError = store.path(0); if pathError == nil { _ = os.Remove(savedPath) }; _ = os.RemoveDir(directory)
+	t.expect(e == nil and p.musicOverride == "" and p.automap.Cheat == 1,"loading resets level music and retains the current process's automap cheat instead of restoring a saved debug mode")
 }

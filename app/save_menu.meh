@@ -31,6 +31,7 @@ extend class Preview
 		world.AnimationTick = saved.Session.Time - 1; world.ExtraLight = saved.Session.ExtraLight
 		e = world.RenderActors(saved.Session.Player.Camera(),saved.Session.Actors,saved.Session.Catalog); if e != nil { ret e }
 		// Commit together only after the saved state and its resources validate.
+		saved.Automap.RetainCheat(self.automap); self.musicOverride = ""
 		self.world = world; self.session = saved.Session; self.automap = saved.Automap; self.current = saved.Info.Map; self.skill = saved.Info.Skill; self.secretVisited = saved.Info.SecretVisited
 		self.wipe = nil; self.paused = false; self.levelRevision += 1
 		self.hudNoticeTicks = 0

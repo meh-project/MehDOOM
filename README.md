@@ -455,6 +455,25 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 These checks create temporary non-activating native windows. Copied framework
 tests retain their original layout and native fixtures.
 
+The opt-in native performance check opens a focused 960 × 720 window without
+mouse capture and plays effects and music at 10% volume. After warming up, it
+measures ten seconds of scripted gameplay at 320 × 200, including palette
+conversion and Metal presentation. It reports simulation rate, presentation
+rate, effect starts and maximum event processing time, and requires simulation
+to keep pace with 35 Hz. This checks the selected map and scripted route;
+it does not establish complete campaign or widescreen performance.
+
+```sh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 mehc test native_runtime_test.meh
+```
+
+Run it in an active macOS desktop session with an awake display. The current
+verification attempt received no display-link frames, including in the separate
+`animation_test.meh` timing check, so native performance remains unverified.
+Without `MEHDOOM_NATIVE_IWAD`, the performance check skips without opening a
+window or starting audio.
+
 Headless engine checks:
 
 ```sh

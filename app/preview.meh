@@ -37,7 +37,7 @@ class Preview
 	fpsElapsed:float64
 	presented:int64
 	fps:int64
-	wipe:engine.Melt; wipeRandom:engine.Random
+	wipe:engine.Melt
 	presentedFrame:engine.Framebuffer; presentedKey:string; hasPresented:bool; levelRevision:int64
 	paused:bool; quickSlot:int64
 	displayPalettes:[]byte; displayGamma:int64
@@ -57,7 +57,7 @@ class Preview
 		self.input = new HeldInput; self.cheats = new engine.Cheats; self.clock = new TicClock; self.active = true
 		self.mapControls = new MapControls
 		self.Sounds = new([]engine.SoundEvent)
-		self.wipeRandom = new engine.Random; self.presentedFrame = new engine.Framebuffer
+		self.presentedFrame = new engine.Framebuffer
 		self.quickSlot = -1
 		self.viewportWidth = 320; self.classicCanvas = new engine.Framebuffer
 		self.displayGamma = -1
@@ -293,7 +293,7 @@ class Preview
 			self.finale = new Finale(engine.FinaleFor(self.game,self.current,name),self.session.Catalog); self.pendingLevel = name; ret self.redraw()
 		}
 		if !self.game.Commercial and self.current[3] == 57 { self.secretVisited = true }
-		self.intermission = new Intermission(self.session.Statistics(),self.game,self.current,name); self.intermission.SecretVisited = self.secretVisited
+		self.intermission = new Intermission(self.session.Statistics(),self.game,self.current,name,self.session.CosmeticRandom()); self.intermission.SecretVisited = self.secretVisited
 		ret self.redraw()
 	}
 	fn advanceLevel() bool,error

@@ -13,16 +13,22 @@ class Intermission
 	game:engine.Game
 	state:int64; pause:int64; ticks:int64; entering:int64
 	animFrames:[]int64; animNext:[]int64
-	fn init(stats:engine.LevelStats, game:engine.Game, current:string, next:string)
+	random:engine.Random; resetAnimations:bool
+	fn init(stats:engine.LevelStats, game:engine.Game, current:string, next:string, random:engine.Random)
 	{
 		self.Frame = new engine.Framebuffer; self.game = game; self.Current = current; self.Next = next
 		self.Targets = stats.Percentages(); append(self.Targets,stats.Ticks / 35); append(self.Targets,engine.ParSeconds(game,current))
 		self.Values = [-1,-1,-1,-1,-1]; self.state = 1; self.pause = 35
+		self.random = random; self.resetAnimations = true; self.prepareAnimations()
+	}
+	fn prepareAnimations()
+	{
+		if !self.resetAnimations { ret }; self.resetAnimations = false
 		self.animFrames = new([]int64); self.animNext = new([]int64)
-		if !game.Commercial and current[1] < 52
+		if !self.game.Commercial and self.Current[1] < 52
 		{
-			counts = [10,9,6]; random = new engine.Random; episode = int(current[1]) - 49
-			for i = 0; i < counts[episode]; i += 1 { append(self.animFrames,-1); delay:int64 = 1; period:int64 = 11; if episode == 2 and i == 5 { period = 8 }; if episode != 1 { delay += random.Misc() % period }; append(self.animNext,delay) }
+			counts = [10,9,6]; episode = int(self.Current[1]) - 49
+			for i = 0; i < counts[episode]; i += 1 { append(self.animFrames,-1); delay = self.ticks + 1; period:int64 = 11; if episode == 2 and i == 5 { period = 8 }; if episode != 1 { delay += self.random.Misc() % period }; append(self.animNext,delay) }
 		}
 	}
 	fn Advance() string
@@ -30,10 +36,12 @@ class Intermission
 		if self.entering > 0 { self.Done = true; ret "" }
 		if self.state != 10 { for i = 0; i < 5; i += 1 { self.Values[i] = self.Targets[i] }; self.state = 10; ret "BAREXP" }
 		self.entering = 4 * 35; if self.game.Commercial or self.Next == "" { self.entering = 10 }
-		for i = 0; i < len(self.animFrames); i += 1 { self.animFrames[i] = -1; self.animNext[i] = self.ticks + 1 }; ret "SGCOCK"
+		// The caller starts SGCOCK before the background is initialised again.
+		if !self.game.Commercial { self.resetAnimations = true }; ret "SGCOCK"
 	}
 	fn Tick() string
 	{
+		self.prepareAnimations()
 		self.ticks += 1
 		self.animate()
 		if self.entering > 0 { self.entering -= 1; if self.entering == 0 { self.Done = true }; ret "" }
@@ -80,6 +88,7 @@ class Intermission
 	}
 	fn Draw(resources:engine.Resources) error
 	{
+		self.prepareAnimations()
 		self.Frame.Clear(0); background = "INTERPIC"; episode:int64 = 0
 		if !self.game.Commercial { episode = int(self.Current[1]) - 49; if episode < 3 { background = "WIMAP" + episode.str() } }
 		patch,e = resources.Patch(background); if e != nil { ret e }; self.Frame.DrawPatch(patch,(320 - patch.Width) / 2 + patch.Left,patch.Top)

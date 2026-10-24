@@ -1,0 +1,28 @@
+@testinc app
+@testinc engine
+@inc test
+@inc os
+@inc strings
+
+fn testIntermissionAnimationReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_INTERMISSION_ANIMATION_REFERENCE"); if !ok { t.skip("run bash tools/check-intermission-animation-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete intermission animation reference"); ret }
+	for group = 0; group < 64; group += 1
+	{
+		game = new engine.Game; game.Episodes = 4; game.Commercial = group / 4 % 2 != 0; random = new engine.Random; _ = random.Restore(17,group * 37 % 256)
+		current = "E" + (group % 4 + 1).str() + "M1"; next = "E" + (group % 4 + 1).str() + "M" + (group * 5 / 3 % 9 + 1).str(); if game.Commercial { current = "MAP01"; next = "MAP02" }
+		screen = new app.Intermission(new engine.LevelStats,game,current,next,random)
+		for step = 0; step < 128; step += 1
+		{
+			screen.ticks = step
+			if step == 47 { screen.state = 10; _ = screen.Advance(); _ = random.Misc(); screen.prepareAnimations() }
+			if step == 93 { screen.entering = 0; screen.state = 1; screen.resetAnimations = true; screen.prepareAnimations() }
+			screen.animate(); play,misc = random.State(); actual = [group,step,misc,len(screen.animFrames)]
+			for i = 0; i < 10; i += 1 { if i < len(screen.animFrames) { append(actual,screen.animFrames[i]); append(actual,screen.animNext[i]) } else { append(actual,-1); append(actual,0) } }
+			parts = strings.Split(rows[group * 128 + step]," "); if len(parts) != len(actual) { t.fail("invalid animation reference columns"); ret }
+			for i = 0; i < len(actual); i += 1 { value,ok = parseInt(parts[i]); if !ok or value != actual[i] or play != 17 { t.fail(format("intermission animation group {} tick {} field {}: expected {}, got {}",group,step,i,parts[i],actual[i])); ret } }
+		}
+	}
+	t.expect(true,"8192 C background states match all episodes and commercial mode, shared cosmetic seeds, entering-screen resets, level-specific animations and random progression")
+}

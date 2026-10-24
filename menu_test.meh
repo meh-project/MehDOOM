@@ -191,7 +191,7 @@ fn testGlobalGameClock(t:test.Tester)
 	preview.paused = false; preview.Menu.Open(); changed,e = preview.Handle(frame)
 	t.expect(e == nil and preview.session.GameTic == 4 and preview.session.Time == 1,"in-game menus keep the map paused without resetting the homing cadence")
 	preview.Menu.Screen = app.MenuClosed
-	preview.intermission = new app.Intermission(preview.session.Statistics(),game,"E1M1","E1M2"); changed,e = preview.Handle(frame)
+	preview.intermission = new app.Intermission(preview.session.Statistics(),game,"E1M1","E1M2",preview.session.CosmeticRandom()); changed,e = preview.Handle(frame)
 	t.expect(e == nil and preview.session.GameTic == 5 and preview.session.Time == 1,"intermissions advance global time without ticking the old world")
 	preview.intermission = nil; script = new engine.FinaleScript; script.Flat = "FLOOR"; script.Text = "END"
 	preview.finale = new app.Finale(script,preview.session.Catalog); changed,e = preview.Handle(frame)

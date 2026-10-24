@@ -117,3 +117,19 @@ fn testCampaignWeaponEntry(t:test.Tester)
 	e = preview.startLevel(level.CopyWorld(),nil,false); if e != nil { t.fail(e.str()); ret }; s = preview.session
 	t.expect(s.Gear.Weapon == 2 and s.WeaponState == s.Catalog.StateNames["S_PISTOLUP"] and s.WeaponX == 0,"new games raise a fresh pistol with the reborn player's zero horizontal pose")
 }
+
+fn testSharedCosmeticRandomAcrossScreens(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	_ = preview.session.CosmeticRandom().Restore(17,83); preview.menuSound("SWTCHN")
+	preview.Menu.HasGame = true; preview.Menu.Screen = app.MenuClosed; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
+	expected = new engine.Random; _ = expected.Restore(17,84); melt = new engine.Melt(preview.presentedFrame,preview.Frame,expected)
+	e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 320; i += 1 { if preview.wipe.positions[i] != melt.positions[i] { t.fail("screen melt did not use the random stream advanced by the preceding menu sound"); ret } }
+	play,misc = preview.session.CosmeticRandom().State(); t.expect(play == 17 and misc == 148,"a classic melt advances the session's cosmetic stream by 320 draws without changing gameplay randomness")
+	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }; changed,e = preview.finishLevel(); if e != nil { t.fail(e.str()); ret }
+	play,misc = preview.session.CosmeticRandom().State(); t.expect(play == 17 and misc == 158,"episode-one intermission animations continue from the completed melt's stream")
+	e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }; e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 2; i += 1 { sound = preview.intermission.Advance(); preview.menuSound(sound); changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret } }
+	play,misc = preview.session.CosmeticRandom().State(); t.expect(play == 17 and misc == 234,"entering-screen animations draw after both advance sounds on the shared stream")
+}

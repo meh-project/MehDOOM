@@ -78,6 +78,7 @@ class Session
 	}
 
 	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false; self.firing = false; self.attackHeld = false }
+	fn CosmeticRandom() Random { ret self.random }
 	fn AdvanceGameTics(ticks:int64) { if ticks > 0 { self.GameTic = (self.GameTic + ticks) & 2147483647 } }
 
 	fn Tick(input:TicInput) bool

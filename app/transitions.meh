@@ -16,7 +16,7 @@ extend class Preview
 		key = self.screenKey()
 		if self.hasPresented and key != self.presentedKey
 		{
-			self.wipe = new engine.Melt(self.presentedFrame,self.Frame,self.wipeRandom); self.clearInput()
+			self.wipe = new engine.Melt(self.presentedFrame,self.Frame,self.session.CosmeticRandom()); self.clearInput()
 		}
 		self.presentedKey = key
 		if self.wipe != nil { changed,e = self.showWipe(); ret e }; ret nil

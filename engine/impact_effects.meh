@@ -1,0 +1,30 @@
+@mod engine
+
+// Impact effects translated from Chocolate Doom 3.1.1 p_mobj.c and p_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn spawnPuff(x:int64, y:int64, z:int64, punch:bool) Actor
+	{
+		z = Fixed(z + (self.random.Sub() << 10))
+		puff = self.spawnActor(self.Catalog.TypeNames["MT_PUFF"],x,y,z); puff.Z = z; puff.MomZ = FracUnit
+		puff.Tics -= self.random.Play() & 3; if puff.Tics < 1 { puff.Tics = 1 }
+		if punch { self.setActorState(puff,self.Catalog.StateNames["S_PUFF3"]) }; ret puff
+	}
+	fn spawnBlood(x:int64, y:int64, z:int64, damage:int64) Actor
+	{
+		z = Fixed(z + (self.random.Sub() << 10))
+		blood = self.spawnActor(self.Catalog.TypeNames["MT_BLOOD"],x,y,z); blood.Z = z; blood.MomZ = 2 * FracUnit
+		blood.Tics -= self.random.Play() & 3; if blood.Tics < 1 { blood.Tics = 1 }
+		if damage <= 12 and damage >= 9 { self.setActorState(blood,self.Catalog.StateNames["S_BLOOD2"]) }
+		else if damage < 9 { self.setActorState(blood,self.Catalog.StateNames["S_BLOOD3"]) }; ret blood
+	}
+	fn wallPuffVisible(hit:ShotHit) bool
+	{
+		line = self.level.Lines[hit.Line]; front = self.level.Sectors[self.level.Sides[line.Front].Sector]
+		if front.CeilingFlat != "F_SKY1" { ret true }
+		if hit.Z > front.Ceiling { ret false }
+		if line.Back >= 0 and self.level.Sectors[self.level.Sides[line.Back].Sector].CeilingFlat == "F_SKY1" { ret false }; ret true
+	}
+}

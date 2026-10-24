@@ -72,13 +72,17 @@ extend class Session
 	{
 		hit = self.shotTarget(x,y,z,angle,range,slope,owner,false)
 		self.shootSpecials(x,y,angle,range,hit,owner)
-		if hit.Actor == -1 { self.damagePlayer(damage,owner) }
-		else if hit.Actor > 0 { self.damageActor(self.Actors[hit.Actor - 1],damage,owner) }
 		if hit.Actor != 0 or hit.Wall
 		{
-			typeID = self.Catalog.TypeNames["MT_BLOOD"]
-			if hit.Wall or (hit.Actor > 0 and (self.Actors[hit.Actor - 1].Flags & 0x80000) != 0) { typeID = self.Catalog.TypeNames["MT_PUFF"] }
-			particle = self.spawnActor(typeID,hit.X,hit.Y,hit.Z); particle.MomZ = 2 * FracUnit
+			if hit.Wall { if self.wallPuffVisible(hit) { _ = self.spawnPuff(hit.X,hit.Y,hit.Z,range == 64 * FracUnit) } }
+			else if hit.Actor > 0 and (self.Actors[hit.Actor - 1].Flags & 0x80000) != 0 { _ = self.spawnPuff(hit.X,hit.Y,hit.Z,range == 64 * FracUnit) }
+			else { _ = self.spawnBlood(hit.X,hit.Y,hit.Z,damage) }
+		}
+		// The impact consumes its random draws before damage rolls for pain/death.
+		if damage != 0
+		{
+			if hit.Actor == -1 { self.damagePlayer(damage,owner) }
+			else if hit.Actor > 0 { self.damageActor(self.Actors[hit.Actor - 1],damage,owner) }
 		}
 		ret hit.Actor
 	}

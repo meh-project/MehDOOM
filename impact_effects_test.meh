@@ -1,0 +1,66 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn impactSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }
+	sector = level.Sectors[0]; sector.Floor = 32 * engine.FracUnit; level.Sectors[0] = sector
+	ret new engine.Session(level,new engine.Tables)
+}
+
+fn testImpactReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_IMPACT_REFERENCE"); if !ok { t.skip("run bash tools/check-impact-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete impact reference samples"); ret }
+	s = impactSession(t); if s == nil { ret }; damage = [0,1,8,9,12,13,20,100]; heights = [0,65536,36 * 65536,2147483647,-2147483648,103424]
+	for n = 0; n < 4096; n += 1
+	{
+		_ = s.random.Restore((n / 24) % 256,0); x = (n % 7 - 3) * 16 * engine.FracUnit; y = (n % 5 - 2) * 16 * engine.FracUnit; z = heights[(n / 9) % 6]
+		effect:engine.Actor = nil
+		if n % 3 == 2 { effect = s.spawnBlood(x,y,z,damage[(n / 3) % 8]) } else { effect = s.spawnPuff(x,y,z,n % 3 == 1) }
+		play,misc = s.random.State(); actual = [effect.X,effect.Y,effect.Z,effect.MomZ,effect.State,effect.Tics,play]; parts = strings.Split(rows[n]," ")
+		for i = 0; i < 7; i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("impact sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"4096 impact effects match pinned C positions, states, timers, momentum and random draws")
+}
+
+fn testImpactBeforeDamage(t:test.Tester)
+{
+	s = impactSession(t); if s == nil { ret }; enemy = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0)
+	enemy.State = s.Catalog.Types[enemy.Type].See; state = enemy.State; _ = s.random.Restore(0,0)
+	_ = s.lineAttack(0,0,68 * engine.FracUnit,0,256 * engine.FracUnit,0,10,-1); play,misc = s.random.State()
+	blood = s.Actors[len(s.Actors) - 1]
+	t.expect(enemy.Health == 50 and enemy.State == state and play == 5,"impact draws precede the target's pain roll")
+	t.expect(blood.Type == s.Catalog.TypeNames["MT_BLOOD"] and blood.State == s.Catalog.StateNames["S_BLOOD2"] and blood.Tics == 8,"medium hits select the original blood animation")
+	s = impactSession(t); if s == nil { ret }; enemy = s.spawnActor(s.Catalog.TypeNames["MT_POSSESSED"],128 * engine.FracUnit,0,0)
+	_ = s.lineAttack(0,0,68 * engine.FracUnit,0,256 * engine.FracUnit,0,100,-1)
+	t.expect(len(s.Actors) == 3 and s.Actors[1].Type == s.Catalog.TypeNames["MT_BLOOD"] and s.Catalog.Types[s.Actors[2].Type].Number == 2007,"fatal hits schedule their impact before the dropped item")
+}
+
+fn testZeroDamageTrace(t:test.Tester)
+{
+	s = impactSession(t); if s == nil { ret }; enemy = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); state = enemy.State; reaction = enemy.Reaction
+	_ = s.random.Restore(0,0); target = s.lineAttack(0,0,68 * engine.FracUnit,0,256 * engine.FracUnit,0,0,-1); play,misc = s.random.State()
+	t.expect(target == enemy.ID and enemy.Health == 60 and enemy.State == state and enemy.Target == 0 and enemy.Threshold == 0 and enemy.Reaction == reaction,"zero-damage traces identify targets without pain or retaliation")
+	t.expect(play == 4 and s.Actors[len(s.Actors) - 1].State == s.Catalog.StateNames["S_BLOOD3"],"zero-damage traces still emit the original small blood effect")
+}
+
+fn testPunchAndSkyPuffs(t:test.Tester)
+{
+	for range = [64 * engine.FracUnit,64 * engine.FracUnit + 1]
+	{
+		s = impactSession(t); if s == nil { ret }; _ = s.lineAttack(240 * engine.FracUnit,0,68 * engine.FracUnit,0,range,0,10,-1)
+		puff = s.Actors[len(s.Actors) - 1]; expected = s.Catalog.StateNames["S_PUFF1"]; if range == 64 * engine.FracUnit { expected = s.Catalog.StateNames["S_PUFF3"] }
+		t.expect(puff.State == expected and puff.MomZ == engine.FracUnit,"punches omit the wall spark while chainsaw range retains it")
+	}
+	s = impactSession(t); if s == nil { ret }; sector = s.level.Sectors[0]; sector.CeilingFlat = "F_SKY1"; s.level.Sectors[0] = sector
+	_ = s.lineAttack(0,0,200 * engine.FracUnit,0,512 * engine.FracUnit,0,10,-1)
+	t.expect(len(s.Actors) == 0,"shooting above a sky ceiling leaves no wall puff")
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	for i = 0; i < 2; i += 1 { sector = level.Sectors[i]; sector.CeilingFlat = "F_SKY1"; level.Sectors[i] = sector }
+	hit = new engine.ShotHit; hit.Line = 6; hit.Z = 64 * engine.FracUnit
+	t.expect(!s.wallPuffVisible(hit),"a portal between sky ceilings suppresses the sky-hack wall puff")
+}

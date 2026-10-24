@@ -37,9 +37,7 @@ extend class Session
 	fn homeMissile(actor:Actor)
 	{
 		if (self.Time & 3) != 0 { ret }
-		z = actor.Z + (self.random.Sub() << 10)
-		puff = self.spawnActor(self.Catalog.TypeNames["MT_PUFF"],actor.X,actor.Y,z); puff.MomZ = FracUnit
-		puff.Tics -= self.random.Play() & 3; if puff.Tics < 1 { puff.Tics = 1 }
+		_ = self.spawnPuff(actor.X,actor.Y,actor.Z,false)
 		smoke = self.spawnActor(self.Catalog.TypeNames["MT_SMOKE"],actor.X - actor.MomX,actor.Y - actor.MomY,actor.Z); smoke.MomZ = FracUnit
 		smoke.Tics -= self.random.Play() & 3; if smoke.Tics < 1 { smoke.Tics = 1 }
 		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }

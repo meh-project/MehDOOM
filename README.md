@@ -75,6 +75,9 @@ Weapon fallback preferences and melee damage, spread, turning and random draws
 match 8,192 pinned C cases. Ammo recovered from zero selects the original preferred
 weapon. Berserk enables fist/chainsaw toggling, punches face their target, and
 chainsaw contact produces the original next-tick lunge, preserved in saves.
+Blood and puff effects match 4,096 pinned C samples for jitter, animation, timing
+and random draws. Impacts precede pain/death processing, punches omit wall sparks,
+and sky walls suppress puffs. Zero-damage traces leave targets unprovoked.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

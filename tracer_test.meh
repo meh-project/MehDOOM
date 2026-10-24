@@ -2,6 +2,9 @@
 @inc testsupport
 @inc test
 @inc binary
+@inc os
+@inc strings
+@inc checksum
 
 fn tracerRoom(t:test.Tester) engine.Session
 {
@@ -14,15 +17,15 @@ fn testTracerHomingAndTrail(t:test.Tester)
 	s = tracerRoom(t); if s == nil { ret }
 	missile = s.launchMissile("MT_TRACER",128 * engine.FracUnit,128 * engine.FracUnit,48 * engine.FracUnit,0,0,0); missile.Target = -1
 	t.expect(!s.seesTarget(missile),"closed door hides the player from the missile")
-	_ = s.random.Restore(0,0); s.Time = 1; s.homeMissile(missile); play,misc = s.random.State()
+	_ = s.random.Restore(0,0); s.GameTic = 1; s.homeMissile(missile); play,misc = s.random.State()
 	t.expect(len(s.Actors) == 1 and missile.Angle == 0 and play == 0,"off-cadence tracer action leaves angle, effects and randomness unchanged")
-	x = missile.X - missile.MomX; y = missile.Y - missile.MomY; s.Time = 4; s.homeMissile(missile)
+	x = missile.X - missile.MomX; y = missile.Y - missile.MomY; s.GameTic = 4; s.homeMissile(missile)
 	t.expect(missile.Angle == engine.Angle(0 - engine.Angle90 * 3 / 16) and missile.MomY < 0,"revenant missile turns towards its living target even behind an occluding door")
 	puff = s.Actors[1]; smoke = s.Actors[2]; play,misc = s.random.State()
 	t.expect(puff.Type == s.Catalog.TypeNames["MT_PUFF"] and puff.MomZ == engine.FracUnit and puff.Tics >= 1 and puff.Tics <= 4,"homing action emits a rising puff with bounded random lifetime")
 	t.expect(smoke.Type == s.Catalog.TypeNames["MT_SMOKE"] and smoke.X == x and smoke.Y == y and smoke.Z == missile.Z and smoke.MomZ == engine.FracUnit,"smoke appears behind the missile using its previous momentum")
 	t.expect(play == 6 and misc == 0,"trail uses the gameplay stream for scatter, spawn lastlook and both effect lifetimes")
-	s.Gear.Health = 0; angle = missile.Angle; s.Time = 8; s.homeMissile(missile)
+	s.Gear.Health = 0; angle = missile.Angle; s.GameTic = 8; s.homeMissile(missile)
 	t.expect(len(s.Actors) == 5 and missile.Angle == angle,"missile continues leaving a trail after its target dies without steering")
 }
 
@@ -39,9 +42,41 @@ fn testTracerTurnWrap(t:test.Tester)
 fn testTracerSaveContinuation(t:test.Tester)
 {
 	s = tracerRoom(t); if s == nil { ret }; missile = s.launchMissile("MT_TRACER",128 * engine.FracUnit,128 * engine.FracUnit,48 * engine.FracUnit,0,0,0); missile.Target = -1
-	s.homeMissile(missile); map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	s.GameTic = 7; s.homeMissile(missile); map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.GameTic == 7 and loaded.Session.Time == 0,"save/load retains a homing phase distinct from map time")
 	for i = 0; i < 100; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
 	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
 	t.expect(e == nil and binary.Equal(first,second),"missile steering, trail effects and random progression continue identically after loading")
+}
+
+fn testTracerReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TRACER_REFERENCE"); if !ok { t.skip("run bash tools/check-tracer-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete tracer reference"); ret }
+	s = tracerRoom(t); if s == nil { ret }; sector = s.level.Sectors[0]; sector.Floor = -4096 * engine.FracUnit; sector.Ceiling = 4096 * engine.FracUnit; s.level.Sectors[0] = sector
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 17 { t.fail("invalid tracer reference columns"); ret }; expected = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid tracer reference integer"); ret }; append(expected,value) }
+		s.Actors = new([]engine.Actor); missile = s.spawnActor(s.Catalog.TypeNames["MT_TRACER"],-128 * engine.FracUnit,64 * engine.FracUnit,0)
+		missile.Z = n / 19 % 3 * 32 * engine.FracUnit; missile.Angle = n / 4 % 16 * (engine.Angle90 / 4); missile.MomX = 3 * engine.FracUnit; missile.MomY = -2 * engine.FracUnit; missile.MomZ = (n / 13 % 5 - 2) * engine.FracUnit
+		s.Player.X = missile.X + (n / 7 % 9 - 4) * 64 * engine.FracUnit; s.Player.Y = missile.Y + (n / 11 % 9 - 4) * 64 * engine.FracUnit; s.Player.Z = n / 17 % 3 * 48 * engine.FracUnit
+		s.Gear.Health = 100; if n / 23 % 3 == 0 { s.Gear.Health = 0 }; missile.Target = 0; if n / 29 % 3 != 0 { missile.Target = -1 }
+		s.GameTic = n % 4; s.Time = (n + 1) % 4; _ = s.random.Restore((n * 37 + n / 7) % 256,0); s.homeMissile(missile); play,misc = s.random.State()
+		actual = [n,missile.Angle,missile.MomX,missile.MomY,missile.MomZ,play,len(s.Actors) - 1]
+		for i = 1; i <= 2; i += 1 { if i < len(s.Actors) { a = s.Actors[i]; for value = [a.X,a.Y,a.Z,a.MomZ,a.Tics] { append(actual,value) } } else { for j = 0; j < 5; j += 1 { append(actual,0) } } }
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("tracer case {} field {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+	}
+	t.expect(true,"4096 C tracer cases match global cadence, steering, vertical momentum, living/dead/null targets, trails and random progression")
+}
+
+fn testTracerLegacyAndInvalidClock(t:test.Tester)
+{
+	s = tracerRoom(t); if s == nil { ret }; s.Time = 9; s.GameTic = 17; map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	legacy,e = testsupport.WithoutGameTic(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld())
+	t.expect(e == nil and loaded.Session.GameTic == 9,"version-eighteen saves keep their previous level-time homing phase")
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,len(bad) - 12,2147483648); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"reject an invalid global clock despite a valid checksum")
+	s.GameTic = 2147483647; s.AdvanceGameTics(1); t.expect(s.GameTic == 0 and s.Time == 9,"clock wrapping preserves the four-tick phase without advancing map time")
 }

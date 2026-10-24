@@ -182,19 +182,19 @@ class Preview
 		}
 		if self.Menu.Screen != MenuClosed
 		{
+			self.session.AdvanceGameTics(self.clock.Advance(event.Delta))
 			if self.Menu.Animate(event.Delta) { ret self.redraw() }; ret false, nil
 		}
-		if !self.Menu.HasGame { ret false, nil }
-		if self.paused { self.clock.Reset(); ret false,nil }
+		if !self.Menu.HasGame or self.paused { self.session.AdvanceGameTics(self.clock.Advance(event.Delta)); ret false,nil }
 		ticks = self.clock.Advance(event.Delta); changed = false
 		if self.finale != nil
 		{
-			for i = 0; i < ticks; i += 1 { sound = self.finale.Tick(); if sound != "" { self.menuSound(sound) }; if self.finale.Done { ret self.finishFinale() } }
+			for i = 0; i < ticks; i += 1 { sound = self.finale.Tick(); self.session.AdvanceGameTics(1); if sound != "" { self.menuSound(sound) }; if self.finale.Done { ret self.finishFinale() } }
 			if ticks > 0 { ret self.redraw() }; ret false,nil
 		}
 		if self.intermission != nil
 		{
-			for i = 0; i < ticks; i += 1 { sound = self.intermission.Tick(); if sound != "" { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
+			for i = 0; i < ticks; i += 1 { sound = self.intermission.Tick(); self.session.AdvanceGameTics(1); if sound != "" { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
 			if ticks > 0 { ret self.redraw() }; ret false,nil
 		}
 		for i = 0; i < ticks; i += 1
@@ -260,7 +260,9 @@ class Preview
 	{
 		world,e = new engine.Renderer(level,self.resources,engine.SkyName(self.game,level.Name)); if e != nil { ret e }
 		previous:engine.Session; if continuing { previous = self.session }
+		gameTic = self.session.GameTic
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
+		self.session.GameTic = gameTic
 		self.levelRevision += 1
 		self.hudNoticeTicks = 0
 		previousMap = self.automap

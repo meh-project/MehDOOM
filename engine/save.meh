@@ -22,6 +22,7 @@ extend class Session
 		w.Values([self.Player.State,self.Player.Tics,self.Player.DeathHealth])
 		play,misc = self.random.State(); w.Values([play,misc,self.totalKills,self.totalItems,self.totalSecrets,self.messageTime]); w.Text(self.Message)
 		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); self.saveSchedule(w); self.saveBlockLinks(w); self.saveSoundTargets(w); map.save(w); self.saveMoverRefs(w)
+		w.Int(self.GameTic)
 		data = w.Finish(); if len(data) > MaxSaveBytes { ret bytes(0),error("save exceeds size limit") }; ret data,nil
 	}
 }
@@ -69,6 +70,7 @@ fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 	s.loadPlayerState(r,info)
 	s.ResetFace()
 	map = new Automap(level,s.tables); map.load(r); s.loadMoverRefs(r)
+	s.GameTic = s.Time; if r.Version >= 19 { s.GameTic = r.Range(0,2147483647) }
 	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }
 	if r.Version >= 3 { s.specialsReady = true } else { s.initSpecials() }
 	out = new SavedGame; out.Info = info; out.Level = level; out.Session = s; out.Automap = map; ret out,nil

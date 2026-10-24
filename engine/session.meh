@@ -17,6 +17,7 @@ class Session
 	Message:string
 	Description:string
 	Time:int64
+	GameTic:int64 // Process-wide simulation clock; map time pauses independently.
 	Exit:int64 // 0: playing, 1: normal exit, 2: secret exit.
 	Sounds:[]SoundEvent
 	Actors:[]Actor
@@ -75,6 +76,7 @@ class Session
 	}
 
 	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false; self.firing = false; self.attackHeld = false }
+	fn AdvanceGameTics(ticks:int64) { if ticks > 0 { self.GameTic = (self.GameTic + ticks) & 2147483647 } }
 
 	fn Tick(input:TicInput) bool
 	{
@@ -101,6 +103,7 @@ class Session
 		after = self.Player.Camera()
 		dirty = self.tickFace() or dirty
 		self.Time += 1
+		self.AdvanceGameTics(1)
 		ret dirty or (self.Time & 7) == 1 or before.X != after.X or before.Y != after.Y or before.Z != after.Z or before.Angle != after.Angle or before.Pitch != after.Pitch
 	}
 

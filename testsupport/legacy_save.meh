@@ -93,9 +93,19 @@ fn WithoutWeaponPose(data:[]byte, level:engine.Map, identity:string) []byte,erro
 // WithoutMoverRefs strips the version-eighteen trailer for legacy migration tests.
 fn WithoutMoverRefs(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
+	data,e = WithoutGameTic(data,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 17 { ret data,nil }; if r.Version != 18 { ret bytes(0),error("legacy fixture requires save version eighteen") }
 	at = len(r.data) - 8 - len(level.Sectors) * 24; if at < r.at { ret bytes(0),error("truncated mover-reference fixture") }; r.at = at
 	if r.Int() != len(level.Sectors) or r.Error != nil { ret bytes(0),error("invalid mover-reference fixture") }
 	out = binary.Clone(data[0:at]); out[8] = 17; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutGameTic restores the version-eighteen trailer for migration checks.
+fn WithoutGameTic(data:[]byte, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 18 { ret data,nil }; if r.Version != 19 { ret bytes(0),error("legacy fixture requires save version nineteen") }
+	if len(r.data) - 8 < r.at { ret bytes(0),error("truncated game-tic fixture") }
+	out = binary.Clone(data[0:len(r.data) - 8]); out[8] = 18; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

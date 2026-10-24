@@ -366,6 +366,11 @@ or mismatched saves report an error and keep the current game intact.
 Format 18 records each sector's active mover reference separately from its running
 thinkers, preserving overlapping manual doors and later floor activations through
 save/load. Earlier layouts retain their original single-mover constraint.
+Format 19 also retains the global tick counter used for revenant homing. This
+clock continues through menus, pauses, intermissions and finales, independently
+of map time, and carries across level changes. Earlier saves recover their
+previous map-time homing phase. Tracer steering, smoke, puff effects and random
+progression match 4,096 cases from the pinned C routines.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -489,6 +494,7 @@ bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-monster-actions-reference.sh
 bash tools/check-projectile-actions-reference.sh
+bash tools/check-tracer-reference.sh
 bash tools/check-brain-reference.sh
 bash tools/check-boss-death-reference.sh
 bash tools/check-telefrag-reference.sh

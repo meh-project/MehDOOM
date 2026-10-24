@@ -22,15 +22,15 @@ extend class Session
 	}
 	fn homeMissile(actor:Actor)
 	{
-		if (self.Time & 3) != 0 { ret }
+		if (self.GameTic & 3) != 0 { ret }
 		_ = self.spawnPuff(actor.X,actor.Y,actor.Z,false)
-		smoke = self.spawnActor(self.Catalog.TypeNames["MT_SMOKE"],actor.X - actor.MomX,actor.Y - actor.MomY,actor.Z); smoke.MomZ = FracUnit
+		smoke = self.spawnActor(self.Catalog.TypeNames["MT_SMOKE"],Fixed(actor.X - actor.MomX),Fixed(actor.Y - actor.MomY),actor.Z); smoke.Z = actor.Z; smoke.MomZ = FracUnit
 		smoke.Tics -= self.random.Play() & 3; if smoke.Tics < 1 { smoke.Tics = 1 }
 		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }
 		desired = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y)
 		delta = Angle(desired - actor.Angle); if delta > Angle180 { delta -= 4294967296 }; limit = Angle90 * 3 / 16; delta = clamp(delta,-limit,limit); actor.Angle = Angle(actor.Angle + delta)
 		speed = self.Catalog.Types[actor.Type].Speed; actor.MomX = FixedMul(speed,self.tables.Cos(actor.Angle)); actor.MomY = FixedMul(speed,self.tables.Sin(actor.Angle))
-		ticks = approxDistance(target.X - actor.X,target.Y - actor.Y) / speed; if ticks < 1 { ticks = 1 }; slope = (target.Z + 40 * FracUnit - actor.Z) / ticks
+		ticks = approxDistance(Fixed(target.X - actor.X),Fixed(target.Y - actor.Y)) / speed; if ticks < 1 { ticks = 1 }; slope = Fixed(target.Z + 40 * FracUnit - actor.Z) / ticks
 		if slope < actor.MomZ { actor.MomZ -= FracUnit / 8 } else { actor.MomZ += FracUnit / 8 }
 	}
 	fn bfgSpray(actor:Actor)

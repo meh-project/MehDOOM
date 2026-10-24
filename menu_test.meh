@@ -177,6 +177,31 @@ fn testMusicOptionsScroll(t:test.Tester)
 	action,changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuMain and menu.Scroll == 0,"Back returns to the main menu and resets scrolling")
 }
 
+fn testGlobalGameClock(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0
+	changed,e = preview.Handle(frame); t.expect(e == nil and preview.session.GameTic == 1 and preview.session.Time == 0,"title menus advance global time while the map stays paused")
+	changed,e = preview.menuAction(app.ActionNewGame); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.GameTic == 1 and preview.session.Time == 0,"new games retain the process clock")
+	changed,e = preview.Handle(frame); t.expect(e == nil and preview.session.GameTic == 2 and preview.session.Time == 1,"gameplay advances both clocks once per simulation tick")
+	preview.paused = true; changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.GameTic == 3 and preview.session.Time == 1,"pause stops map time while global time continues")
+	preview.paused = false; preview.Menu.Open(); changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.GameTic == 4 and preview.session.Time == 1,"in-game menus keep the map paused without resetting the homing cadence")
+	preview.Menu.Screen = app.MenuClosed
+	preview.intermission = new app.Intermission(preview.session.Statistics(),game,"E1M1","E1M2"); changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.GameTic == 5 and preview.session.Time == 1,"intermissions advance global time without ticking the old world")
+	preview.intermission = nil; script = new engine.FinaleScript; script.Flat = "FLOOR"; script.Text = "END"
+	preview.finale = new app.Finale(script,preview.session.Catalog); changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.GameTic == 6 and preview.session.Time == 1,"finales advance the same global clock")
+	e = preview.startLevel(level.CopyWorld(),nil,true)
+	t.expect(e == nil and preview.session.GameTic == 6 and preview.session.Time == 0,"level transitions reset map time and retain the global clock")
+	preview.active = false; changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.GameTic == 6,"suspension discards elapsed ticks")
+}
+
 fn testEpisodeAndSkillSelection(t:test.Tester)
 {
 	menu = new app.Menu(new app.Settings); menu.Episodes = 4

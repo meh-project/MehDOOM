@@ -159,8 +159,11 @@ cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retai
 each monster's search cursor, with migration of older saves.
 Chaingunner and spider-family refire checks retain separate random-byte thresholds
 of 40 and 10. Boss death screams use full-volume global origins. Refire decisions,
-pain/death sounds, random variants and player death cries match 4,096 C action
-cases across all 137 actor types, including dead/hidden targets and shadow facing.
+pain/death sounds, random variants, player death cries and hitscan actions match
+4,096 C cases across all 137 actor types. These include null/dead/hidden targets,
+shadow facing and the original random draws between shotgun wall impacts.
+Monster hitscan actions finish shots at an existing dead target, retain the
+burst's base angle and use the original sound/aim ordering.
 Flying monsters adjust height in four-unit steps when approaching a passage.
 Monster door use follows touched-line order, respects secret and locked doors,
 and reopens closing doors without closing waiting ones. Walking responses and

@@ -97,11 +97,7 @@ extend class Session
 		}
 		if action == "A_PosAttack" or action == "A_SPosAttack" or action == "A_CPosAttack"
 		{
-			self.faceTarget(actor); target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }; count:int64 = 1; sound = "PISTOL"
-			if action == "A_SPosAttack" { count = 3; sound = "SHOTGN" }; if action == "A_CPosAttack" { sound = "SHOTGN" }
-			self.actorSound(actor,sound); height = actor.Z + actor.Height / 2 + 8 * FracUnit
-			aim = self.shotTarget(actor.X,actor.Y,height,actor.Angle,2048 * FracUnit,0,actor.ID,true)
-			for pellet = 0; pellet < count; pellet += 1 { angle = Angle(actor.Angle + (self.random.Sub() << 20)); damage = 3 * (self.random.Play() % 5 + 1); _ = self.lineAttack(actor.X,actor.Y,height,angle,2048 * FracUnit,aim.Slope,damage,actor.ID) }; ret
+			self.monsterHitscan(actor,action); ret
 		}
 		if action == "A_CPosRefire" or action == "A_SpidRefire"
 		{
@@ -164,6 +160,22 @@ extend class Session
 		if name == "MAP07" and kind.Name == "MT_BABY"
 		{
 			line = new Line; for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 667 { _ = self.startFloor(sector,line,FloorTexture) } }
+		}
+	}
+	fn monsterHitscan(actor:Actor, action:string)
+	{
+		if actor.Target == 0 { ret }
+		count:int64 = 1; if action == "A_SPosAttack" { count = 3 }
+		if action != "A_PosAttack" { self.actorSound(actor,"SHOTGN") }
+		self.faceTarget(actor); baseAngle = actor.Angle
+		height = actor.Z + (actor.Height >> 1) + 8 * FracUnit
+		aim = self.shotTarget(actor.X,actor.Y,height,baseAngle,2048 * FracUnit,0,actor.ID,true)
+		if action == "A_PosAttack" { self.actorSound(actor,"PISTOL") }
+		for pellet = 0; pellet < count; pellet += 1
+		{
+			angle = Angle(baseAngle + (self.random.Sub() << 20)); damage = 3 * (self.random.Play() % 5 + 1)
+			height = actor.Z + (actor.Height >> 1) + 8 * FracUnit
+			_ = self.lineAttack(actor.X,actor.Y,height,angle,2048 * FracUnit,aim.Slope,damage,actor.ID)
 		}
 	}
 }

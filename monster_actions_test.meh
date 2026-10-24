@@ -10,22 +10,24 @@ fn testMonsterActionsReference(t:test.Tester)
 	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete monster actions reference"); ret }
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; level.Reject = bytes(1)
 	s = new engine.Session(level,new engine.Tables); actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); target = s.spawnActor(actor.Type,128 * engine.FracUnit,64 * engine.FracUnit,0)
+	s.Gear.Health = 0
 	// Match the C state-entry sink: the destination state has no entry action.
 	see = len(s.Catalog.States); s.Catalog.addState("TEST_REFIRE_DESTINATION","TROO",0,8,"",see)
-	healths = [100,-1,-50,-51]; actions = ["A_CPosRefire","A_SpidRefire","A_Scream","A_XScream","A_Pain","A_PlayerScream"]
+	healths = [100,-1,-50,-51]; actions = ["A_CPosRefire","A_SpidRefire","A_Scream","A_XScream","A_Pain","A_PlayerScream","A_PosAttack","A_SPosAttack","A_CPosAttack"]
 	for n = 0; n < len(rows); n += 1
 	{
-		parts = strings.Split(rows[n]," "); if len(parts) != 9 { t.fail("invalid monster action columns"); ret }; v = new([]int64)
-		for i = 0; i < 8; i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid monster action integer"); ret }; append(v,value) }
+		parts = strings.Split(rows[n]," "); if len(parts) != 10 { t.fail("invalid monster action columns"); ret }; v = new([]int64)
+		for i = 0; i < 9; i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid monster action integer"); ret }; append(v,value) }
 		if v[0] != n { t.fail("unordered monster action samples"); ret }
 		actor.Type = v[1]; s.Catalog.Types[actor.Type].See = see; actor.Flags = 32; actor.Ambush = true; actor.Health = healths[n / 17 % 4]; actor.Angle = n % 16 * (engine.Angle90 / 4); actor.State = -1
 		mode = n / 60 % 4; actor.Target = 0; if mode != 0 { actor.Target = target.ID }; target.Health = -10; if mode == 1 { target.Health = 100 }; if mode == 2 { target.Health = 0 }
-		target.Flags = 4; if n / 240 % 2 != 0 { target.Flags = target.Flags | 0x40000 }; s.level.Reject[0] = 1; if n / 480 % 2 != 0 { s.level.Reject[0] = 0 }
-		s.Commercial = n / 960 % 2 != 0; _ = s.random.Restore((n * 37 + n / 7) % 256,0); s.actorAction(actor,actions[n % 6]); sounds = s.TakeSounds(); play,misc = s.random.State()
+		target.Flags = 4; if n % 9 >= 6 { target.Flags = 0 }; if n / 240 % 2 != 0 { target.Flags = target.Flags | 0x40000 }; s.level.Reject[0] = 1; if n / 480 % 2 != 0 { s.level.Reject[0] = 0 }
+		before = len(s.Actors); s.Commercial = n / 960 % 2 != 0; _ = s.random.Restore((n * 37 + n / 7) % 256,0); s.actorAction(actor,actions[n % 9]); sounds = s.TakeSounds(); play,misc = s.random.State()
+		for i = before; i < len(s.Actors); i += 1 { if s.Catalog.Types[s.Actors[i].Type].Name != "MT_PUFF" { t.fail("wall-impact action fixture produced a non-puff effect"); ret } }
 		entered:int64 = 0; if actor.State == see { entered = 1 }; origin:int64 = 0; name = "-"; if len(sounds) > 0 { origin = sounds[0].Source; name = sounds[0].Name }
-		actual = [actor.Angle,actor.Flags,play,entered,len(sounds),origin]
+		actual = [actor.Angle,actor.Flags,play,entered,len(sounds),origin,len(s.Actors) - before]
 		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 2] { t.fail(format("monster action {} part {}: expected {}, got {}",n,i,v[i + 2],actual[i])); ret } }
-		if name != strings.ToUpper(parts[8]) { t.fail(format("monster action {} sound: expected {}, got {}",n,parts[8],name)); ret }
+		if name != strings.ToUpper(parts[9]) { t.fail(format("monster action {} sound: expected {}, got {}",n,parts[9],name)); ret }
 	}
-	t.expect(true,"4096 C cases match both refire thresholds, null/dead/hidden targets, shadow facing, pain/death variants, boss origins, player death sound selection and gameplay random progression")
+	t.expect(true,"4096 C cases match refire and hitscan actions with wall impacts, null/dead/hidden targets, shadow facing, pain/death variants, boss origins, player death sound selection and gameplay random progression")
 }

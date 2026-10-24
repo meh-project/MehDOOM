@@ -62,6 +62,11 @@ Objects use the pinned 967 states and
 Non-missile vertical movement matches 3,600 pinned C samples for gravity,
 floating and height clipping. Hanging decorations retain their height when a
 ceiling rises, and hanging corpses fall from their death position.
+Weapons use local lighting, fullbright flash frames and the original power-up
+colormaps. Partial invisibility shares the spectre fuzz renderer (checked against
+180 pinned C columns); invulnerability leaves the sky unchanged, while infrared
+uses the original almost-fullbright map. Power-up expiry uses the original blink
+thresholds and precedence.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

@@ -161,7 +161,8 @@ extend class Renderer
 
 	fn wallColumn(texture:WallTexture, x:int64, top:int64, bottom:int64, column:int64, mid:int64, scale:int64, light:int64, masked:bool)
 	{
-		if self.Fullbright { light = 0 }
+		// Sky passes -1: the original always uses map zero for sky columns.
+		if light < 0 { light = 0 } else { light = self.colourLight(light) }
 		top = clamp(top, 0, 200); bottom = clamp(bottom, -1, 199)
 		if bottom < top { ret }
 		step = 0xffffffff / scale

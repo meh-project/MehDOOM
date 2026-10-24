@@ -13,21 +13,25 @@ fn testIWADWeaponAssets(t:test.Tester)
 		if weapon == 9 and !game.Commercial { continue }
 		level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; session = new engine.Session(level,new engine.Tables); session.ConfigureGame(3,game.Commercial)
 		for actor = session.Actors { actor.Removed = true }; session.Gear.Weapon = weapon; session.Gear.Ammo = [200,50,300,50]; session.Gear.Invulnerable = 10000; session.initWeapon()
+		renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }
+		e = renderer.Render(session.Player.Camera()); if e != nil { t.fail(e.str()); ret }
 		input = new engine.TicInput; input.Fire = true
 		for tick = 0; tick < 110; tick += 1
 		{
 			_ = session.Tick(input)
+			renderer.FixedColormap = 0; if tick % 3 == 1 { renderer.FixedColormap = 1 }; if tick % 3 == 2 { renderer.FixedColormap = 32 }
+			invisible:int64 = 0; if (tick & 8) != 0 { invisible = 1000 }
 			for index = [session.WeaponState,session.FlashState]
 			{
-				if index == 0 { continue }; state = session.Catalog.States[index]; frame,e = resources.Sprite(state.Sprite,state.Frame,1)
-				if e != nil { t.fail(e.str()); ret }; patch,e = resources.Patch(frame.Name); if e != nil { t.fail(e.str()); ret }
+				e = renderer.DrawWeapon(session.Catalog,index,session.WeaponY >> 16,1,invisible)
+				if e != nil { t.fail(e.str()); ret }
 			}
 			for event = session.TakeSounds()
 			{
 				if seen[event.Name] { continue }; sample,e = resources.Sound(event.Name); if e != nil { t.fail(e.str()); ret }; seen[event.Name] = true
 			}
 		}
-		t.expect(true,"weapon " + weapon.str() + " animation, flashes and effects use valid IWAD assets")
+		t.expect(true,"weapon " + weapon.str() + " animation, flashes, lighting, invisibility and effects use valid IWAD assets")
 	}
 }
 

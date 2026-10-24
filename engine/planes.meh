@@ -50,7 +50,7 @@ extend class Renderer
 				for x = plane.MinX; x <= plane.MaxX; x += 1
 				{
 					column = Angle(self.view.Angle + self.Projection.XToAngle[x]) >> 22
-					self.wallColumn(self.sky, x, plane.Top[x + 1], plane.Bottom[x + 1], column, 100 * FracUnit, FracUnit, 0, false)
+					self.wallColumn(self.sky, x, plane.Top[x + 1], plane.Bottom[x + 1], column, 100 * FracUnit, FracUnit, -1, false)
 					for y = plane.Top[x + 1]; y <= plane.Bottom[x + 1]; y += 1 { if y >= 0 and y < 200 { self.Depth[y * 320 + x] = 0 } }
 				}
 				continue
@@ -95,7 +95,7 @@ extend class Renderer
 
 	fn flatSpan(y:int64, x1:int64, x2:int64, xfrac:int64, yfrac:int64, xstep:int64, ystep:int64, flat:[]byte, light:int64)
 	{
-		if self.Fullbright { light = 0 }
+		light = self.colourLight(light)
 		// Preserve Chocolate Doom's packed 6.10 stepping, including carries.
 		position = ((xfrac << 10) & 0xffff0000) | ((yfrac >> 6) & 0xffff)
 		step = ((xstep << 10) & 0xffff0000) | ((ystep >> 6) & 0xffff)

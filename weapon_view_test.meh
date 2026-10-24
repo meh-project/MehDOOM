@@ -1,0 +1,87 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc binary
+@inc test
+
+fn weaponRenderer(t:test.Tester) engine.Renderer
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }
+	for i = 0; i < len(resources.Colormap); i += 1 { resources.Colormap[i] = byte(((i % 256) * 3 + (i / 256) * 17) & 255) }
+	r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret nil }; r.view = engine.PlayerStartCamera(level); ret r
+}
+
+fn weaponHash(frame:engine.Framebuffer) int64
+{
+	h:int64 = 2166136261; for pixel = frame.Pixels { h = ((h ^ int(pixel)) * 16777619) & 0xffffffff }; ret h
+}
+
+fn testFuzzReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_FUZZ_REFERENCE"); if !ok { t.skip("run bash tools/check-fuzz-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 180 { t.fail("incomplete fuzz reference samples"); ret }; r = weaponRenderer(t); if r == nil { ret }
+	for i = 0; i < 64000; i += 1 { r.Frame.Pixels[i] = byte((i * 13 + i / 320 * 7) & 255) }
+	for n = 0; n < 180; n += 1
+	{
+		x = n * 17 % 320; low = n * 11 % 180; if n % 4 == 0 { low = 0 }; high = low + 13; if n % 3 == 0 { high = 199 }; if high > 199 { high = 199 }
+		for y = low; y <= high; y += 1 { r.drawFuzzPixel(x,y) }
+		parts = strings.Split(rows[n]," "); hash,_ = parseInt(parts[0]); phase,_ = parseInt(parts[1])
+		if weaponHash(r.Frame) != hash or r.fuzz != phase { t.fail("fuzz pixels or shared phase differ at column " + n.str()); ret }
+	}
+	t.expect(true,"180 columns match pinned C fuzz pixels, clipping and phase")
+}
+
+fn testWeaponColormaps(t:test.Tester)
+{
+	r = weaponRenderer(t); if r == nil { ret }; sector = r.level.Sectors[0]; sector.Light = 0; r.level.Sectors[0] = sector
+	state = new engine.ActorState
+	t.expect(r.weaponLight(state,0) == 31,"weapon receives local sector lighting at the original maximum light scale")
+	r.ExtraLight = 2; t.expect(r.weaponLight(state,0) == 29,"muzzle illumination brightens the local weapon light")
+	state.Frame = 32768; t.expect(r.weaponLight(state,0) == 0,"fullbright weapon frames ignore sector darkness")
+	r.FixedColormap = 32; t.expect(r.weaponLight(state,0) == 32,"invulnerability overrides fullbright weapon frames")
+	for timer = [0,1,7,8,15,16,120,127,128,129,140,1000]
+	{
+		light = r.weaponLight(state,timer); shadow = timer > 128 or (timer & 8) != 0
+		t.expect((light == -1) == shadow,"invisibility takes precedence over invulnerability and blinks during its last 128 ticks")
+	}
+}
+
+fn testWeaponPixels(t:test.Tester)
+{
+	r = weaponRenderer(t); if r == nil { ret }; catalog = new engine.ActorCatalog; index = catalog.StateNames["S_PISTOL"]
+	state = catalog.States[index]; patch = new engine.Patch; patch.Width = 3; patch.Height = 3; patch.Left = 1; patch.Top = 1
+	patch.Pixels = bytes(9); patch.Mask = bytes(9); for i = 0; i < 9; i += 1 { patch.Pixels[i] = byte(40 + i); patch.Mask[i] = 1 }; patch.Mask[4] = 0
+	sprite = new engine.SpriteFrame; sprite.Name = "TESTA0"; sprite.Flip = true
+	r.resources.patches["TESTA0"] = patch; r.resources.spriteFrames[state.Sprite + engine.charstr(65 + (state.Frame & 32767)) + "1"] = sprite
+	r.Frame.Clear(17); e = r.DrawWeapon(catalog,index,100,160,0); if e != nil { t.fail(e.str()); ret }
+	t.expect(r.Frame.Pixels[99 * 320 + 159] == r.resources.Colormap[42],"weapon columns honour mirrored sprite frames and patch offsets")
+	t.expect(r.Frame.Pixels[100 * 320 + 160] == 17,"weapon transparency retains the world beneath it")
+	r.FixedColormap = 32; e = r.DrawWeapon(catalog,index,100,160,0); if e != nil { t.fail(e.str()); ret }
+	t.expect(r.Frame.Pixels[99 * 320 + 159] == r.resources.Colormap[32 * 256 + 42],"weapon pixels use invulnerability colormap directly")
+	r.Frame.Clear(17); e = r.DrawWeapon(catalog,index,100,160,1000); if e != nil { t.fail(e.str()); ret }
+	t.expect(r.Frame.Pixels[99 * 320 + 159] == r.resources.Colormap[6 * 256 + 17] and r.fuzz == 8,"invisible weapon samples the background and advances fuzz for opaque pixels only")
+}
+
+fn testInvulnerabilitySky(t:test.Tester)
+{
+	r = weaponRenderer(t); if r == nil { ret }; sector = r.level.Sectors[0]; sector.CeilingFlat = "F_SKY1"; r.level.Sectors[0] = sector
+	r.Fullbright = true; e = r.Render(r.view); if e != nil { t.fail(e.str()); ret }; before = binary.Clone(r.Frame.Pixels)
+	r.FixedColormap = 32; e = r.Render(r.view); if e != nil { t.fail(e.str()); ret }
+	t.expect(r.Frame.Pixels[160] == before[160],"invulnerability leaves the sky in its original colours")
+	// Wall and flat texels must pass through map 32 once, rather than inverting a shaded frame.
+	t.expect(r.Frame.Pixels[100 * 320 + 160] == r.resources.Colormap[32 * 256 + 87],"invulnerability maps wall texels directly")
+	t.expect(r.Frame.Pixels[199 * 320 + 160] == r.resources.Colormap[32 * 256 + 10],"invulnerability maps flat texels directly")
+}
+
+fn testPowerColormap(t:test.Tester)
+{
+	gear = new engine.Inventory; gear.Infrared = 1000
+	t.expect(engine.PlayerColormap(gear) == 1,"infrared uses the original almost-fullbright colormap")
+	for timer = [0,1,7,8,15,16,120,127,128,129,135,136,140,1000]
+	{
+		gear.Invulnerable = timer; expected:int64 = 0; if timer > 128 or (timer & 8) != 0 { expected = 32 }; if timer == 0 { expected = 1 }
+		t.expect(engine.PlayerColormap(gear) == expected,"invulnerability blinks at the original threshold and suppresses infrared until expiry")
+	}
+}

@@ -1,0 +1,54 @@
+@mod engine
+
+// Weapon colormaps and fuzz drawing translated from Chocolate Doom 3.1.1
+// r_things.c and r_draw.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+// Invulnerability has priority even during its off phase; it suppresses infrared.
+fn PlayerColormap(gear:Inventory) int64
+{
+	if gear.Invulnerable > 0 { if gear.Invulnerable > 128 or (gear.Invulnerable & 8) != 0 { ret 32 }; ret 0 }
+	if gear.Infrared > 128 or (gear.Infrared & 8) != 0 { ret 1 }; ret 0
+}
+
+extend class Renderer
+{
+	fn colourLight(light:int64) int64
+	{
+		if self.FixedColormap != 0 { ret self.FixedColormap }; if self.Fullbright { ret 0 }; ret light
+	}
+	fn drawFuzzPixel(x:int64, y:int64)
+	{
+		// Original fuzz columns omit the top and bottom view rows.
+		if y <= 0 or y >= 199 { ret }
+		neighbour = (y + self.fuzzOffsets[self.fuzz]) * 320 + x
+		self.Frame.Pixels[y * 320 + x] = self.resources.Colormap[6 * 256 + int(self.Frame.Pixels[neighbour])]
+		self.fuzz = (self.fuzz + 1) % 50
+	}
+	fn weaponLight(state:ActorState, invisible:int64) int64
+	{
+		if invisible > 4 * 32 or (invisible & 8) != 0 { ret -1 }
+		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(self.view.X,self.view.Y))]
+		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + 47]
+		if (state.Frame & 32768) != 0 { light = 0 }; ret self.colourLight(light)
+	}
+	fn DrawWeapon(catalog:ActorCatalog, stateIndex:int64, y:int64, x:int64, invisible:int64) error
+	{
+		if stateIndex == 0 { ret nil }; state = catalog.States[stateIndex]
+		sprite,e = self.resources.Sprite(state.Sprite,state.Frame,1); if e != nil { ret e }
+		patch,e = self.resources.Patch(sprite.Name); if e != nil { ret e }
+		light = self.weaponLight(state,invisible); x -= patch.Left; y -= patch.Top
+		// Draw columns in the original order so adjacent fuzz reads agree.
+		for px = 0; px < patch.Width; px += 1
+		{
+			dx = x + px; if dx < 0 or dx >= 320 { continue }; sx = px; if sprite.Flip { sx = patch.Width - 1 - px }
+			for py = 0; py < patch.Height; py += 1
+			{
+				dy = y + py; if dy < 0 or dy >= 200 { continue }; source = py * patch.Width + sx
+				if patch.Mask[source] == 0 { continue }
+				if light < 0 { self.drawFuzzPixel(dx,dy) }
+				else { self.Frame.Pixels[dy * 320 + dx] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }
+			}
+		}
+		ret nil
+	}
+}

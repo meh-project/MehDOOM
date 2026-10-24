@@ -38,8 +38,10 @@ class Renderer
 	Depth:[]int64
 	ExtraLight:int64
 	Fullbright:bool
+	FixedColormap:int64 // 0: sector light, 1: infrared, 32: invulnerability.
 	AnimationTick:int64
 	fuzz:int64
+	fuzzOffsets:[]int64
 	Projection:Projection
 	level:Map; resources:Resources; sides:[]RenderSide
 	sky:WallTexture
@@ -58,6 +60,7 @@ class Renderer
 	{
 		self.level = level; self.resources = resources
 		self.Frame = new Framebuffer; self.Depth = integers(64000,0); self.Projection = new Projection; self.centerY = 100
+		self.fuzzOffsets = [1,-1,1,-1,1,1,-1,1,1,-1,1,1,1,-1,1,1,1,-1,-1,-1,-1,1,-1,-1,1,1,1,1,-1,1,-1,1,1,-1,-1,1,1,-1,-1,-1,-1,1,1,1,1,-1,1,1,-1,1]
 		self.ceilingClip = integers(320, -1); self.floorClip = integers(320, 200); self.solid = bytes(320)
 		self.stack = integers(len(level.Nodes) + 2, 0)
 		self.spanStart = integers(200, 0); self.cachedHeight = integers(200, -1)

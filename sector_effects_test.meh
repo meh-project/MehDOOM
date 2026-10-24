@@ -1,0 +1,43 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testSectorEffectsReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_DAMAGE_REFERENCE"); if !ok { t.skip("run bash tools/check-sector-effects-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 6144 { t.fail("incomplete sector effect reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 11 { t.fail("malformed sector effect reference row"); ret }; values = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("malformed sector effect reference integer"); ret }; append(values,value) }
+		mode = values[1]; sector = level.Sectors[0]; sector.Special = values[0]; level.Sectors[0] = sector
+		s.Gear = new engine.Inventory; if (mode & 1) != 0 { s.Gear.Suit = 100 }; if (mode & 2) != 0 { s.Gear.Invulnerable = 35 }
+		if (mode & 8) != 0 { s.Gear.Health = 5 }
+		s.Player.Z = sector.Floor; if (mode & 4) != 0 { s.Player.Z += engine.FracUnit }
+		s.Time = values[2]; s.Exit = 0; _ = s.random.Restore(values[3],0); _ = s.sectorEffects(); _ = s.TakeSounds(); play,misc = s.random.State()
+		actual = [s.Gear.Health,level.Sectors[0].Special,s.Gear.Secrets,s.Exit,play,s.Gear.Invulnerable,s.Gear.Damage]
+		for i = 0; i < len(actual); i += 1
+		{
+			if actual[i] != values[i + 4] { t.fail(format("sector {}, mode {}, tick {}, seed {}, part {}: expected {}, got {}",values[0],mode,s.Time,values[3],i,values[i + 4],actual[i])); ret }
+		}
+	}
+	t.expect(true,"6144 pinned C cases match floor damage, suit leakage randomness, secrets, airborne protection and finale exit timing")
+}
+
+fn testRadiationSaveContinuation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	sector = level.Sectors[0]; sector.Special = 16; level.Sectors[0] = sector
+	s = new engine.Session(level,new engine.Tables); s.Gear.Suit = 500; s.Gear.Invulnerable = 500
+	for i = 0; i < 19; i += 1 { _ = s.Tick(new engine.TicInput) }
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 80; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"suit leakage random stream and power-up counters continue identically after saving between damage ticks")
+}

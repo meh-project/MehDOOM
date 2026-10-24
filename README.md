@@ -354,6 +354,7 @@ bash tools/check-door-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
+bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-navigation-reference.sh

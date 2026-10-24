@@ -16,10 +16,10 @@
 enum { sk_baby,sk_easy,sk_medium,sk_hard,sk_nightmare,wp_chainsaw=7,MT_VILE=3,pw_invulnerability=0,exe_doom_1_5=5 };
 typedef struct { int unused; } state_t;
 typedef struct { int mass,painchance,painstate,spawnstate,seestate; } mobjinfo_t;
-typedef struct { int special; } sector_t;
+typedef struct { int special; fixed_t floorheight; } sector_t;
 typedef struct { sector_t *sector; } subsector_t;
 typedef struct mobj_s mobj_t;
-typedef struct { int readyweapon,powers[1],cheats,armortype,armorpoints,health,damagecount; mobj_t *attacker; } player_t;
+typedef struct { int readyweapon,powers[2],cheats,armortype,armorpoints,health,damagecount,secretcount; mobj_t *attacker; mobj_t *mo; } player_t;
 struct mobj_s {
 	int flags,health,type,reactiontime,threshold; fixed_t x,y,z,momx,momy,momz;
 	mobjinfo_t *info; player_t *player; subsector_t *subsector; state_t *state; mobj_t *target;

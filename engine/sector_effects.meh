@@ -14,13 +14,17 @@ extend class Session
 		{
 			sector.Special = 0; self.level.Sectors[index] = sector; self.Gear.Secrets += 1; ret true
 		}
-		if (self.Time & 31) != 0 { ret false }; special = sector.Special; damage:int64 = 0
+		special = sector.Special; damage:int64 = 0
 		if special == 7 and self.Gear.Suit == 0 { damage = 5 }
 		if special == 5 and self.Gear.Suit == 0 { damage = 10 }
 		if special == 4 or special == 16 { if self.Gear.Suit == 0 or self.random.Play() < 5 { damage = 20 } }
-		if special == 11 { self.Gear.Invulnerable = 0; damage = 20 }
-		if damage == 0 { ret false }; self.damagePlayer(damage,0)
-		if special == 11 and self.Gear.Health <= 10 { self.Exit = 1 }
-		ret true
+		if special == 11 { damage = 20 }
+		// Suit leakage is tested every grounded tick, before the damage interval.
+		changed = false
+		if damage != 0 and (self.Time & 31) == 0 { self.damagePlayer(damage,0); changed = true }
+		// The finale floor preserves power-up invulnerability and checks health
+		// even between damage ticks (for example, after a monster's attack).
+		if special == 11 and self.Gear.Health <= 10 { self.Exit = 1; changed = true }
+		ret changed
 	}
 }

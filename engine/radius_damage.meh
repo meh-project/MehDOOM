@@ -54,19 +54,19 @@ extend class Session
 		spot = new TargetInfo; spot.X = source.X; spot.Y = source.Y; spot.Z = source.Z; spot.Height = source.Height
 		if !self.visibility.Check(target,spot) { ret 0 }; ret damage - distance
 	}
-	fn radiusVictim(source:Actor, damage:int64, id:int64)
+	fn radiusVictim(source:Actor, owner:int64, damage:int64, id:int64)
 	{
 		amount = self.radiusDamage(source,damage,id); if amount == 0 { ret }
-		if id == -1 { self.hurtPlayer(amount,source.LastOwner,source.ID) }
-		else { self.hurtActor(self.Actors[id - 1],amount,source.LastOwner,source.ID) }
+		if id == -1 { self.hurtPlayer(amount,owner,source.ID) }
+		else { self.hurtActor(self.Actors[id - 1],amount,owner,source.ID) }
 	}
-	fn radiusAttack(source:Actor, damage:int64)
+	fn radiusAttack(source:Actor, owner:int64, damage:int64)
 	{
 		if self.level.BlockWidth == 0 or self.level.BlockHeight == 0
 		{
-			for id = -1; id <= len(self.Actors); id += 1 { if id != 0 { self.radiusVictim(source,damage,id) } }; ret
+			for id = -1; id <= len(self.Actors); id += 1 { if id != 0 { self.radiusVictim(source,owner,damage,id) } }; ret
 		}
 		self.syncBlockLinks(); cursor = new RadiusCursor(source.X,source.Y,damage,self.collision.blocks)
-		for id = cursor.Next(); id != 0; id = cursor.Next() { self.radiusVictim(source,damage,id) }
+		for id = cursor.Next(); id != 0; id = cursor.Next() { self.radiusVictim(source,owner,damage,id) }
 	}
 }

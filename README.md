@@ -163,6 +163,10 @@ original signed substeps, friction, missile impacts and sky-wall removal.
 Lost-soul floor bounces follow the Ultimate DOOM and DOOM II rules. These paths
 match 6,318 pinned C physics steps. Missiles check things in live block-list order;
 cached actor ceilings survive save/load and are reconstructed for older saves.
+Explosion damage carries its original source explicitly: rockets retain their
+launcher, arch-vile blasts use the caster, and barrels use their remembered target
+rather than the last damaging actor. Barrel damage, death and blast attribution
+match 8,192 pinned C cases, including lethal hits and active retaliation thresholds.
 Ordinary movement also checks live block-list contacts before lines. Pickups occur
 within each position attempt, including blocked moves and movement substeps,
 using the player's current height before vertical motion. Moving sectors can
@@ -512,6 +516,7 @@ bash tools/check-sector-reference.sh
 bash tools/check-thinker-reference.sh
 bash tools/check-sight-reference.sh
 bash tools/check-radius-reference.sh
+bash tools/check-explosion-source-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

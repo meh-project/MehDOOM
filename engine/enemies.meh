@@ -89,7 +89,11 @@ extend class Session
 		if action == "A_PlayerScream" { self.actorSound(actor,self.playerDeathSound(actor.Health)); ret }
 		if action == "A_XScream" { self.actorSound(actor,"SLOP"); ret }
 		if action == "A_Fall" { actor.Flags = actor.Flags & ~2; ret }
-		if action == "A_Explode" { self.radiusAttack(actor,128); ret }
+		if action == "A_Explode"
+		{
+			owner = actor.Target; if (kind.Flags & 0x10000) != 0 { owner = actor.Owner }
+			self.radiusAttack(actor,owner,128); ret
+		}
 		if action == "A_BossDeath" or action == "A_KeenDie" { self.bossDeath(actor,action == "A_KeenDie"); ret }
 		if action == "A_Metal" or action == "A_BabyMetal" or action == "A_Hoof"
 		{

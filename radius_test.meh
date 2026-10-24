@@ -63,7 +63,7 @@ fn testBlastPainOrder(t:test.Tester)
 	s = radiusSession(t); if s == nil { ret }; s.Player.X = -400 * engine.FracUnit; s.Player.Y = -400 * engine.FracUnit
 	first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,64 * engine.FracUnit,0); second = s.spawnActor(first.Type,80 * engine.FracUnit,80 * engine.FracUnit,0)
 	for actor = [first,second] { actor.Health = 1000; actor.State = s.Catalog.Types[actor.Type].See }
-	spot = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],0,0,32 * engine.FracUnit); spot.LastOwner = -1; _ = s.random.Restore(1,0); s.radiusAttack(spot,128); play,misc = s.random.State()
+	spot = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],0,0,32 * engine.FracUnit); spot.LastOwner = -1; _ = s.random.Restore(1,0); s.radiusAttack(spot,-1,128); play,misc = s.random.State()
 	t.expect(first.Health == 916 and second.Health == 932,"blast falloff accounts for each target's radius")
 	t.expect(second.State == s.Catalog.StateNames["S_TROO_PAIN"] and first.State == s.Catalog.Types[first.Type].See and play == 3,"block-head order assigns pain rolls to the original targets")
 }
@@ -72,10 +72,11 @@ fn testBarrelChainSave(t:test.Tester)
 {
 	s = radiusSession(t); if s == nil { ret }; s.Player.X = -400 * engine.FracUnit; s.Player.Y = -400 * engine.FracUnit
 	barrels = new([]engine.Actor); for x = [32,96,192] { append(barrels,s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],x * engine.FracUnit,32 * engine.FracUnit,0)) }
-	s.damageActor(barrels[0],30,-1); barrels[0].MomX = 0; barrels[0].MomY = 0
+	s.damageActor(barrels[0],1,-1); s.damageActor(barrels[0],30,0); barrels[0].MomX = 0; barrels[0].MomY = 0
 	for i = 0; i < 2; i += 1 { _ = s.Tick(new engine.TicInput) }; _ = s.TakeSounds()
 	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Actors[0].Target == -1 and loaded.Session.Actors[0].LastOwner == 0,"save/load retains a barrel's remembered player independently of its fatal environmental hit")
 	for i = 0; i < 100; i += 1
 	{
 		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput); left = s.TakeSounds(); right = loaded.Session.TakeSounds()

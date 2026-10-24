@@ -20,7 +20,7 @@ fn testDamageOriginsAndProtection(t:test.Tester)
 	s.Player.X = -224 * engine.FracUnit; s.Player.Y = -224 * engine.FracUnit
 	victim = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); victim.Health = 200; victim.State = s.Catalog.Types[victim.Type].See
 	s.hurtActor(victim,20,owner.ID,missile.ID); t.expect(victim.MomX < 0 and victim.Target == owner.ID and victim.LastOwner == owner.ID,"monster thrust and retaliation use their separate inflictor and owner links")
-	victim.MomX = 0; victim.MomY = 0; missile.LastOwner = owner.ID; s.radiusAttack(missile,160)
+	victim.MomX = 0; victim.MomY = 0; missile.LastOwner = owner.ID; s.radiusAttack(missile,owner.ID,160)
 	t.expect(victim.MomX < 0 and victim.Health < 180,"explosion thrust radiates from the explosion rather than the owner's position")
 	victim.MomX = 0; victim.MomY = 0; s.Gear.Weapon = 8; s.damageActor(victim,1,-1)
 	t.expect(victim.MomX == 0 and victim.MomY == 0,"chainsaw damage keeps enemies within melee reach")
@@ -70,7 +70,9 @@ fn testDamageStateSaveContinuation(t:test.Tester)
 	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
 	t.expect(e == nil and binary.Equal(first,second),"retaliation, knockback and subsequent combat continue identically after loading")
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r)
-	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at - 8,65536); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	// The attacker is followed by JustAttacked, cached bob and WeaponX.
+	at = r.at - 32; if r.Error != nil or engine.u32(data,at) != owner.ID { t.fail("update the player attacker corruption fixture"); ret }
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,at,65536); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 	r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"save decoder rejects player attacker links beyond the actor collection")
 }
 

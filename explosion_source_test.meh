@@ -1,0 +1,34 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testExplosionSourceReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_EXPLOSION_SOURCE_REFERENCE"); if !ok { t.skip("run bash tools/check-explosion-source-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete explosion source reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	damages = [0,1,9,19,20,21,30,1000]; names = ["MT_BARREL","MT_TROOP","MT_TROOP","MT_VILE"]; positions = [[0,0],[-128,0],[0,128],[128,128]]
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 14 { t.fail("invalid explosion source columns"); ret }; expected = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid explosion source integer"); ret }; append(expected,value) }
+		s.Actors = new([]engine.Actor); s.Gear.Kills = 0; s.Gear.Health = 10000; s.Gear.Armor = 0; s.Gear.ArmorType = 0; s.Gear.Weapon = 2; s.Player.Dead = false; s.Player.X = 64 * engine.FracUnit; s.Player.Y = 0; s.Player.Z = 0
+		for i = 0; i < 4; i += 1 { _ = s.spawnActor(s.Catalog.TypeNames[names[i]],positions[i][0] * engine.FracUnit,positions[i][1] * engine.FracUnit,0) }
+		barrel = s.Actors[0]; barrel.Target = n / 384 % 6 - 1; barrel.Threshold = n / 2304 % 2 * 100
+		_ = s.random.Restore((n * 37 + n / 7) % 256,0); owner = n % 6 - 1; s.damageActor(barrel,damages[n / 6 % 8],owner); owner = n / 17 % 6 - 1; s.damageActor(barrel,damages[n / 48 % 8],owner); play,misc = s.random.State()
+		actual = [n,barrel.Flags,barrel.Health,barrel.Height,barrel.State,barrel.Tics,barrel.Threshold,barrel.Reaction,barrel.MomX,barrel.MomY,barrel.MomZ,barrel.Target,play]
+		s.Player.Attacker = 99; s.actorAction(barrel,"A_Explode"); append(actual,s.Player.Attacker)
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("explosion source case {} field {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+	}
+	t.expect(true,"8192 C damage/death/explosion cases retain original barrel targets, thresholds, fatal-hit timing, thrust, randomness and blast damage attribution")
+}
+
+fn testRocketExplosionSource(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Health = 10000; s.Player.X = 64 * engine.FracUnit; s.Player.Y = 0
+	owner = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,128 * engine.FracUnit,0)
+	rocket = s.launchMissile("MT_ROCKET",0,0,32 * engine.FracUnit,0,0,owner.ID); rocket.LastOwner = -1; rocket.Target = -1
+	s.actorAction(rocket,"A_Explode"); t.expect(s.Player.Attacker == owner.ID,"rocket explosions use their launcher despite separate tracking and last-damage links")
+}

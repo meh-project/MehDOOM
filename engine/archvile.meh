@@ -60,6 +60,6 @@ extend class Session
 		else { victim = self.Actors[actor.Target - 1]; victim.MomZ = 1000 * FracUnit / self.Catalog.Types[victim.Type].Mass }
 		if actor.Owner <= 0 or actor.Owner > len(self.Actors) { ret }; fire = self.Actors[actor.Owner - 1]; if fire.Removed { ret }
 		target = self.targetInfo(actor.Target); fire.X = Fixed(target.X - 24 * self.tables.Cos(actor.Angle)); fire.Y = Fixed(target.Y - 24 * self.tables.Sin(actor.Angle))
-		self.radiusAttack(fire,70)
+		self.radiusAttack(fire,actor.ID,70)
 	}
 }

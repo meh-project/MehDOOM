@@ -53,8 +53,8 @@ fn testRadiusSightDirection(t:test.Tester)
 	back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = back; level.Reject = bytes(1)
 	s = new engine.Session(level,new engine.Tables); s.Player.X = -192 * engine.FracUnit; s.Player.Y = 192 * engine.FracUnit
 	victim = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,0,0); bomb = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],-64 * engine.FracUnit,0,32 * engine.FracUnit); bomb.LastOwner = -1
-	level.Reject[0] = 2; s.radiusAttack(bomb,160); t.expect(victim.Health == 8,"blast damage uses visibility from the victim back to the blast")
-	victim.Health = 60; level.Reject[0] = 4; s.radiusAttack(bomb,160); t.expect(victim.Health == 60,"blocking the victim-to-blast REJECT direction prevents radius damage")
+	level.Reject[0] = 2; s.radiusAttack(bomb,bomb.LastOwner,160); t.expect(victim.Health == 8,"blast damage uses visibility from the victim back to the blast")
+	victim.Health = 60; level.Reject[0] = 4; s.radiusAttack(bomb,bomb.LastOwner,160); t.expect(victim.Health == 60,"blocking the victim-to-blast REJECT direction prevents radius damage")
 }
 
 fn testVanillaSightAlignment(t:test.Tester)

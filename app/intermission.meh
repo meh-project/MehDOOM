@@ -14,6 +14,7 @@ class Intermission
 	state:int64; pause:int64; ticks:int64; entering:int64
 	animFrames:[]int64; animNext:[]int64
 	random:engine.Random; resetAnimations:bool
+	leaving:bool
 	fn init(stats:engine.LevelStats, game:engine.Game, current:string, next:string, random:engine.Random)
 	{
 		self.Frame = new engine.Framebuffer; self.game = game; self.Current = current; self.Next = next
@@ -33,25 +34,27 @@ class Intermission
 	}
 	fn Advance() string
 	{
-		if self.entering > 0 { self.Done = true; ret "" }
+		if self.entering > 0 { if !self.leaving { self.leaving = true; self.entering = 10 }; ret "" }
 		if self.state != 10 { for i = 0; i < 5; i += 1 { self.Values[i] = self.Targets[i] }; self.state = 10; ret "BAREXP" }
-		self.entering = 4 * 35; if self.game.Commercial or self.Next == "" { self.entering = 10 }
+		self.entering = 4 * 35; self.leaving = self.game.Commercial or self.Next == ""; if self.leaving { self.entering = 10 }
 		// The caller starts SGCOCK before the background is initialised again.
 		if !self.game.Commercial { self.resetAnimations = true }; ret "SGCOCK"
 	}
-	fn Tick() string
+	fn Tick() []string
 	{
+		sounds = new([]string); if self.Done { ret sounds }
 		self.prepareAnimations()
 		self.ticks += 1
 		self.animate()
-		if self.entering > 0 { self.entering -= 1; if self.entering == 0 { self.Done = true }; ret "" }
-		if (self.state & 1) != 0 { self.pause -= 1; if self.pause == 0 { self.state += 1; self.pause = 35 }; ret "" }
-		if self.state == 10 { ret "" }
+		if self.entering > 0 { self.entering -= 1; if self.entering == 0 { if self.leaving { self.Done = true } else { self.leaving = true; self.entering = 10 } }; ret sounds }
+		if (self.state & 1) != 0 { self.pause -= 1; if self.pause == 0 { self.state += 1; self.pause = 35 }; ret sounds }
+		if self.state == 10 { ret sounds }
+		if (self.ticks & 3) == 0 { append(sounds,"PISTOL") }
 		index = self.state / 2 - 1; step:int64 = 2; last = index
 		if self.state == 8 { step = 3; last = 4 }
 		complete = true
 		for i = index; i <= last; i += 1 { self.Values[i] += step; if self.Values[i] >= self.Targets[i] { self.Values[i] = self.Targets[i] } else { complete = false } }
-		if complete { self.state += 1; ret "BAREXP" }; if (self.ticks & 3) == 0 { ret "PISTOL" }; ret ""
+		if complete { self.state += 1; append(sounds,"BAREXP") }; ret sounds
 	}
 	fn levelPatch(name:string) string
 	{

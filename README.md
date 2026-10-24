@@ -255,6 +255,9 @@ samples. Simulation pauses during transitions; menus remain usable over them.
 Melts and intermission animations share the cosmetic stream with status faces
 and sounds. Entering-screen animation resets follow the advance sound; all
 episode delays, frames and resets match 8,192 C background states.
+Count pauses, percentages, time/par values, ordered sounds and skip handling
+match 32,768 C states. Leaving the location screen retains the original ten-tick
+departure pause, whether the four-second wait finishes naturally or is skipped.
 This is not yet a complete game. Remaining map specials, monster refinements,
 menu completeness and full acceptance checks remain.
 Complete campaign playthroughs are not yet verified.
@@ -503,6 +506,7 @@ bash tools/check-switch-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-intermission-animation-reference.sh
+bash tools/check-intermission-count-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh

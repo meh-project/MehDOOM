@@ -92,7 +92,8 @@ fn testIWADTransitionRoutes(t:test.Tester)
 	t.expect(preview.TransitionActive() and preview.intermission != nil,"leaving a played level melts into intermission")
 	changed,e = preview.Handle(transitionKey(36)); t.expect(e == nil and preview.intermission.state == 1,"advance inputs cannot skip through a running transition")
 	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
-	for i = 0; i < 3; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 3; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }
+	for i = 0; i < 10; i += 1 { changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.TransitionActive(),"intermission melts into its next level or campaign story")
 	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
 	if game.Commercial

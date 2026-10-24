@@ -195,7 +195,7 @@ class Preview
 		}
 		if self.intermission != nil
 		{
-			for i = 0; i < ticks; i += 1 { sound = self.intermission.Tick(); self.session.AdvanceGameTics(1); if sound != "" { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
+			for i = 0; i < ticks; i += 1 { sounds = self.intermission.Tick(); self.session.AdvanceGameTics(1); for sound = sounds { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
 			if ticks > 0 { ret self.redraw() }; ret false,nil
 		}
 		for i = 0; i < ticks; i += 1

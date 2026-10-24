@@ -30,9 +30,11 @@ fn testIntermissionCounting(t:test.Tester)
 	for i = 0; i < 34; i += 1 { _ = screen.Tick() }; t.expect(screen.Values[0] == -1,"count-up starts after the original one-second pause")
 	for i = 0; i < 1000; i += 1 { _ = screen.Tick() }
 	t.expect(screen.state == 10 and screen.Values[0] == 75 and screen.Values[1] == 50 and screen.Values[2] == 100 and screen.Values[3] == 123 and screen.Values[4] == 30,"all statistics count to their exact final values")
-	_ = screen.Advance(); for i = 0; i < 139; i += 1 { _ = screen.Tick() }; t.expect(!screen.Done,"episode location screen lasts four seconds"); _ = screen.Tick(); t.expect(screen.Done,"location screen automatically proceeds")
+	_ = screen.Advance(); for i = 0; i < 139; i += 1 { _ = screen.Tick() }; t.expect(!screen.Done,"episode location screen lasts four seconds"); _ = screen.Tick(); t.expect(!screen.Done and screen.leaving and screen.entering == 10,"location screen enters the original ten-tick departure pause")
+	for i = 0; i < 10; i += 1 { _ = screen.Tick() }; t.expect(screen.Done,"departure pause automatically proceeds")
 	screen = new app.Intermission(stats,game,"E1M1","E1M2",new engine.Random); sound = screen.Advance(); t.expect(screen.state == 10 and screen.Values[0] == 75 and sound == "BAREXP","first press finishes count-up without skipping the next map screen")
-	_ = screen.Advance(); _ = screen.Advance(); t.expect(screen.Done,"another press skips the location-screen wait")
+	_ = screen.Advance(); _ = screen.Advance(); t.expect(!screen.Done and screen.leaving and screen.entering == 10,"another press skips to the departure pause")
+	for i = 0; i < 10; i += 1 { _ = screen.Tick() }; t.expect(screen.Done,"skipped location screens retain the ten-tick departure pause")
 	game.Commercial = true; screen = new app.Intermission(stats,game,"MAP01","MAP02",new engine.Random); _ = screen.Advance(); _ = screen.Advance(); for i = 0; i < 10; i += 1 { _ = screen.Tick() }; t.expect(screen.Done and screen.Targets[4] == 30,"DOOM II uses its original par time and ten-tick transition")
 }
 
@@ -62,4 +64,12 @@ fn testIWADIntermissions(t:test.Tester)
 		}
 		t.expect(true,name + " statistics, counts and entering screen use valid IWAD artwork")
 	}
+}
+
+fn testIntermissionCoincidentSounds(t:test.Tester)
+{
+	screen = new app.Intermission(new engine.LevelStats,new engine.Game,"E1M1","E1M2",new engine.Random)
+	screen.state = 2; screen.ticks = 3; sounds = screen.Tick()
+	t.expect(len(sounds) == 2 and sounds[0] == "PISTOL" and sounds[1] == "BAREXP","a count finishing on a pistol tick emits both original sounds in order")
+	t.expect(screen.state == 3 and screen.Values[0] == 0,"the coincident sound tick still finishes the count and starts its pause")
 }

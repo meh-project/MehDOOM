@@ -1,0 +1,78 @@
+@testinc engine
+@testinc app
+@inc test
+@inc os
+@inc binary
+
+fn runtimeInput(tick:int64) engine.TicInput
+{
+	input = new engine.TicInput; input.Run = true; input.Fire = tick % 21 < 14; input.Use = tick % 35 == 0
+	if tick % 140 < 105 { input.Forward = 1 }; input.Turn = tick / 70 % 3 - 1
+	if tick % 105 >= 70 { input.Side = tick / 105 % 2 * 2 - 1 }; ret input
+}
+
+fn runtimeSounds(events:[]engine.SoundEvent, resources:engine.Resources, seen:map[string]bool) error
+{
+	for event = events { if event.Stop or seen[event.Name] { continue }; _,e = resources.Sound(event.Name); if e != nil { ret e }; seen[event.Name] = true }; ret nil
+}
+
+fn runtimeAudioEqual(first:[]engine.SoundEvent, second:[]engine.SoundEvent) bool
+{
+	if len(first) != len(second) { ret false }
+	for i = 0; i < len(first); i += 1 { a = first[i]; b = second[i]; if a.Name != b.Name or a.Source != b.Source or a.Origin != b.Origin or a.X != b.X or a.Y != b.Y or a.Stop != b.Stop or a.MapEight != b.MapEight { ret false } }; ret true
+}
+
+fn runtimeRender(renderer:engine.Renderer, session:engine.Session, resources:engine.Resources) error
+{
+	renderer.AnimationTick = session.Time; renderer.ExtraLight = session.ExtraLight; renderer.FixedColormap = engine.PlayerColormap(session.Gear)
+	e = renderer.RenderActors(session.Player.Camera(),session.Actors,session.Catalog); if e != nil { ret e }
+	e = renderer.DrawWeapon(session.Catalog,session.WeaponState,session.WeaponY >> 16,session.WeaponX >> 16,session.Gear.Invisible); if e != nil { ret e }
+	e = app.drawHUD(renderer.Frame,resources,session.Gear,session.Face); if e != nil { ret e }; ret renderer.Frame.Convert(resources.Palettes,session.Gear.Palette())
+}
+
+fn testCampaignRuntimeAndReload(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for every-map runtime checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	maps = new([]string); if game.Commercial { for n = 1; n <= 32; n += 1 { options = new engine.Options; options.Warp = [n]; name,e = engine.StartMap(options,game); if e != nil { t.fail(e.str()); ret }; append(maps,name) } }
+	else { for episode = 1; episode <= game.Episodes; episode += 1 { for n = 1; n <= 9; n += 1 { append(maps,format("E{}M{}",episode,n)) } } }
+	_,trace = os.Getenv("MEHDOOM_RUNTIME_TRACE"); seen = new(map[string]bool); tables = new engine.Tables; ticks:int64 = 0; reloads:int64 = 0
+	for name = maps
+	{
+		base,e = resources.LoadLevel(name); if e != nil { t.fail(name + ": " + e.str()); ret }
+		_,e = resources.Music(engine.MusicName(game,name,true)); if e != nil { t.fail(name + ": " + e.str()); ret }
+		for skill = [3,5]
+		{
+			context = name + " skill " + skill.str(); if trace { eprintln("runtime check: " + context) }
+			s = new engine.Session(base.CopyWorld(),tables); s.ConfigureGame(skill,game.Commercial); s.Gear.Invulnerable = 20000; map = new engine.Automap(s.level,tables)
+			renderer,e = new engine.Renderer(s.level,resources,engine.SkyName(game,name)); if e != nil { t.fail(context + ": " + e.str()); ret }; loaded:engine.SavedGame; resumedRenderer:engine.Renderer
+			for tick = 0; tick < 350; tick += 1
+			{
+				input = runtimeInput(tick); _ = s.Tick(input); ticks += 1; sounds = s.TakeAudioEvents(); e = runtimeSounds(sounds,resources,seen); if e != nil { t.fail(context + ": " + e.str()); ret }
+				if loaded != nil
+				{
+					_ = loaded.Session.Tick(input); if s.Exit != loaded.Session.Exit or !runtimeAudioEqual(sounds,loaded.Session.TakeAudioEvents()) { t.fail(context + " diverged after reload at tick " + tick.str()); ret }
+				}
+				if tick % 35 == 34 { e = runtimeRender(renderer,s,resources); if e != nil { t.fail(context + " render: " + e.str()); ret } }
+				// Rendering marks discovered map lines. Give both worlds the same
+				// presentations before comparing their saved exploration state.
+				if loaded != nil and tick % 35 == 34 { e = runtimeRender(resumedRenderer,loaded.Session,resources); if e != nil { t.fail(context + " resumed render: " + e.str()); ret } }
+				if s.Exit != 0 { _,e = engine.NextMap(game,name,s.Exit == 2); if e != nil { t.fail(context + ": " + e.str()); ret }; break }
+				if tick == 174 or (loaded != nil and tick % 35 == 34)
+				{
+					data,e = s.SaveGame("runtime-fixture",false,map); if e != nil { t.fail(context + " save: " + e.str()); ret }
+					if loaded == nil { r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"runtime-fixture"); loaded,e = engine.restoreSave(r,info,base.CopyWorld()); if e != nil { t.fail(context + " reload: " + e.str()); ret }; resumedRenderer,e = new engine.Renderer(loaded.Level,resources,engine.SkyName(game,name)); if e != nil { t.fail(context + ": " + e.str()); ret }; reloads += 1 }
+					else
+					{
+						resumed,e = loaded.Session.SaveGame("runtime-fixture",false,loaded.Automap)
+						if e != nil { t.fail(context + ": " + e.str()); ret }
+						if !binary.Equal(data,resumed) { at:int64 = 0; for at < len(data) and at < len(resumed) and data[at] == resumed[at] { at += 1 }; t.fail(context + " world state diverged after reload at tick " + tick.str() + " (save byte " + at.str() + ")"); ret }
+					}
+				}
+			}
+			t.expect(true,context + " scripts movement, use and fire, renders actors/weapon/HUD, validates sounds/music and continues through reload")
+		}
+	}
+	t.expect(reloads == len(maps) * 2,"every map/skill combination reaches its mid-run save and reload")
+	println("campaign runtime: {} maps, {} scripted ticks, {} reload continuations, {} distinct sounds",len(maps),ticks,reloads,len(seen))
+}

@@ -18,6 +18,11 @@ The world preview renders BSP walls, floors, ceilings, sky, lighting and masked
 wall textures. Projection, BSP-side calculations, wall columns and packed floor
 spans match 23,787 samples from the pinned C renderer routines.
 Campaign checks render all 68 supplied classic maps at eight view angles.
+Every map also runs a 350-tick movement/use/fire script on skills three and five,
+with actor, weapon and HUD rendering plus encountered sound and map-music checks.
+All 136 combinations reach a mid-run save and continue identically after reload,
+including ordered audio events and saved world/exploration state. These runs
+cover 47,600 scripted ticks plus their resumed continuations.
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Dead player bodies retain the original quarter height and can be flattened by
 closing ceilings. Corpse clipping, step-edge friction and signed movement
@@ -266,9 +271,10 @@ Map-pointer visibility follows the location countdown, stays solid during
 departure and persists between intermissions. Marker bounds and alternate-arrow
 selection match 8,192 C cases, retaining patch offsets and the original strict
 screen-edge tests instead of clipping artwork.
-This is not yet a complete game. Remaining map specials, monster refinements,
-menu completeness and full acceptance checks remain.
-Complete campaign playthroughs are not yet verified.
+Full feature parity is not yet established. Complete campaign playthroughs and
+sustained native 35 Hz simulation with Metal and audio remain unverified.
+Original DOOM II finale skip-button timing is still incomplete. Exhaustive
+map-special and menu acceptance checks also remain.
 Icon of Sin cube launch/countdowns, arrival, player-search delays, distribution and
 brain explosions match 4,096 C cases. Cube flight retains zero/negative counters
 and null-destination behaviour; explosions retain their original missile flags.
@@ -497,6 +503,7 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test actors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test campaign_runtime_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh

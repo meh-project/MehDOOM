@@ -22,6 +22,7 @@ class Preview
 	game:engine.Game
 	session:engine.Session
 	input:HeldInput
+	cheats:engine.Cheats
 	automap:engine.Automap
 	mapControls:MapControls
 	intermission:Intermission
@@ -52,7 +53,7 @@ class Preview
 		self.Settings = new Settings; self.Menu = new Menu(self.Settings)
 		self.Menu.Episodes = game.Episodes; self.Menu.Commercial = game.Commercial
 		if !game.Commercial and len(level.Name) == 4 { self.Menu.Episode = int(level.Name[1]) - 48 }
-		self.input = new HeldInput; self.clock = new TicClock; self.active = true
+		self.input = new HeldInput; self.cheats = new engine.Cheats; self.clock = new TicClock; self.active = true
 		self.mapControls = new MapControls
 		self.Sounds = new([]engine.SoundEvent)
 		self.wipeRandom = new engine.Random; self.presentedFrame = new engine.Framebuffer
@@ -96,7 +97,7 @@ class Preview
 		if event.Kind == window.WindowClosed { self.releaseInput(); ret false, nil }
 		if event.Kind == window.Frame { ret self.frame(event) }
 		if !self.active { ret false, nil }
-		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.session.Gear.Health > 0 and self.intermission == nil and self.finale == nil
+		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.session.PlayerAlive() and self.intermission == nil and self.finale == nil
 		consumed,shortcutChanged,shortcutError = self.shortcut(event); if consumed { ret shortcutChanged,shortcutError }
 		if self.Menu.Screen != MenuClosed
 		{
@@ -131,7 +132,13 @@ class Preview
 			}
 			ret false,nil
 		}
-		if self.session.Gear.Health <= 0 and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14)
+		cheatChanged = false
+		if event.Kind == window.KeyDown
+		{
+			character = saveKeyCharacter(event.Code); if character >= 65 and character <= 90 { character += 32 }
+			cheatChanged = self.cheats.Key(character,self.session)
+		}
+		if !self.session.PlayerAlive() and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14)
 		{
 			level = self.initial.CopyWorld(); e:error
 			if self.current != self.initial.Name { level,e = self.resources.LoadLevel(self.current); if e != nil { ret false,e } }
@@ -150,6 +157,7 @@ class Preview
 			ret self.redraw()
 		}
 		if event.Kind != window.RelativeMotion or self.captured { self.input.Handle(event) }
+		if cheatChanged { ret self.redraw() }
 		ret false, nil
 	}
 
@@ -186,7 +194,7 @@ class Preview
 			if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; if self.hudNoticeTicks == 0 { changed = true } }
 			input = self.input.TakeMouse(self.input.Read(), self.Settings)
 			changed = self.session.Tick(input) or changed
-			if self.session.Gear.Health <= 0 and self.automap.Active { self.automap.Active = false; self.mapControls.Reset(); changed = true }
+			if !self.session.PlayerAlive() and self.automap.Active { self.automap.Active = false; self.mapControls.Reset(); changed = true }
 			if self.automap.Active { changed = self.mapControls.Tick(self.automap) or changed }
 			for sound = self.session.TakeSounds() { append(self.Sounds,sound) }
 			if self.session.Exit != 0 { ret self.finishLevel() }
@@ -250,7 +258,9 @@ class Preview
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
-		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; self.session.ResetFace(); ret nil
+		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous)
+		if gear != nil { self.session.Gear = gear; if previous != nil { self.session.Player.Cheats = previous.Player.Cheats }; self.session.initWeapon() }
+		self.session.ResetFace(); ret nil
 	}
 
 	fn finishLevel() bool, error

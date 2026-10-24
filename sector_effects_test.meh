@@ -17,6 +17,7 @@ fn testSectorEffectsReference(t:test.Tester)
 		for part = parts { value,ok = parseInt(part); if !ok { t.fail("malformed sector effect reference integer"); ret }; append(values,value) }
 		mode = values[1]; sector = level.Sectors[0]; sector.Special = values[0]; level.Sectors[0] = sector
 		s.Gear = new engine.Inventory; if (mode & 1) != 0 { s.Gear.Suit = 100 }; if (mode & 2) != 0 { s.Gear.Invulnerable = 35 }
+		s.Player.Dead = false
 		if (mode & 8) != 0 { s.Gear.Health = 5 }
 		s.Player.Z = sector.Floor; if (mode & 4) != 0 { s.Player.Z += engine.FracUnit }
 		s.Time = values[2]; s.Exit = 0; _ = s.random.Restore(values[3],0); _ = s.sectorEffects(); _ = s.TakeSounds(); play,misc = s.random.State()

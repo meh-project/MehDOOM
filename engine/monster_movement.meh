@@ -7,7 +7,7 @@ extend class Session
 {
 	fn tryActorMove(actor:Actor, x:int64, y:int64) MoveCheck
 	{
-		if self.Gear.Health > 0 and absolute(x - self.Player.X) < actor.Radius + PlayerRadius and absolute(y - self.Player.Y) < actor.Radius + PlayerRadius { ret new MoveCheck }
+		if self.PlayerAlive() and absolute(x - self.Player.X) < actor.Radius + PlayerRadius and absolute(y - self.Player.Y) < actor.Radius + PlayerRadius { ret new MoveCheck }
 		check = self.collision.CheckWalk(actor,x,y)
 		if !check.Fits { ret check }
 		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { check.Fits = false; ret check }

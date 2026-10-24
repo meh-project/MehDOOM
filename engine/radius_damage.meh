@@ -42,7 +42,7 @@ extend class Session
 {
 	fn radiusDamage(source:Actor, damage:int64, id:int64) int64
 	{
-		if id == -1 { if self.Gear.Health <= 0 { ret 0 } }
+		if id == -1 { if !self.PlayerAlive() { ret 0 } }
 		else
 		{
 			actor = self.Actors[id - 1]; kind = self.Catalog.Types[actor.Type]

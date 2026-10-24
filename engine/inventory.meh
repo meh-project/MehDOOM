@@ -47,7 +47,7 @@ extend class Session
 	fn collectPickups() bool
 	{
 		dirty = false
-		if self.Gear.Health <= 0 { ret dirty }
+		if !self.PlayerAlive() or (self.Player.Cheats & CheatNoclip) != 0 { ret dirty }
 		for actor = self.Actors
 		{
 			if actor.Removed or (actor.Flags & 1) == 0 { continue }

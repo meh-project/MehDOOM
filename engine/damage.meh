@@ -10,13 +10,14 @@ extend class Session
 	{ self.hurtPlayer(damage,owner,owner) }
 	fn hurtPlayer(damage:int64, owner:int64, inflictor:int64)
 	{
-		gear = self.Gear; if gear.Health <= 0 { ret }
+		gear = self.Gear; if !self.PlayerAlive() { ret }
 		if damage < 0 { ret }; if self.Skill == 1 { damage /= 2 }
-		p = self.Player; dx,dy = self.damageThrust(p.X,p.Y,p.Z,gear.Health,100,0,damage,owner,inflictor)
+		p = self.Player; flags:int64 = 0; if (p.Cheats & CheatNoclip) != 0 { flags = 0x1000 }
+		dx,dy = self.damageThrust(p.X,p.Y,p.Z,gear.Health,100,flags,damage,owner,inflictor)
 		p.MomX = Fixed(p.MomX + dx); p.MomY = Fixed(p.MomY + dy)
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(p.X,p.Y))]
 		if sector.Special == 11 and damage >= gear.Health { damage = gear.Health - 1 }
-		if damage < 1000 and gear.Invulnerable > 0 { ret }
+		if damage < 1000 and (gear.Invulnerable > 0 or (p.Cheats & CheatGod) != 0) { ret }
 		if gear.ArmorType != 0
 		{
 			saved = damage / 3; if gear.ArmorType == 2 { saved = damage / 2 }; if saved > gear.Armor { saved = gear.Armor }
@@ -26,6 +27,7 @@ extend class Session
 		p.Attacker = owner
 		if gear.Health <= 0
 		{
+			p.Dead = true
 			// P_KillMobj randomises the first player death state's duration.
 			_ = self.random.Play()
 			sound = self.playerDeathSound(gear.Health); gear.Health = 0; self.sound(sound,0,0,0)

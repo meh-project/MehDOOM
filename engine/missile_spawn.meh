@@ -57,7 +57,7 @@ extend class Session
 		{
 			if id == 0 or id == actor.ID or id == actor.Owner { continue }; other:Actor
 			if id > 0 { other = self.Actors[id - 1]; if other.Removed or (other.Flags & 7) == 0 { continue } }
-			else if self.Gear.Health <= 0 { continue }
+			else if !self.PlayerAlive() { continue }
 			target = self.targetInfo(id); if absolute(target.X - x) >= actor.Radius + target.Radius or absolute(target.Y - y) >= actor.Radius + target.Radius { continue }
 			if !skull and (z > target.Z + target.Height or z + actor.Height < target.Z) { continue }
 			if !skull and id > 0

@@ -161,7 +161,7 @@ extend class Session
 	// airborne actors retain their height unless a ceiling pushes them down.
 	fn clipPlayerHeight() bool
 	{
-		p = self.Player; onfloor = p.Z == p.Floor; check = self.collision.Check(p.X, p.Y, p.Z)
+		p = self.Player; onfloor = p.Z == p.Floor; check = p.positionCheck(p.X,p.Y,false)
 		p.Floor = check.Floor; p.Ceiling = check.Ceiling
 		if onfloor { p.Z = p.Floor } else if p.Z + PlayerHeight > p.Ceiling { p.Z = p.Ceiling - PlayerHeight }
 		ret p.Ceiling - p.Floor >= PlayerHeight

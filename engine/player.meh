@@ -19,6 +19,8 @@ class Player
 	Reaction:int64
 	Attacker:int64
 	JustAttacked:bool
+	Cheats:int64
+	Dead:bool
 	turnHeld:int64
 	tables:Tables
 	collision:Collision
@@ -65,11 +67,21 @@ class Player
 	{ ret self.tryMoveInSession(x,y,nil) }
 	fn tryMoveInSession(x:int64, y:int64, session:Session) bool
 	{
-		check = self.collision.CheckMove(x,y,self.Z,PlayerRadius,PlayerHeight,0); if !check.Fits { ret false }
+		check = self.positionCheck(x,y,true); if !check.Fits { ret false }
 		oldx = self.X; oldy = self.Y
 		self.X = x; self.Y = y; self.Floor = check.Floor; self.Ceiling = check.Ceiling
 		self.collision.blocks.Link(-1,x,y,0)
-		if session != nil { session.playerCrossTriggers(oldx,oldy,check.Specials) }; ret true
+		if session != nil and (self.Cheats & CheatNoclip) == 0 { session.playerCrossTriggers(oldx,oldy,check.Specials) }; ret true
+	}
+	fn positionCheck(x:int64, y:int64, moving:bool) MoveCheck
+	{
+		if (self.Cheats & CheatNoclip) != 0
+		{
+			self.collision.contacts.Clear()
+			level = self.collision.level; sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(x,y))]
+			check = new MoveCheck; check.Fits = true; check.Floor = sector.Floor; check.Dropoff = sector.Floor; check.Ceiling = sector.Ceiling; ret check
+		}
+		if moving { ret self.collision.CheckMove(x,y,self.Z,PlayerRadius,PlayerHeight,0) }; ret self.collision.Check(x,y,self.Z)
 	}
 
 	fn Move(input:TicInput, session:Session)

@@ -33,7 +33,7 @@ extend class Session
 			if absolute(x - other.X) >= radius + other.Radius or absolute(y - other.Y) >= radius + other.Radius { continue }
 			if !stomp { ret false }; self.damageActor(other,10000,owner)
 		}
-		if owner != -1 and self.Gear.Health > 0 and absolute(x - self.Player.X) < radius + PlayerRadius and absolute(y - self.Player.Y) < radius + PlayerRadius
+		if owner != -1 and self.PlayerAlive() and absolute(x - self.Player.X) < radius + PlayerRadius and absolute(y - self.Player.Y) < radius + PlayerRadius
 		{
 			if !stomp { ret false }; self.damagePlayer(10000,owner)
 		}

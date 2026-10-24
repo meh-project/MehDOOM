@@ -12,7 +12,7 @@ extend class Session
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(origin.X,origin.Y))]
 		check = self.collision.CheckBody(origin.X,origin.Y,sector.Floor,corpse.Radius,corpse.Height,corpse.ID)
 		if !check.Fits { ret false }
-		if self.Gear.Health > 0 and absolute(origin.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(origin.Y - self.Player.Y) < corpse.Radius + PlayerRadius { ret false }
+		if self.PlayerAlive() and absolute(origin.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(origin.Y - self.Player.Y) < corpse.Radius + PlayerRadius { ret false }
 		old = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(corpse.X,corpse.Y))]
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],corpse.X,corpse.Y,old.Floor); self.actorSound(fog,"TELEPT")
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],origin.X,origin.Y,sector.Floor); self.actorSound(fog,"TELEPT")

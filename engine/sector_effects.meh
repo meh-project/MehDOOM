@@ -7,7 +7,7 @@ extend class Session
 {
 	fn sectorEffects() bool
 	{
-		if self.Gear.Health <= 0 { ret false }
+		if !self.PlayerAlive() { ret false }
 		index = self.level.SubsectorSector(self.level.SubsectorAt(self.Player.X,self.Player.Y)); sector = self.level.Sectors[index]
 		if self.Player.Z != sector.Floor { ret false }
 		if sector.Special == 9
@@ -18,7 +18,7 @@ extend class Session
 		if special == 7 and self.Gear.Suit == 0 { damage = 5 }
 		if special == 5 and self.Gear.Suit == 0 { damage = 10 }
 		if special == 4 or special == 16 { if self.Gear.Suit == 0 or self.random.Play() < 5 { damage = 20 } }
-		if special == 11 { damage = 20 }
+		if special == 11 { self.Player.Cheats = self.Player.Cheats & ~CheatGod; damage = 20 }
 		// Suit leakage is tested every grounded tick, before the damage interval.
 		changed = false
 		if damage != 0 and (self.Time & 31) == 0 { self.damagePlayer(damage,0); changed = true }

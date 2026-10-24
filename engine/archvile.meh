@@ -19,7 +19,7 @@ extend class Session
 				corpse.MomX = 0; corpse.MomY = 0; height = corpse.Height * 4
 				check = self.collision.CheckBody(corpse.X,corpse.Y,corpse.Z,corpse.Radius,height,corpse.ID)
 				if !check.Fits { continue }
-				if self.Gear.Health > 0 and absolute(corpse.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(corpse.Y - self.Player.Y) < corpse.Radius + PlayerRadius { continue }
+				if self.PlayerAlive() and absolute(corpse.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(corpse.Y - self.Player.Y) < corpse.Radius + PlayerRadius { continue }
 				actor.Angle = self.tables.PointAngle(actor.X,actor.Y,corpse.X,corpse.Y); self.setActorState(actor,self.Catalog.StateNames["S_VILE_HEAL1"])
 				self.actorSound(corpse,"SLOP"); self.setActorState(corpse,kind.Raise)
 				corpse.Height = height; corpse.Flags = kind.Flags; corpse.Health = kind.Health; corpse.Target = 0; corpse.Alert = false; ret

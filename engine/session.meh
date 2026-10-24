@@ -81,9 +81,9 @@ class Session
 		self.initSpecials()
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
-		if self.Gear.Health > 0 { self.Player.Input(input, self.Time) }
+		if self.PlayerAlive() { self.Player.Input(input, self.Time) }
 		else { self.Player.JustAttacked = false; dirty = self.Gear.Damage > 0; input = new TicInput; self.deathThink() }
-		wasAlive = self.Gear.Health > 0
+		wasAlive = self.PlayerAlive()
 		dirty = self.sectorEffects() or dirty
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
 		dirty = self.tickWeapon(input) or dirty

@@ -1,0 +1,91 @@
+@mod engine
+
+// Cheat matching and status-bar cheats translated from Chocolate Doom 3.1.1
+// m_cheat.c and st_stuff.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+const CheatNoclip:int64 = 1
+const CheatGod:int64 = 2
+
+class CheatSequence
+{
+	Code:string
+	read:int64
+	fn init(code:string) { self.Code = code }
+	fn Expects(key:int64) bool { ret self.read > 0 and int(self.Code[self.read]) == key }
+	fn Key(key:int64) bool
+	{
+		if key == int(self.Code[self.read]) { self.read += 1 } else { self.read = 0 }
+		if self.read == len(self.Code) { self.read = 0; ret true }; ret false
+	}
+}
+
+// Cheats keeps partial codes outside the simulation and never consumes RNG.
+class Cheats
+{
+	sequences:[]CheatSequence
+	fn init()
+	{
+		self.sequences = new([]CheatSequence)
+		for code = ["iddqd","idfa","idkfa","idspispopd","idclip","idbeholdv","idbeholds","idbeholdi","idbeholdr","idbeholda","idbeholdl","idbehold","idchoppers","idmypos"]
+		{ append(self.sequences,new CheatSequence(code)) }
+	}
+	fn Expects(key:int64) bool { for sequence = self.sequences { if sequence.Expects(key) { ret true } }; ret false }
+	fn Key(key:int64, s:Session) bool
+	{
+		if s.Skill == 5 { ret false }; changed = false
+		if self.sequences[0].Key(key)
+		{
+			s.Player.Cheats = s.Player.Cheats ^ CheatGod
+			if (s.Player.Cheats & CheatGod) != 0 { s.Gear.Health = 100; s.cheatMessage("DEGREELESSNESS MODE ON") }
+			else { s.cheatMessage("DEGREELESSNESS MODE OFF") }; changed = true
+		}
+		else if self.sequences[1].Key(key) { s.cheatArsenal(false); changed = true }
+		else if self.sequences[2].Key(key) { s.cheatArsenal(true); changed = true }
+		else
+		{
+			index:int64 = 3; if s.Commercial { index = 4 }
+			if self.sequences[index].Key(key)
+			{
+				s.Player.Cheats = s.Player.Cheats ^ CheatNoclip
+				if (s.Player.Cheats & CheatNoclip) != 0 { s.cheatMessage("NO CLIPPING MODE ON") } else { s.cheatMessage("NO CLIPPING MODE OFF") }; changed = true
+			}
+		}
+		for i = 0; i < 6; i += 1 { if self.sequences[i + 5].Key(key) { s.cheatPower(i); s.cheatMessage("POWER-UP TOGGLED"); changed = true } }
+		if self.sequences[11].Key(key) { s.cheatMessage("INVULN, STR, INVISO, RAD, ALLMAP, OR LITE-AMP"); changed = true }
+		else if self.sequences[12].Key(key) { s.Gear.Weapons[8] = 1; s.Gear.Invulnerable = 1; s.cheatMessage("... DOESN'T SUCK - GM"); changed = true }
+		else if self.sequences[13].Key(key)
+		{
+			p = s.Player; s.cheatMessage("ANG=0X" + cheatHex(p.Angle) + ";X,Y=(0X" + cheatHex(p.X) + ",0X" + cheatHex(p.Y) + ")"); changed = true
+		}
+		ret changed
+	}
+}
+
+fn cheatHex(value:int64) string
+{
+	value = value & 0xffffffff; digits = "0123456789ABCDEF"; out = ""
+	for { out = digits[value & 15:(value & 15) + 1] + out; value >>= 4; if value == 0 { ret out } }
+}
+
+extend class Session
+{
+	fn PlayerAlive() bool { ret self.Gear.Health > 0 and !self.Player.Dead }
+	fn cheatMessage(text:string) { self.Message = text; self.messageTime = 4 * 35 }
+	fn cheatArsenal(keys:bool)
+	{
+		g = self.Gear; g.Armor = 200; g.ArmorType = 2
+		for i = 1; i < 10; i += 1 { g.Weapons[i] = 1 }; for i = 0; i < 4; i += 1 { g.Ammo[i] = g.MaxAmmo[i] }
+		if keys { for i = 0; i < 6; i += 1 { g.Keys[i] = 1 }; self.cheatMessage("VERY HAPPY AMMO ADDED") }
+		else { self.cheatMessage("AMMO (NO KEYS) ADDED") }
+	}
+	fn cheatPower(power:int64)
+	{
+		g = self.Gear
+		if power == 0 { if g.Invulnerable == 0 { g.Invulnerable = 30 * 35 } else { g.Invulnerable = 1 } }
+		if power == 1 { if g.Strength == 0 { g.Strength = 1; if g.Health < 100 { g.Health = 100 } } else { g.Strength = 0 } }
+		if power == 2 { if g.Invisible == 0 { g.Invisible = 60 * 35 } else { g.Invisible = 1 } }
+		if power == 3 { if g.Suit == 0 { g.Suit = 60 * 35 } else { g.Suit = 1 } }
+		if power == 4 { g.Map = true }
+		if power == 5 { if g.Infrared == 0 { g.Infrared = 120 * 35 } else { g.Infrared = 1 } }
+	}
+}

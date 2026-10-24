@@ -6,6 +6,7 @@
 class Face
 {
 	Index:int64
+	GodMode:bool
 	count:int64; priority:int64; lastAttack:int64; oldHealth:int64
 	weapons:[]byte
 	fn init(gear:Inventory)
@@ -59,7 +60,7 @@ class Face
 			}
 			else { self.lastAttack = -1 }
 		}
-		if self.priority < 5 and gear.Invulnerable > 0 { self.priority = 4; self.Index = 40; self.count = 1 }
+		if self.priority < 5 and (gear.Invulnerable > 0 or self.GodMode) { self.priority = 4; self.Index = 40; self.count = 1 }
 		if self.count == 0 { self.Index = pain + random % 3; self.count = 17; self.priority = 0 }
 		self.count -= 1; self.oldHealth = gear.Health; ret before != self.Index
 	}
@@ -67,9 +68,10 @@ class Face
 
 extend class Session
 {
-	fn ResetFace() { self.Face = new Face(self.Gear) }
+	fn ResetFace() { self.Face = new Face(self.Gear); self.Face.GodMode = (self.Player.Cheats & CheatGod) != 0 }
 	fn tickFace() bool
 	{
+		self.Face.GodMode = (self.Player.Cheats & CheatGod) != 0
 		angle:int64 = 0; external = self.Player.Attacker > 0 and self.Player.Attacker <= len(self.Actors)
 		if external { actor = self.Actors[self.Player.Attacker - 1]; angle = self.tables.PointAngle(self.Player.X,self.Player.Y,actor.X,actor.Y) }
 		ret self.Face.Tick(self.Gear,self.attackHeld,self.Player.Angle,angle,external,self.random.Misc())

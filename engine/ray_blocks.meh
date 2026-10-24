@@ -40,7 +40,7 @@ extend class Session
 		{
 			// Headless synthetic geometry can omit the on-disk spatial index.
 			for i = 0; i < len(self.level.Lines); i += 1 { path.AddLine(i,self.collision) }
-			if owner != -1 and self.Gear.Health > 0 { path.AddActor(-1,self.targetInfo(-1)) }
+			if owner != -1 and self.PlayerAlive() { path.AddActor(-1,self.targetInfo(-1)) }
 			for actor = self.Actors { if !actor.Removed and actor.ID != owner and (actor.Flags & 4) != 0 { path.AddActor(actor.ID,self.targetInfo(actor.ID)) } }; ret
 		}
 		self.syncBlockLinks(); seen = bytes(len(self.level.Lines))
@@ -52,7 +52,7 @@ extend class Session
 			for id = self.collision.blocks.cells[index]
 			{
 				if id == owner { continue }
-				if id == -1 { if self.Gear.Health <= 0 { continue } }
+				if id == -1 { if !self.PlayerAlive() { continue } }
 				else { actor = self.Actors[id - 1]; if actor.Removed or (actor.Flags & 4) == 0 { continue } }
 				path.AddActor(id,self.targetInfo(id))
 			}

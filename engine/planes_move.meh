@@ -31,7 +31,7 @@ extend class Session
 	{
 		if id == -1
 		{
-			if self.clipPlayerHeight() or self.Gear.Health <= 0 { ret true }
+			if self.clipPlayerHeight() or !self.PlayerAlive() { ret true }
 			if crush and (self.Time & 3) == 0 { self.damagePlayer(10,0); height = PlayerHeight; if self.Gear.Health <= 0 { height /= 4 }; p = self.Player; self.crushBlood(p.X,p.Y,p.Z + height / 2) }; ret false
 		}
 		a = self.Actors[id - 1]; if a.Removed { ret true }

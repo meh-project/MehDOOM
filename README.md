@@ -106,7 +106,7 @@ Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
 Impact and explosion knockback use their physical origin while retaining attacker
-credit. Damage, armour, invulnerability and thrust match 2,016 pinned C cases.
+credit. Damage, armour, invulnerability, god mode and thrust match 2,464 pinned C cases.
 Monster retaliation delays, same-species hitscan infighting, arch-vile retaliation
 rules and lost-soul damage reactions are implemented. Death retains momentum,
 lowers the viewpoint, turns towards the killer and closes automap; damage links
@@ -224,6 +224,15 @@ you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,
 G for grid, 0 for the complete map, M to mark and C to clear marks. WASD still moves
 the player; Escape pauses and opens the menu.
+During gameplay, type `iddqd` for god mode, `idfa` for armour and ammunition,
+or `idkfa` to include keys. Noclip uses `idspispopd` in DOOM and `idclip` in
+DOOM II; it skips pickups and crossing triggers as in the original.
+`idbehold` shows the power-up choices; append V, S, I, R, A or L for
+invulnerability, berserk, invisibility, radiation protection, the area map or
+light amplification. `idchoppers` grants the chainsaw and `idmypos` reports
+fixed-point position and angle. These cheats are disabled on Nightmare.
+God and noclip flags persist through normal level changes and save/load;
+a fresh game clears them. Music, warp and automap reveal cheats remain to be added.
 Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
 2 pistol, 3 shotgun/super shotgun, 4 chaingun, 5 rockets, 6 plasma and 7 BFG;
 8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
@@ -313,6 +322,7 @@ mehc test transitions_test.meh
 mehc test shortcuts_test.meh
 mehc test gamma_test.meh
 mehc test damage_mechanics_test.meh
+mehc test cheat_input_test.meh
 mehc test missile_mechanics_test.meh
 mehc test thinker_test.meh
 mehc test level_state_test.meh
@@ -354,6 +364,7 @@ bash tools/check-door-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
+bash tools/check-cheat-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-monster-reference.sh

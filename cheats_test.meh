@@ -1,0 +1,88 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn typeCheat(cheats:engine.Cheats, s:engine.Session, code:string)
+{ for key = strbytes(code) { _ = cheats.Key(int(key),s) } }
+
+fn testCheatReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_CHEAT_REFERENCE"); if !ok { t.skip("run bash tools/check-cheat-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 1608 { t.fail("incomplete cheat reference samples: " + len(rows).str()); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables
+	s:engine.Session; cheats:engine.Cheats; previous:int64 = -1
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 31 { t.fail("malformed cheat reference row"); ret }; values = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("malformed cheat reference integer"); ret }; append(values,value) }
+		mode = values[0]
+		if mode != previous
+		{
+			s = new engine.Session(level.CopyWorld(),tables); cheats = new engine.Cheats; previous = mode
+			_ = s.random.Restore(0,0)
+			s.Gear.Health = 25; if (mode & 4) != 0 { s.Gear.Health = 200; s.Gear.Backpack = true; for i = 0; i < 4; i += 1 { s.Gear.MaxAmmo[i] *= 2 } }
+			s.Commercial = (mode & 1) != 0; if (mode & 2) != 0 { s.Skill = 5 }
+		}
+		_ = cheats.Key(values[1],s); g = s.Gear; mapPower:int64 = 0; if g.Map { mapPower = 1 }
+		actual = [s.Player.Cheats,g.Health,g.Armor,g.ArmorType,g.Invulnerable,g.Strength,g.Invisible,g.Suit,mapPower,g.Infrared]
+		for i = 1; i < 10; i += 1 { append(actual,int(g.Weapons[i])) }; for amount = g.Ammo { append(actual,amount) }; for key = g.Keys { append(actual,int(key)) }
+		for i = 0; i < len(actual); i += 1 { if actual[i] != values[i + 2] { t.fail(format("cheat mode {}, key {}, part {}: expected {}, got {}",mode,values[1],i,values[i + 2],actual[i])); ret } }
+		play,misc = s.random.State(); if play != 0 or misc != 0 { t.fail("cheat consumed a random number"); ret }
+	}
+	t.expect(true,"1608 pinned C input steps match god, arsenal, game-specific noclip and power-up cheats, malformed prefixes and Nightmare restrictions")
+}
+
+fn testGodModeDamageAndDeath(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); cheats = new engine.Cheats
+	s.Gear.Health = 25; typeCheat(cheats,s,"iddqd"); _ = s.tickFace(); s.damagePlayer(20,0)
+	t.expect(s.Gear.Health == 100 and s.Face.Index == 40,"god mode restores exactly 100 health, prevents ordinary damage and displays the original face")
+	sector = level.Sectors[0]; sector.Special = 11; level.Sectors[0] = sector; s.Time = 1; _ = s.sectorEffects()
+	t.expect((s.Player.Cheats & engine.CheatGod) == 0,"finale sector clears god mode even between damage ticks")
+	sector.Special = 0; level.Sectors[0] = sector; typeCheat(cheats,s,"iddqd"); s.damagePlayer(10000,0)
+	t.expect(!s.PlayerAlive() and s.Player.Dead,"telefrag damage bypasses god mode and records death independently of health")
+	typeCheat(cheats,s,"iddqd"); typeCheat(cheats,s,"iddqd"); before = s.Player.X; input = new engine.TicInput; input.Forward = 1; _ = s.Tick(input)
+	t.expect(s.Gear.Health == 100 and !s.PlayerAlive() and s.Player.X == before,"god mode after death changes health without reviving the player or accepting movement")
+}
+
+fn testNoclipMovement(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); cheats = new engine.Cheats
+	t.expect(!s.Player.TryMove(250 * engine.FracUnit,0),"ordinary movement is blocked at the room boundary")
+	typeCheat(cheats,s,"idspispopd"); t.expect(s.Player.TryMove(250 * engine.FracUnit,0) and s.Player.TryMove(300 * engine.FracUnit,0),"noclip crosses one-sided walls and the map boundary")
+	s.Player.X = 0; s.Player.Y = 0; pickup = s.spawnActor(s.Catalog.Numbers[2007] - 1,0,0,0); s.Gear.Ammo[0] = 1
+	_ = s.collectPickups(); t.expect(!pickup.Removed and s.Gear.Ammo[0] == 1,"noclip skips thing contacts including ammo pickups")
+	attacker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); s.damagePlayer(10,attacker.ID)
+	t.expect(s.Gear.Health == 90 and s.Player.MomX == 0 and s.Player.MomY == 0,"noclip suppresses incoming thrust while retaining damage")
+	typeCheat(cheats,s,"idspispopd"); _ = s.collectPickups(); t.expect(pickup.Removed and s.Gear.Ammo[0] > 1,"disabling noclip restores pickup contacts")
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); typeCheat(cheats,s,"idspispopd")
+	line = level.Lines[2]; line.Special = 52; level.Lines[2] = line
+	t.expect(s.Player.tryMoveInSession(8 * engine.FracUnit,0,s) and s.Exit == 0 and s.collision.contacts.Count == 0,"noclip skips special-line collection and crossing triggers")
+}
+
+fn testCheatSaveContinuation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); cheats = new engine.Cheats
+	for code = ["iddqd","idspispopd","idkfa","idbeholds"] { typeCheat(cheats,s,code) }
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Player.Cheats == 3 and loaded.Session.PlayerAlive(),"save/load preserves independent god and noclip flags")
+	for i = 0; i < 100; i += 1 { input = new engine.TicInput; input.Forward = 1; input.Fire = i % 20 < 10; _ = s.Tick(input); _ = loaded.Session.Tick(input) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"cheated movement, combat, random streams and powers continue identically after load")
+	legacy,e = testsupport.WithoutCheats(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and old.Session.Player.Cheats == 0 and old.Session.PlayerAlive(),"version-twelve saves migrate with cheats disabled")
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture")
+	for offset = [16,8]
+	{
+		bad = binary.Clone(data); bad[r.at - offset] = 4; _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"save decoder rejects unsupported cheat flags and invalid death-state booleans")
+	}
+	s.Player.Dead = true; s.Gear.Health = 100; data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and loaded.Session.Gear.Health == 100 and !loaded.Session.PlayerAlive(),"postmortem god mode remains dead after save/load")
+}

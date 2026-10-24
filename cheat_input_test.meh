@@ -1,0 +1,59 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@impl objc windowOpen "window/window.m"
+
+fn cheatInputRoom(t:test.Tester) app.Preview
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	p,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret nil }; e = p.StartLaunch(); if e != nil { t.fail(e.str()); ret nil }; ret p
+}
+
+fn cheatInputKey(code:uint64, kind:int64) Event
+{ event = new Event; event.Kind = kind; event.Code = code; ret event }
+
+fn enterCheat(p:app.Preview, text:string) error
+{
+	for character = strbytes(text)
+	{
+		found = false
+		for code = 0; code < 50; code += 1
+		{
+			if app.saveKeyCharacter(uint64(code)) != int(character) { continue }; found = true
+			changed,e = p.Handle(cheatInputKey(uint64(code),KeyDown)); if e != nil { ret e }
+			changed,e = p.Handle(cheatInputKey(uint64(code),KeyUp)); if e != nil { ret e }; break
+		}
+		if !found { ret error("test character has no physical key") }
+	}
+	ret nil
+}
+
+fn testCheatsThroughGameplayInput(t:test.Tester)
+{
+	p = cheatInputRoom(t); if p == nil { ret }
+	for code = ["IDSPISPOPD","IDCHOPPERS","IDMYPOS"]
+	{
+		e = enterCheat(p,code); if e != nil { t.fail(e.str()); ret }
+		t.expect(!p.paused and p.Menu.Screen == app.MenuClosed,"typing a classic code containing P does not invoke the pause shortcut")
+	}
+	t.expect((p.session.Player.Cheats & engine.CheatNoclip) != 0 and p.session.Gear.Weapons[8] == 1 and p.session.Message == "ANG=0X0;X,Y=(0X0,0X0)","physical key events reach noclip, choppers and position cheats")
+	e = enterCheat(p,"IDDQ"); if e != nil { t.fail(e.str()); ret }; repeat = cheatInputKey(2,KeyDown); repeat.Repeat = true; changed,e = p.Handle(repeat)
+	t.expect(e == nil and (p.session.Player.Cheats & engine.CheatGod) != 0,"repeated key-down events reach the original cheat matcher")
+	changed,e = p.Handle(cheatInputKey(2,KeyDown)); t.expect(e == nil and (p.session.Player.Cheats & engine.CheatGod) != 0 and p.input.Read().Side == 1,"completing a cheat keeps the same key available to normal movement")
+	changed,e = p.Handle(cheatInputKey(2,KeyUp)); changed,e = p.Handle(cheatInputKey(35,KeyDown)); t.expect(e == nil and p.paused,"P still pauses when it is not continuing a cheat")
+}
+
+fn testCheatInputBoundaries(t:test.Tester)
+{
+	p = cheatInputRoom(t); if p == nil { ret }; p.Menu.Open(); e = enterCheat(p,"IDDQD")
+	t.expect(e == nil and p.session.Player.Cheats == 0,"menu typing does not activate gameplay cheats")
+	p.Menu.Screen = app.MenuClosed; p.session.Skill = 5; e = enterCheat(p,"IDKFA")
+	t.expect(e == nil and p.session.Gear.Weapons[7] == 0 and p.session.Player.Cheats == 0,"Nightmare blocks status-bar cheats through the application")
+	p.session.Skill = 3; e = enterCheat(p,"IDDQD"); if e != nil { t.fail(e.str()); ret }; old = p.session
+	e = p.startLevel(p.initial.CopyWorld(),old.Gear,true)
+	t.expect(e == nil and p.session.Player.Cheats == engine.CheatGod,"normal level progression retains player cheat flags")
+	e = p.startLevel(p.initial.CopyWorld(),nil,false)
+	t.expect(e == nil and p.session.Player.Cheats == 0 and p.session.PlayerAlive(),"a fresh game clears cheat flags and death state")
+}

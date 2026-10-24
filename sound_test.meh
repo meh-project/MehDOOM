@@ -41,4 +41,10 @@ fn testIWADSounds(t:test.Tester)
 		sample,e = resources.Sound(name); if e != nil { t.fail(e.str()); ret }
 		t.expect(len(engine.SoundPCM(sample)) > 0,"decode and resample DS" + name)
 	}
+	for index = 0; index < wad.Count(); index += 1
+	{
+		entry,e = wad.Entry(index); if len(entry.Name) < 2 or entry.Name[0:2] != "DS" { continue }
+		data,e = wad.Read(index); sample,e = engine.DecodeSound(data,entry.Name); if e != nil { t.fail(e.str()); ret }
+	}
+	t.expect(true,"every IWAD sound decodes, including monster and map-two effects")
 }

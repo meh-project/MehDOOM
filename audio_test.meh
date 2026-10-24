@@ -1,11 +1,51 @@
 @inc test
+@testinc audio
+@inc engine
+@inc testsupport
+@inc binary
+@inc os
 @link darwin framework Foundation
 @link darwin framework AVFAudio
 @impl objc NativeAudioChecks "tests/audio.m"
-extern fn doomAudioOpen(manual:bool) error
-extern fn doomAudioLoad(pcm:[]byte) uint64,error
-extern fn doomAudioPlay(buffer:uint64, source:int64, gain:float64, pan:float64) error
-extern fn doomAudioStop()
-extern fn doomAudioClose()
 extern fn NativeAudioChecks() error
+extern fn NativeOutputActive() error
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
+
+fn testAudioFailureIsolation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	// Supply a valid cached effect after a missing lump in the same event batch.
+	pcm = bytes(4096); pcm[1] = 64
+	buffer,e = audio.doomAudioLoad(pcm); if e != nil { output.Close(); t.fail(e.str()); ret }; output.buffers["VALID"] = buffer
+	data = bytes(16); data[0] = 77; data[1] = 85; data[2] = 83; data[3] = 26; _ = binary.PutU16LE(data,6,16)
+	for value = [144,188,100,129,12,0,60,96] { append(data,byte(value)) }; _ = binary.PutU16LE(data,4,len(data) - 16)
+	score,e = engine.DecodeMusic(data,"fixture"); if e != nil { output.Close(); t.fail(e.str()); ret }; output.musicScores["VALID"] = score
+	e = output.Music("VALID",5,true); if e != nil { output.Close(); t.fail(e.str()); ret }
+	bad = new engine.SoundEvent; bad.Name = "MISSING"; good = new engine.SoundEvent; good.Name = "VALID"
+	e = output.Play([bad,good],new engine.Camera,8)
+	t.expect(e != nil,"missing effect reports its error")
+	e = NativeOutputActive(); if e != nil { t.fail(e.str()) }
+	e = output.Play([bad,good],new engine.Camera,8); t.expect(e == nil,"failed effect is skipped without repeating errors or losing other effects")
+	e = output.Music("MISSING",5,true); t.expect(e != nil,"missing music reports its error")
+	e = output.Music("MISSING",5,true); t.expect(e == nil,"failed track does not flood the log")
+	e = output.Music("VALID",5,true); t.expect(e == nil and !output.MusicError,"selecting a different map track recovers from a music error")
+	e = NativeOutputActive(); if e != nil { t.fail(e.str()) }; output.Close()
+}
+
+fn testIWADAudioTransitions(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for native map music transitions"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad)
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	names = ["INTRO","E1M1","E1M2","E1M1"]; if game.Commercial { names = ["DM2TTL","RUNNIN","STALKS","RUNNIN"] }
+	for name = names
+	{
+		e = output.Music(name,5,true); if e != nil { t.fail(e.str()); break }
+		event = new engine.SoundEvent; event.Name = "PISTOL"; e = output.Play([event],new engine.Camera,8)
+		if e == nil { e = NativeOutputActive() }; if e != nil { t.fail(e.str()); break }
+		t.expect(true,"native music and sound effects continue after switching to " + name)
+	}
+	output.Close()
+}

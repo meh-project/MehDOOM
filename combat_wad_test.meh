@@ -35,7 +35,7 @@ fn testIWADEnemyCombat(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for enemy combat"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad)
-	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; names = ["E1M1","E2M1","E3M1"]
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; names = ["E1M1","E1M2","E2M1","E3M1"]
 	if game.Commercial { names = ["MAP01","MAP02","MAP07"] }; seen = new(map[string]bool)
 	for name = names
 	{

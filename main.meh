@@ -44,7 +44,7 @@ fn main()
 	}
 	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
-	sound, soundError = new audio.Output(resources)
+	sound, soundError = new audio.Output(resources,false)
 	if soundError != nil { eprintln("mehdoom: " + soundError.str()) }
 	canvas, e = app.Canvas()
 	texture:Texture
@@ -65,7 +65,7 @@ fn main()
 			if musicError != nil { eprintln("mehdoom: " + musicError.str()) }
 			if preview.AudioReset or preview.Settings.SoundVolume == 0 { sound.Stop() }; preview.AudioReset = false
 			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
-			if soundError != nil { eprintln("mehdoom: " + soundError.str()); sound.Close(); sound = nil }
+			if soundError != nil { eprintln("mehdoom: " + soundError.str()) }
 		}
 		if e == nil
 		{

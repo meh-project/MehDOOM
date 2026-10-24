@@ -1,4 +1,9 @@
 #include "../audio/audio.m"
+char *NativeOutputActive(void) {
+	if (!doomAudioEngine.isRunning || !doomMusicSequence.isPlaying) { return "music or engine stopped during playback"; }
+	for (int i=0;i<16;i++) { if (doomAudioVoices[i].isPlaying) { return NULL; } }
+	return "sound effects stopped during playback";
+}
 char *NativeAudioChecks(void) {
 	@autoreleasepool {
 		char *error=doomAudioOpen(true); if (error) { return error; }
@@ -38,6 +43,13 @@ char *NativeAudioChecks(void) {
 				if (!error && (doomMusicSequence.isPlaying || doomMusicMixer.outputVolume!=0)) { error="music did not pause and silence on focus loss"; }
 				if (!error) { error=doomMusicControl(0,true); }
 				if (!error && doomMusicMixer.outputVolume!=0) { error="music mute failed"; }
+				// Replace a playing score, as title/new-game and map transitions do.
+				for (int change=0;change<3 && !error;change++) {
+					error=doomMusicLoad(&midi);
+					if (!error) { error=doomMusicControl(0.5,true); }
+					if (!error && (!doomAudioEngine.isRunning || !doomMusicSequence.isPlaying)) { error="music transition stopped playback"; }
+					if (!error) { error=doomAudioPlay(loaded.f0,1,0.5,0); }
+				}
 			}
 		}
 		doomAudioClose();

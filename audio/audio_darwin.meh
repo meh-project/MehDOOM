@@ -16,43 +16,58 @@ class Output
 	resources:engine.Resources
 	tables:engine.Tables
 	buffers:map[string]uint64
+	failedSounds:map[string]bool
 	open:bool
 	musicName:string
 	musicScores:map[string]engine.MusicScore
 	MusicError:bool
-	fn init(resources:engine.Resources) error
+	fn init(resources:engine.Resources, manual:bool) error
 	{
 		self.resources = resources; self.tables = new engine.Tables; self.buffers = new(map[string]uint64)
 		self.musicScores = new(map[string]engine.MusicScore)
-		e = doomAudioOpen(false); if e != nil { ret e }; self.open = true; ret nil
+		self.failedSounds = new(map[string]bool)
+		e = doomAudioOpen(manual); if e != nil { ret e }; self.open = true; ret nil
 	}
 	fn Play(events:[]engine.SoundEvent, listener:engine.Camera, volume:int64) error
 	{
 		if !self.open or volume <= 0 { ret nil }
+		failures:string
 		for event = events
 		{
+			if self.failedSounds[event.Name] { continue }
 			gain,pan = engine.SoundPosition(event,listener,self.tables); if gain <= 0.0 { continue }
-			buffer = self.buffers[event.Name]
-			if buffer == 0
+			e = self.playSound(event,gain * float64(volume) / 10.0,pan)
+			if e != nil
 			{
-				sample,e = self.resources.Sound(event.Name); if e != nil { ret e }
-				buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { ret e }; self.buffers[event.Name] = buffer
+				self.failedSounds[event.Name] = true
+				if failures != "" { failures += "; " }; failures += "effect " + event.Name + ": " + e.str()
 			}
-			e = doomAudioPlay(buffer,event.Source,gain * float64(volume) / 10.0,pan); if e != nil { ret e }
 		}
-		ret nil
+		if failures != "" { ret error(failures) }; ret nil
+	}
+	fn playSound(event:engine.SoundEvent, gain:float64, pan:float64) error
+	{
+		buffer = self.buffers[event.Name]
+		if buffer == 0
+		{
+			sample,e = self.resources.Sound(event.Name); if e != nil { ret e }
+			buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { ret e }; self.buffers[event.Name] = buffer
+		}
+		ret doomAudioPlay(buffer,event.Source,gain,pan)
 	}
 	fn Stop() { if self.open { doomAudioStop() } }
 	fn musicFailure(e:error) error { self.MusicError = true; _ = doomMusicControl(0,false); ret e }
 	fn Music(name:string, volume:int64, active:bool) error
 	{
-		if !self.open or self.MusicError or name == "" { ret nil }
+		if !self.open or name == "" { ret nil }
 		if self.musicName != name
 		{
+			self.musicName = name; self.MusicError = false
 			score = self.musicScores[name]; e:error
 			if score == nil { score,e = self.resources.Music(name); if e != nil { ret self.musicFailure(e) }; self.musicScores[name] = score }
-			e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) }; self.musicName = name
+			e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) }
 		}
+		if self.MusicError { ret nil }
 		e = doomMusicControl(float64(volume) / 10.0,active); if e != nil { ret self.musicFailure(e) }; ret nil
 	}
 	fn Close() { if self.open { doomAudioClose(); self.open = false } }

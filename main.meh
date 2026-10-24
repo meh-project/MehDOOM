@@ -61,7 +61,7 @@ fn main()
 		event = app.Next()
 		if event.Kind == WindowClosed { _, _ = preview.Handle(event); if sound != nil { sound.Close() }; texture.Close(); app.Close(); ret }
 		changed, e = preview.Handle(event)
-		sounds = preview.TakeSounds()
+		sounds = preview.TakeAudioEvents()
 		if sound != nil
 		{
 			musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())

@@ -27,7 +27,7 @@ extend class Session
 	fn bringUpWeapon()
 	{
 		weapon = self.Gear.PendingWeapon; if weapon == 0 { weapon = self.Gear.Weapon }
-		if weapon == 8 { self.sound("SAWUP",0,0,0) }
+		if weapon == 8 { self.playerSound("SAWUP") }
 		self.Gear.PendingWeapon = 0; self.WeaponY = 128 * FracUnit
 		self.setWeaponState(weaponInfo(self.Catalog,weapon).Up)
 	}
@@ -88,7 +88,7 @@ extend class Session
 		if action == "A_WeaponReady"
 		{
 			if self.Player.State == self.Catalog.StateNames["S_PLAY_ATK1"] or self.Player.State == self.Catalog.StateNames["S_PLAY_ATK2"] { self.initPlayerState() }
-			if gear.Weapon == 8 and self.WeaponState == self.Catalog.StateNames["S_SAW"] { self.sound("SAWIDL",0,0,0) }
+			if gear.Weapon == 8 and self.WeaponState == self.Catalog.StateNames["S_SAW"] { self.playerSound("SAWIDL") }
 			if gear.PendingWeapon != 0 or gear.Health <= 0 { self.setWeaponState(info.Down); ret }
 			if self.firing
 			{
@@ -112,11 +112,11 @@ extend class Session
 			else { self.refire = 0; _ = self.checkWeaponAmmo() }; ret
 		}
 		if action == "A_CheckReload" { _ = self.checkWeaponAmmo(); ret }
-		if action == "A_OpenShotgun2" { self.sound("DBOPN",0,0,0); ret }
-		if action == "A_LoadShotgun2" { self.sound("DBLOAD",0,0,0); ret }
-		if action == "A_CloseShotgun2" { self.sound("DBCLS",0,0,0); self.weaponAction("A_ReFire"); ret }
+		if action == "A_OpenShotgun2" { self.playerSound("DBOPN"); ret }
+		if action == "A_LoadShotgun2" { self.playerSound("DBLOAD"); ret }
+		if action == "A_CloseShotgun2" { self.playerSound("DBCLS"); self.weaponAction("A_ReFire"); ret }
 		if action == "A_GunFlash" { self.setPlayerState(self.Catalog.StateNames["S_PLAY_ATK2"]); self.setFlash(info.Flash); ret }
-		if action == "A_BFGsound" { self.sound("BFG",0,0,0); ret }
+		if action == "A_BFGsound" { self.playerSound("BFG"); ret }
 		if action == "A_FirePistol" or action == "A_FireShotgun" or action == "A_FireShotgun2" or action == "A_FireCGun" or action == "A_Punch" or action == "A_Saw" { self.fireHitscan(action); ret }
 		if action == "A_FireMissile" or action == "A_FirePlasma" or action == "A_FireBFG"
 		{
@@ -134,7 +134,7 @@ extend class Session
 		if gear.Ammo[info.Ammo] <= 0 { ret }; cost:int64 = 1; if count == 20 { cost = 2 }; gear.Ammo[info.Ammo] -= cost; self.setFlash(info.Flash)
 		self.setPlayerState(self.Catalog.StateNames["S_PLAY_ATK2"])
 		if action == "A_FireCGun" { self.setFlash(info.Flash + self.WeaponState - self.Catalog.StateNames["S_CHAIN1"]) }
-		self.sound(sound,0,0,0)
+		self.playerSound(sound)
 		aimAngle,bulletSlope = self.playerAim()
 		for pellet = 0; pellet < count; pellet += 1
 		{

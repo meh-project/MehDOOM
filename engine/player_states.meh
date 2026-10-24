@@ -9,9 +9,9 @@ extend class Session
 	fn setPlayerState(index:int64)
 	{
 		p = self.Player; state = self.Catalog.States[index]; p.State = index; p.Tics = state.Tics
-		if state.Action == "A_Pain" { sound = self.Catalog.Types[self.Catalog.TypeNames["MT_PLAYER"]].PainSound; if sound != "" { self.sound(sound,0,0,0) } }
-		if state.Action == "A_PlayerScream" { self.sound(self.playerDeathSound(p.DeathHealth),0,0,0) }
-		if state.Action == "A_XScream" { self.sound("SLOP",0,0,0) }
+		if state.Action == "A_Pain" { sound = self.Catalog.Types[self.Catalog.TypeNames["MT_PLAYER"]].PainSound; if sound != "" { self.playerSound(sound) } }
+		if state.Action == "A_PlayerScream" { self.playerSound(self.playerDeathSound(p.DeathHealth)) }
+		if state.Action == "A_XScream" { self.playerSound("SLOP") }
 		// A_Fall has no further work: player bodies lose solidity at death.
 	}
 	fn tickPlayerState() bool

@@ -116,7 +116,7 @@ class Player
 			if absolute(self.MomX) < 0x1000 and absolute(self.MomY) < 0x1000 and input.Forward == 0 and input.Side == 0 { self.MomX = 0; self.MomY = 0; if hadMotion and session != nil { session.stopPlayerWalk() } }
 			else { self.MomX = FixedMul(self.MomX, 0xe800); self.MomY = FixedMul(self.MomY, 0xe800) }
 		}
-		if self.Z != self.Floor or self.MomZ != 0 { if self.moveZ() and session != nil { session.sound("OOF",0,0,0) } }
+		if self.Z != self.Floor or self.MomZ != 0 { if self.moveZ() and session != nil { session.playerSound("OOF") } }
 	}
 
 	fn slide(session:Session)

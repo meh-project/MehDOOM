@@ -1,4 +1,22 @@
 #include "../audio/audio.m"
+char *NativeDrainVoice(int64_t slot) {
+	@autoreleasepool {
+		AVAudioPCMBuffer *buffer=[[[AVAudioPCMBuffer alloc] initWithPCMFormat:doomAudioEngine.manualRenderingFormat frameCapacity:4096] autorelease];
+		for (int i=0;i<24 && doomAudioVoicePlaying(slot);i++) {
+			NSError *error=nil; AVAudioEngineManualRenderingStatus status=[doomAudioEngine renderOffline:4096 toBuffer:buffer error:&error];
+			if (status==AVAudioEngineManualRenderingStatusError) { return doomAudioFailure(@"drain offline voice",error); }
+			CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.002,false);
+		}
+		return doomAudioVoicePlaying(slot)?"completed sound voice did not retire":NULL;
+	}
+}
+char *NativeCheckReusedVoice(uint64_t buffer) {
+	char *error=doomAudioPlayVoice(buffer,7,0.5,0); if (error) { return error; }
+	error=doomAudioPlayVoice(buffer,7,0.5,0); if (error) { return error; }
+	CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.01,false);
+	if (!doomAudioVoicePlaying(7)) { return "cancelled completion retired a reused voice"; }
+	doomAudioStopVoice(7); return doomAudioVoicePlaying(7)?"stopped reused voice stayed active":NULL;
+}
 char *NativeOutputActive(void) {
 	if (!doomAudioEngine.isRunning || !doomMusicSequence.isPlaying) { return "music or engine stopped during playback"; }
 	for (int i=0;i<16;i++) { if (doomAudioVoices[i].isPlaying) { return NULL; } }

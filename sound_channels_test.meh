@@ -1,0 +1,54 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc strings
+@inc os
+
+fn testSoundPriorityReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SOUND_PRIORITY_REFERENCE"); if !ok { t.skip("run bash tools/check-sound-channels-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 108 { t.fail("incomplete sound priorities"); ret }
+	for row = rows
+	{
+		parts = strings.Split(row," "); value,valid = parseInt(parts[1]); priority,ok = engine.SoundPriority(parts[0])
+		if !valid or !ok or priority != value { t.fail("sound priority differs for " + parts[0]); ret }
+	}
+	priority,ok = engine.SoundPriority("INVALID"); t.expect(!ok,"unknown sound names do not silently acquire an invented priority")
+	t.expect(true,"all 108 original sound priorities match the pinned table")
+}
+fn testSoundChannelsReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SOUND_CHANNEL_REFERENCE"); if !ok { t.skip("run bash tools/check-sound-channels-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete channel reference"); ret }; channels:engine.SoundChannels
+	for row = rows
+	{
+		parts = strings.Split(row," "); v = new([]int64); if len(parts) != 23 { t.fail("invalid channel reference columns"); ret }
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid channel reference integer"); ret }; append(v,value) }
+		n = v[0]; if n % 32 == 0 { channels = new engine.SoundChannels }; slot:int64 = -1; stopped:int64 = 0
+		if v[1] == 2 { channels.Voices[v[4]] = nil }
+		else
+		{
+			old = channels.Stop(v[2]); if old >= 0 { stopped = stopped | (1 << old) }
+			if v[1] == 0
+			{
+				occupied = engine.integers(8,0); for i = 0; i < 8; i += 1 { if channels.Voices[i] != nil { occupied[i] = 1 } }
+				slot = channels.Allocate(v[2],v[3]); if slot >= 0 and occupied[slot] != 0 { stopped = stopped | (1 << slot) }
+			}
+		}
+		actual = [slot,stopped]; for voice = channels.Voices { if voice == nil { append(actual,-99); append(actual,-1) } else { append(actual,voice.Origin); append(actual,voice.Priority) } }
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 5] { t.fail(format("channel case {}, part {}: expected {}, got {}",n,i,v[i + 5],actual[i])); ret } }
+	}
+	t.expect(true,"8192 C operations match first-free selection, same-origin interruption, null-origin stops, priority rejection/replacement and finished-channel retirement")
+}
+fn testSoundOriginCommands(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	s.playerSound("PISTOL"); s.sound("ITEMUP",0,0,0); actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,0,0); s.actorSound(actor,"BGSIT1"); s.removeActor(actor)
+	events = s.TakeAudioEvents()
+	t.expect(len(events) == 4 and events[0].Source == 0 and events[0].Origin == -1 and events[1].Origin == 0,"player sounds retain centred playback while using a separate identity from global/UI sounds")
+	t.expect(events[2].Origin == 10000 + actor.ID and events[3].Stop and events[3].Origin == events[2].Origin,"actor removal follows its start event with an ordered stop command for that stable origin")
+	s.actorSound(actor,"CLAW"); s.removeActor(actor); starts = s.TakeSounds()
+	t.expect(len(starts) == 1 and !starts[0].Stop and len(s.TakeAudioEvents()) == 0,"start-only consumers drain stop commands without treating them as audible effects")
+	item = s.spawnActor(s.Catalog.Numbers[2014] - 1,0,0,0); s.touchPickup(item); events = s.TakeAudioEvents()
+	t.expect(len(events) == 2 and events[0].Stop and events[0].Origin == 10000 + item.ID and events[1].Name == "ITEMUP" and events[1].Origin == 0,"pickup removal frees its origin before starting the global pickup sound")
+}

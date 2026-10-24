@@ -5,7 +5,8 @@
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
-struct SoundEvent { Name:string; Source:int64; X:int64; Y:int64 }
+// Source controls spatialisation; Origin retains channel identity for local sounds.
+struct SoundEvent { Name:string; Source:int64; Origin:int64; X:int64; Y:int64; Stop:bool }
 class SoundSample { Rate:int64; Samples:[]byte }
 
 fn DecodeSound(data:[]byte, context:string) SoundSample, error
@@ -50,7 +51,15 @@ extend class Session
 	}
 	fn sound(name:string, source:int64, x:int64, y:int64)
 	{
-		event = new SoundEvent; event.Name = name; event.Source = source; event.X = x; event.Y = y; append(self.Sounds,event)
+		event = new SoundEvent; event.Name = name; event.Source = source; event.Origin = source; event.X = x; event.Y = y; append(self.Sounds,event)
+	}
+	fn playerSound(name:string)
+	{
+		self.sound(name,0,0,0); self.Sounds[len(self.Sounds) - 1].Origin = -1
+	}
+	fn stopActorSound(actor:Actor)
+	{
+		event = new SoundEvent; event.Origin = 10000 + actor.ID; event.Source = event.Origin; event.Stop = true; append(self.Sounds,event)
 	}
 	fn sectorSound(name:string, sector:int64)
 	{
@@ -66,7 +75,11 @@ extend class Session
 		}
 		self.sound(name,sector + 1,(left + right) / 2,(bottom + top) / 2)
 	}
-	fn TakeSounds() []SoundEvent { out = self.Sounds; self.Sounds = new([]SoundEvent); ret out }
+	fn TakeAudioEvents() []SoundEvent { out = self.Sounds; self.Sounds = new([]SoundEvent); ret out }
+	fn TakeSounds() []SoundEvent
+	{
+		out = new([]SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out
+	}
 }
 
 // SoundPosition gives distance attenuation and stereo placement for a source.

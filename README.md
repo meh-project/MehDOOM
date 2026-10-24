@@ -214,6 +214,11 @@ Complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
 with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
+Gameplay sound uses the original eight channels, with all 108 priorities and
+origin replacement rules. Selection, interruption and retirement match 8,192 C
+operations. Player sounds retain a separate origin from global/UI effects;
+actor removal sends ordered stop commands. Native tests cover voice exhaustion,
+priority replacement, completion, rapid reuse and independent music playback.
 Audio stops on focus loss and shutdown. Audio-device failures are reported while
 allowing the game to continue.
 Title and level music now plays through the macOS General MIDI synthesiser,
@@ -430,6 +435,7 @@ bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-monster-spawn-reference.sh
+bash tools/check-sound-channels-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh
 bash tools/check-use-reference.sh

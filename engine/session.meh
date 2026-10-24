@@ -109,7 +109,7 @@ class Session
 		p = self.Player
 		index = self.collision.UseTarget(p.X,p.Y,p.Angle,self.tables)
 		if index < 0 { ret false }
-		if self.level.Lines[index].Special == 0 { self.sound("NOWAY",0,0,0); ret false }
+		if self.level.Lines[index].Special == 0 { self.playerSound("NOWAY"); ret false }
 		if self.collision.LineSide(index,p.X,p.Y) != 0 { ret false }
 		ret self.activate(index, false)
 	}
@@ -147,7 +147,7 @@ class Session
 			if special == 28 or special == 33 or special == 135 or special == 134 { key = 2 }
 			if key >= 0 and !self.Gear.HasKey(key)
 			{
-				names = ["BLUE","YELLOW","RED"]; self.Message = names[key] + " KEY REQUIRED"; self.messageTime = 4 * 35; self.sound("OOF",0,0,0); ret true
+				names = ["BLUE","YELLOW","RED"]; self.Message = names[key] + " KEY REQUIRED"; self.messageTime = 4 * 35; self.playerSound("OOF"); ret true
 			}
 			if special == 1 or special == 31 or special == 117 or special == 118 or special == 26 or special == 27 or special == 28 or special == 32 or special == 33 or special == 34
 			{

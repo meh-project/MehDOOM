@@ -5,10 +5,13 @@
 @inc binary
 @inc os
 @link darwin framework Foundation
+@link darwin framework CoreFoundation
 @link darwin framework AVFAudio
 @impl objc NativeAudioChecks "tests/audio.m"
 extern fn NativeAudioChecks() error
 extern fn NativeOutputActive() error
+extern fn NativeDrainVoice(slot:int64) error
+extern fn NativeCheckReusedVoice(buffer:uint64) error
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
 
 fn testAudioFailureIsolation(t:test.Tester)
@@ -17,12 +20,12 @@ fn testAudioFailureIsolation(t:test.Tester)
 	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
 	// Supply a valid cached effect after a missing lump in the same event batch.
 	pcm = bytes(4096); pcm[1] = 64
-	buffer,e = audio.doomAudioLoad(pcm); if e != nil { output.Close(); t.fail(e.str()); ret }; output.buffers["VALID"] = buffer
+	buffer,e = audio.doomAudioLoad(pcm); if e != nil { output.Close(); t.fail(e.str()); ret }; output.buffers["PISTOL"] = buffer
 	data = bytes(16); data[0] = 77; data[1] = 85; data[2] = 83; data[3] = 26; _ = binary.PutU16LE(data,6,16)
 	for value = [144,188,100,129,12,0,60,96] { append(data,byte(value)) }; _ = binary.PutU16LE(data,4,len(data) - 16)
 	score,e = engine.DecodeMusic(data,"fixture"); if e != nil { output.Close(); t.fail(e.str()); ret }; output.musicScores["VALID"] = score
 	e = output.Music("VALID",5,true); if e != nil { output.Close(); t.fail(e.str()); ret }
-	bad = new engine.SoundEvent; bad.Name = "MISSING"; good = new engine.SoundEvent; good.Name = "VALID"
+	bad = new engine.SoundEvent; bad.Name = "SHOTGN"; good = new engine.SoundEvent; good.Name = "PISTOL"
 	e = output.Play([bad,good],new engine.Camera,8)
 	t.expect(e != nil,"missing effect reports its error")
 	e = NativeOutputActive(); if e != nil { t.fail(e.str()) }
@@ -47,5 +50,40 @@ fn testIWADAudioTransitions(t:test.Tester)
 		if e == nil { e = NativeOutputActive() }; if e != nil { t.fail(e.str()); break }
 		t.expect(true,"native music and sound effects continue after switching to " + name)
 	}
+	output.Close()
+}
+
+fn channelEvent(name:string, origin:int64) engine.SoundEvent
+{
+	event = new engine.SoundEvent; event.Name = name; event.Origin = origin; ret event
+}
+fn testNativeChannelPolicy(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	pcm = bytes(44100 * 2); for i = 0; i < 44100; i += 1 { pcm[i * 2 + 1] = 64 }
+	buffer,e = audio.doomAudioLoad(pcm); if e != nil { output.Close(); t.fail(e.str()); ret }
+	for name = ["DOROPN","SAWIDL","TELEPT","PISTOL","ITEMUP"] { output.buffers[name] = buffer }
+	events = new([]engine.SoundEvent); for origin = 1; origin <= 8; origin += 1 { append(events,channelEvent("DOROPN",origin)) }
+	e = output.Play(events,new engine.Camera,8); if e != nil { output.Close(); t.fail(e.str()); ret }
+	active:int64 = 0; for slot = 0; slot < 16; slot += 1 { if audio.doomAudioVoicePlaying(slot) { active += 1 } }
+	t.expect(active == 8 and !audio.doomAudioVoicePlaying(8),"gameplay uses the original eight voices rather than the inspector backend's sixteen-voice capacity")
+	e = output.Play([channelEvent("SAWIDL",99)],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[0].Origin == 1 and output.channels.Voices[7].Origin == 8,"a lower-priority sound cannot evict any of eight more important effects")
+	e = output.Play([channelEvent("TELEPT",99)],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[0].Origin == 99 and output.channels.Voices[0].Priority == 32 and audio.doomAudioVoicePlaying(0),"a high-priority effect replaces the first eligible native voice")
+	e = output.Play([channelEvent("DOROPN",99)],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[0].Priority == 100,"same-origin interruption takes precedence over the previous effect's higher priority")
+	output.Stop(); e = output.Play([channelEvent("PISTOL",0),channelEvent("PISTOL",-1),channelEvent("ITEMUP",0)],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[0].Origin == 0 and output.channels.Voices[0].Priority == 78 and output.channels.Voices[1].Origin == -1,"global pickup/UI effects replace one another without interrupting the player's channel")
+	stop = new engine.SoundEvent; stop.Origin = -1; stop.Stop = true; e = output.Play([stop],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[1] == nil and !audio.doomAudioVoicePlaying(1) and audio.doomAudioVoicePlaying(0),"origin stop commands stop only the matching native voice")
+	stop.Origin = 10001; e = output.Play([channelEvent("PISTOL",10001),stop],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[1] == nil and !audio.doomAudioVoicePlaying(1),"a start followed by actor removal in the same frame leaves no stale sound playing")
+	e = NativeCheckReusedVoice(buffer); if e != nil { output.Close(); t.fail(e.str()); ret }; t.expect(true,"stale completion callbacks cannot retire a newly reused native voice")
+	e = NativeDrainVoice(0); if e != nil { output.Close(); t.fail(e.str()); ret }; e = output.Play(new([]engine.SoundEvent),new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[0] == nil,"naturally completed native buffers free their original channel before the next selection")
+	legacy = new engine.SoundEvent; legacy.Name = "PISTOL"; legacy.Source = 42; e = output.Play([legacy],new engine.Camera,8)
+	t.expect(e == nil and output.channels.Voices[0].Origin == 42,"existing positional events retain their source identity without setting the new local-origin field")
+	if audio.doomAudioPlayVoice(buffer,16,0.5,0) == nil { t.fail("native playback accepted an out-of-range voice index") }
 	output.Close()
 }

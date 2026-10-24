@@ -85,7 +85,8 @@ class Preview
 		ret engine.MusicName(self.game,self.current,self.Menu.HasGame)
 	}
 	fn AudioActive() bool { ret self.active and !self.paused }
-	fn TakeSounds() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
+	fn TakeAudioEvents() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
+	fn TakeSounds() []engine.SoundEvent { out = new([]engine.SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out }
 	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; append(self.Sounds,event) }
 	fn WantsCapture() bool { ret self.captured and self.active and !self.paused and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
 
@@ -202,7 +203,7 @@ class Preview
 			changed = self.session.Tick(input) or changed
 			if !self.session.PlayerAlive() and self.automap.Active { self.automap.Active = false; self.mapControls.Reset(); changed = true }
 			if self.automap.Active { changed = self.mapControls.Tick(self.automap) or changed }
-			for sound = self.session.TakeSounds() { append(self.Sounds,sound) }
+			for sound = self.session.TakeAudioEvents() { append(self.Sounds,sound) }
 			if self.session.Exit != 0 { ret self.finishLevel() }
 		}
 		self.fpsElapsed += event.Delta

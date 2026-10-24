@@ -54,5 +54,5 @@ extend class Session
 		for actor = self.Actors { links.Sync(actor.ID,actor.X,actor.Y,actor.Flags,actor.Removed) }
 	}
 	fn linkActor(actor:Actor) { self.collision.blocks.Link(actor.ID,actor.X,actor.Y,actor.Flags) }
-	fn removeActor(actor:Actor) { actor.Removed = true; self.collision.blocks.Unlink(actor.ID) }
+	fn removeActor(actor:Actor) { self.stopActorSound(actor); actor.Removed = true; self.collision.blocks.Unlink(actor.ID) }
 }

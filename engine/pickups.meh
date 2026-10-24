@@ -9,8 +9,8 @@ extend class Session
 	{
 		delta = Fixed(actor.Z - self.Player.Z)
 		if self.Gear.Health <= 0 or delta > self.Player.Height or delta < -8 * FracUnit { ret }
-		if !self.pickup(actor) { ret }; self.removeActor(actor); self.Gear.Bonus = Fixed(self.Gear.Bonus + 6)
-		if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; self.pickupChanged = true
+		sound = self.pickup(actor); if sound == "" { ret }; self.removeActor(actor); self.Gear.Bonus = Fixed(self.Gear.Bonus + 6)
+		if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; self.pickupChanged = true; self.sound(sound,0,0,0)
 	}
 	fn giveBody(amount:int64) bool
 	{
@@ -31,7 +31,7 @@ extend class Session
 		}
 		if gear.Weapons[weapon] == 0 { gear.Weapons[weapon] = 1; gear.PendingWeapon = weapon; accepted = true }; ret accepted
 	}
-	fn pickup(actor:Actor) bool
+	fn pickup(actor:Actor) string
 	{
 		sprite = self.Catalog.States[actor.State].Sprite; gear = self.Gear; accepted = false; message = ""; sound = "ITEMUP"
 		// A dropped flag changes clip ammunition only; loose shells, cells and rockets retain their quantity.
@@ -66,7 +66,7 @@ extend class Session
 		if sprite == "SOUL" { gear.Health += 100; if gear.Health > 200 { gear.Health = 200 }; accepted = true; message = "GOTSUPER"; sound = "GETPOW" }
 		if sprite == "MEGA"
 		{
-			if !self.Commercial { ret false }; gear.Health = 200; _ = self.giveArmor(2); accepted = true; message = "GOTMSPHERE"; sound = "GETPOW"
+			if !self.Commercial { ret "" }; gear.Health = 200; _ = self.giveArmor(2); accepted = true; message = "GOTMSPHERE"; sound = "GETPOW"
 		}
 		if sprite == "BPAK"
 		{
@@ -80,9 +80,9 @@ extend class Session
 		}
 		if sprite == "PINS" { gear.Invisible = 60 * 35; accepted = true; message = "GOTINVIS"; sound = "GETPOW" }
 		if sprite == "SUIT" { gear.Suit = 60 * 35; accepted = true; message = "GOTSUIT"; sound = "GETPOW" }
-		if sprite == "PMAP" { if gear.Map { ret false }; gear.Map = true; accepted = true; message = "GOTMAP"; sound = "GETPOW" }
+		if sprite == "PMAP" { if gear.Map { ret "" }; gear.Map = true; accepted = true; message = "GOTMAP"; sound = "GETPOW" }
 		if sprite == "PVIS" { gear.Infrared = 120 * 35; accepted = true; message = "GOTVISOR"; sound = "GETPOW" }
-		if !accepted { ret false }
-		if message != "" { self.Message = pickupMessage(message); self.messageTime = 4 * 35 }; self.sound(sound,0,0,0); ret true
+		if !accepted { ret "" }
+		if message != "" { self.Message = pickupMessage(message); self.messageTime = 4 * 35 }; ret sound
 	}
 }

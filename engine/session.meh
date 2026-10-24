@@ -101,9 +101,10 @@ class Session
 	fn use() bool
 	{
 		p = self.Player
-		index = self.collision.UseTarget(p.X, p.Y, 64 * self.tables.Cos(p.Angle), 64 * self.tables.Sin(p.Angle))
-		if index < 0 or self.collision.LineSide(index, p.X, p.Y) != 0 { ret false }
+		index = self.collision.UseTarget(p.X,p.Y,p.Angle,self.tables)
+		if index < 0 { ret false }
 		if self.level.Lines[index].Special == 0 { self.sound("NOWAY",0,0,0); ret false }
+		if self.collision.LineSide(index,p.X,p.Y) != 0 { ret false }
 		ret self.activate(index, false)
 	}
 

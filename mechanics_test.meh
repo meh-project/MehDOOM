@@ -150,7 +150,7 @@ fn testCampaignMechanics(t:test.Tester)
 		sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(x, y))]
 		if !session.collision.Check(x, y, sector.Floor).Fits { continue }
 		facing = engine.Angle(angle + engine.Angle90)
-		if session.collision.UseTarget(x, y, 64 * session.tables.Cos(facing), 64 * session.tables.Sin(facing)) != i { continue }
+		if session.collision.UseTarget(x,y,facing,session.tables) != i { continue }
 		p = session.Player; p.X = x; p.Y = y; p.Z = sector.Floor; p.Floor = sector.Floor; p.Ceiling = sector.Ceiling; p.ViewZ = p.Z + 41 * engine.FracUnit; p.Angle = facing
 		use = new engine.TicInput; use.Use = true; old = level.Sectors[back].Ceiling
 		_ = session.Tick(use)

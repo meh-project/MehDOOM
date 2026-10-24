@@ -47,8 +47,13 @@ class Collision
 
 	fn Opening(index:int64) Opening
 	{
+		if (self.level.Lines[index].Flags & 4) == 0 { ret new Opening }; ret self.LineOpening(index)
+	}
+	fn LineOpening(index:int64) Opening
+	{
+		// P_LineOpening follows side references; use rays do not test ML_TWOSIDED.
 		out = new Opening; line = self.level.Lines[index]
-		if line.Back < 0 or (line.Flags & 4) == 0 { ret out }
+		if line.Back < 0 { ret out }
 		front = self.level.Sectors[self.level.Sides[line.Front].Sector]
 		back = self.level.Sectors[self.level.Sides[line.Back].Sector]
 		out.Top = front.Ceiling; if back.Ceiling < out.Top { out.Top = back.Ceiling }
@@ -191,16 +196,15 @@ class Collision
 		ret hit, best
 	}
 
-	fn UseTarget(x:int64, y:int64, dx:int64, dy:int64) int64
+	fn UseTarget(x:int64, y:int64, angle:int64, tables:Tables) int64
 	{
-		best = FracUnit + 1; hit:int64 = -1
-		for i = 0; i < len(self.lines); i += 1
+		path = new RayPath(x,y,angle,64 * FracUnit,self.level,tables); self.collectRayLines(path)
+		for entry = path.Entries
 		{
-			fraction = self.Intercept(i, x, y, dx, dy); if fraction < 0 or fraction >= best { continue }
-			line = self.level.Lines[i]; opening = self.Opening(i)
+			line = self.level.Lines[entry.Index]; opening = self.LineOpening(entry.Index)
 			if line.Special == 0 and opening.Top > opening.Bottom { continue }
-			best = fraction; hit = i
+			ret entry.Index
 		}
-		ret hit
+		ret -1
 	}
 }

@@ -48,9 +48,7 @@ extend class Session
 		{
 			if cell.X < 0 or cell.Y < 0 or cell.X >= self.level.BlockWidth or cell.Y >= self.level.BlockHeight { continue }
 			index = cell.Y * self.level.BlockWidth + cell.X
-			// Vanilla visits the leading zero in each WAD block list as line zero.
-			if len(seen) > 0 and seen[0] == 0 { seen[0] = 1; path.AddLine(0,self.collision) }
-			for line = self.level.Blocks[index] { if seen[line] == 0 { seen[line] = 1; path.AddLine(line,self.collision) } }
+			self.collision.addRayLines(path,index,seen)
 			for id = self.collision.blocks.cells[index]
 			{
 				if id == owner { continue }
@@ -58,6 +56,29 @@ extend class Session
 				else { actor = self.Actors[id - 1]; if actor.Removed or (actor.Flags & 4) == 0 { continue } }
 				path.AddActor(id,self.targetInfo(id))
 			}
+		}
+	}
+}
+
+extend class Collision
+{
+	fn addRayLines(path:RayPath, cell:int64, seen:[]byte)
+	{
+		// Vanilla visits the leading zero in each WAD block list as line zero.
+		if len(seen) > 0 and seen[0] == 0 { seen[0] = 1; path.AddLine(0,self) }
+		for line = self.level.Blocks[cell] { if seen[line] == 0 { seen[line] = 1; path.AddLine(line,self) } }
+	}
+	fn collectRayLines(path:RayPath)
+	{
+		if self.level.BlockWidth == 0 or self.level.BlockHeight == 0
+		{
+			for i = 0; i < len(self.level.Lines); i += 1 { path.AddLine(i,self) }; ret
+		}
+		seen = bytes(len(self.level.Lines))
+		for cell = path.Cells(self.level)
+		{
+			if cell.X < 0 or cell.Y < 0 or cell.X >= self.level.BlockWidth or cell.Y >= self.level.BlockHeight { continue }
+			self.addRayLines(path,cell.Y * self.level.BlockWidth + cell.X,seen)
 		}
 	}
 }

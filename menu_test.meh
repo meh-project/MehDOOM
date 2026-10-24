@@ -105,7 +105,7 @@ fn testCampaignExitTransition(t:test.Tester)
 		{
 			x = (a.X + b.X) / 2 + distance * tables.Cos(angle - engine.Angle90)
 			y = (a.Y + b.Y) / 2 + distance * tables.Sin(angle - engine.Angle90)
-			if preview.session.collision.UseTarget(x, y, 64 * tables.Cos(facing), 64 * tables.Sin(facing)) != i { continue }
+			if preview.session.collision.UseTarget(x,y,facing,tables) != i { continue }
 			sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(x,y))]
 			if !preview.session.collision.Check(x,y,sector.Floor).Fits { continue }
 			p = preview.session.Player; p.X = x; p.Y = y; p.Z = sector.Floor; p.Floor = sector.Floor; p.Ceiling = sector.Ceiling; p.ViewZ = p.Z + 41 * engine.FracUnit; p.Angle = facing

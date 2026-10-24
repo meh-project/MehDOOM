@@ -24,6 +24,8 @@ class Resources
 	patches:map[string]Patch
 	flats:map[string][]byte
 	spriteFrames:map[string]SpriteFrame
+	flatAnimations:map[string]PicAnimation
+	textureAnimations:map[string]PicAnimation
 
 	// LoadLevel decodes and validates another map from the same resource archive.
 	fn LoadLevel(name:string) Map, error
@@ -60,7 +62,7 @@ class Resources
 			data, e = wad.Require(lump); if e != nil { ret e }
 			e = self.loadTextures(data, names, lump); if e != nil { ret e }
 		}
-		ret nil
+		ret self.initAnimations()
 	}
 
 	fn loadTextures(data:[]byte, names:[]string, lump:string) error

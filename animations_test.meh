@@ -1,0 +1,28 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc binary
+
+fn testIWADSurfaceAnimations(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for animated surface resources"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	first = wad.Find("NUKAGE1"); base = first - wad.Find("F_START") - 1; textureBase,found = resources.textureNames["FIREBLU1"]
+	if first < 0 or !found { t.fail("IWAD has no expected surface animation fixtures"); ret }
+	for tick = [0,7,8,16,24,1016]
+	{
+		entry,e = wad.Entry(first + (tick / 8 + base) % 3); t.expect(resources.AnimatedFlat("NUKAGE1",tick) == entry.Name,"flat phase follows pinned C's absolute flat-index formula")
+		entry,e = wad.Entry(first + (tick / 8 + base + 1) % 3); t.expect(resources.AnimatedFlat("NUKAGE2",tick) == entry.Name,"non-first flat frames preserve their original phase offset")
+		expected = resources.Textures[textureBase + (tick / 8 + textureBase) % 2].Name
+		t.expect(resources.AnimatedTexture("FIREBLU1",tick) == expected,"wall animation follows pinned C's texture-index phase")
+	}
+	level,fixture,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; side = level.Sides[0]; side.Middle = "FIREBLU1"; level.Sides[0] = side
+	sector = level.Sectors[0]; sector.FloorFlat = "NUKAGE1"; sector.CeilingFlat = "F_SKY1"; level.Sectors[0] = sector
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; view = engine.PlayerStartCamera(level)
+	e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }; before = binary.Clone(renderer.Frame.Pixels); firstName = renderer.sides[0].Middle.Name
+	renderer.AnimationTick = 7; e = renderer.Render(view); t.expect(e == nil and binary.Equal(before,renderer.Frame.Pixels),"surface pictures remain stable between animation ticks")
+	renderer.AnimationTick = 8; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	t.expect(renderer.sides[0].Middle.Name != firstName and !binary.Equal(before[100 * 320:101 * 320],renderer.Frame.Pixels[100 * 320:101 * 320]),"wall texture caches refresh when the animation frame changes")
+	t.expect(!binary.Equal(before[180 * 320:200 * 320],renderer.Frame.Pixels[180 * 320:200 * 320]),"floor spans use animated flat pixels")
+}

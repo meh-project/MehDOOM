@@ -1,0 +1,64 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+
+fn testInitialSectorEffects(t:test.Tester)
+{
+	for row = [[1,engine.LightFlash],[2,engine.LightStrobe],[3,engine.LightStrobe],[4,engine.LightStrobe],[8,engine.LightGlow],[12,engine.LightStrobe],[13,engine.LightStrobe],[17,engine.LightFire]]
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; world = level.Sectors[0]; world.Special = row[0]; level.Sectors[0] = world
+		s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false)
+		t.expect(len(s.lights) == 1 and s.lights[0].Kind == row[1] and s.thinkers[0].Kind == 3,"initial sector type creates the correct ordered light thinker")
+		expected:int64 = 0; if row[0] == 4 { expected = 4 }; t.expect(level.Sectors[0].Special == expected,"lighting clears its sector special while preserving strobing slime damage")
+		timer = s.lights[0].Timer; s.initSpecials(); t.expect(len(s.lights) == 1 and s.lights[0].Timer == timer,"initial specials are not registered twice")
+	}
+}
+
+fn testLightingTriggers(t:test.Tester)
+{
+	for row = [[12,32,0],[13,255,0],[35,35,0],[104,32,0],[79,35,1],[80,32,1],[81,255,1]]
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; world = level.Sectors[0]; world.Light = 128; world.Tag = 7; level.Sectors[0] = world
+		world = level.Sectors[1]; world.Light = 32; level.Sectors[1] = world; line = level.Lines[6]; line.Special = row[0]; line.Tag = 7; level.Lines[6] = line
+		s = new engine.Session(level,new engine.Tables); handled,changed = s.activateLights(6,true)
+		t.expect(handled and changed and level.Sectors[0].Light == row[1],"lighting crossing sets the requested fixed or neighbouring brightness")
+		expected = row[0]; if row[2] == 0 { expected = 0 }; t.expect(level.Lines[6].Special == expected,"lighting triggers preserve one-shot and repeatable rules")
+	}
+	for special = [138,139]
+	{
+		level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; line = level.Lines[0]; line.Special = special; level.Lines[0] = line
+		s = new engine.Session(level,new engine.Tables); handled,changed = s.activateLights(0,false); expected:int64 = 255; if special == 139 { expected = 35 }
+		t.expect(handled and changed and level.Sectors[0].Light == expected and level.Lines[0].Special == special,"use-triggered light buttons remain reusable")
+	}
+}
+
+fn testLightingAndScrollSave(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	world = level.Sectors[0]; world.Special = 8; world.Light = 160; level.Sectors[0] = world; world = level.Sectors[1]; world.Special = 3; world.Light = 32; level.Sectors[1] = world
+	line = level.Lines[0]; line.Special = 48; level.Lines[0] = line
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); for tick = 0; tick < 20; tick += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(level.Sides[0].XOffset == 20 * engine.FracUnit,"scrolling walls advance one map unit per simulation tick")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for tick = 0; tick < 200; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"light timers, thinker order, scrolling and random state continue identically after loading")
+}
+
+fn testTimedDoors(t:test.Tester)
+{
+	for special = [10,14]
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; world = level.Sectors[1]; world.Special = special; level.Sectors[1] = world
+		s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); door = s.doors[0]; wait:int64 = 30 * 35; if special == 14 { wait = 5 * 60 * 35 }
+		t.expect(len(s.TakeSounds()) == 0 and level.Sectors[1].Special == 0,"timed doors start silently and consume their sector special")
+		map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+		for tick = 0; tick < wait - 1; tick += 1 { _ = s.tickDoor(0); _ = loaded.Session.tickDoor(0) }
+		t.expect(door.Timer == 1 and level.Sectors[1].Ceiling == 96 * engine.FracUnit,"door waits for its full 30-second or five-minute delay")
+		_ = s.tickDoor(0); _ = loaded.Session.tickDoor(0); _ = s.tickDoor(0); _ = loaded.Session.tickDoor(0)
+		expected = 94 * engine.FracUnit; if special == 14 { expected = 98 * engine.FracUnit }
+		t.expect(level.Sectors[1].Ceiling == expected and door.Kind == 0,"timed door begins the original closing or normal opening motion")
+		first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); t.expect(e == nil and binary.Equal(first,second),"timed door countdown survives save/load")
+	}
+}

@@ -1,0 +1,26 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testLightReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_LIGHT_REFERENCE"); if !ok { t.skip("run bash tools/check-light-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 2400 { t.fail("incomplete light reference samples"); ret }
+	for scenario = 0; scenario < 6; scenario += 1
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+		front = level.Sectors[0]; front.Light = 160; back = level.Sectors[1]; back.Light = 32
+		if scenario == 4 { front.Light = 128; back.Light = 128 }; level.Sectors[0] = front; level.Sectors[1] = back
+		s = new engine.Session(level,new engine.Tables); kind = scenario; if kind >= 4 { kind = 0 }; s.startLight(0,kind,35,false); l = s.lights[0]
+		for tick = 0; tick < 400; tick += 1
+		{
+			if scenario == 5 and tick == 40 { world = level.Sectors[0]; world.Light = 255; level.Sectors[0] = world }
+			_ = s.tickLight(0); play,misc = s.random.State(); actual = [scenario,tick,level.Sectors[0].Light,l.Timer,l.Direction,play]
+			values = strings.Split(rows[scenario * 400 + tick]," "); if len(values) != 6 { t.fail("malformed light reference row"); ret }
+			for part = 0; part < 6; part += 1 { expected,ok = parseInt(values[part]); if !ok or actual[part] != expected { t.fail(format("light scenario {}, tick {}, part {}: expected {}, got {}",scenario,tick,part,expected,actual[part])); ret } }
+			t.expect(true,"light intensity, timing, direction and random stream match pinned C")
+		}
+	}
+}

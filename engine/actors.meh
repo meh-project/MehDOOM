@@ -19,7 +19,7 @@ extend class Session
 {
 	fn ConfigureGame(skill:int64, commercial:bool)
 	{
-		self.Skill = skill; self.Commercial = commercial; self.random.Clear(); self.spawnThings()
+		self.Skill = skill; self.Commercial = commercial; self.random.Clear(); self.spawnThings(); self.initSpecials()
 	}
 	fn spawnThings()
 	{

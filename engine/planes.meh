@@ -55,7 +55,7 @@ extend class Renderer
 				}
 				continue
 			}
-			flat, e = self.resources.Flat(plane.Name); if e != nil { ret e }
+			flat, e = self.resources.Flat(self.resources.AnimatedFlat(plane.Name,self.AnimationTick)); if e != nil { ret e }
 			height = absolute(Fixed(plane.Height - self.view.Z)); light = clamp((plane.Light >> 4) + self.ExtraLight, 0, 15)
 			plane.Top[plane.MinX] = 255; plane.Top[plane.MaxX + 2] = 255
 			for x = plane.MinX; x <= plane.MaxX + 1; x += 1

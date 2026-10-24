@@ -17,6 +17,7 @@ extend class Session
 			w.Values([floor.Sector,floor.Kind,floor.Direction,floor.OldDirection,floor.Speed,floor.Low,floor.High,floor.Timer,floor.Wait,floor.Tag,floor.Special]); w.Bool(floor.ChangeOnFinish); w.Text(floor.Texture); w.Bool(floor.Crush)
 		}
 		self.saveCeilings(w)
+		self.saveLights(w)
 		w.Int(len(self.thinkers)); for thinker = self.thinkers { w.Values([thinker.Kind,thinker.Index]) }
 		w.Int(len(self.buttons)); for button = self.buttons { w.Values([button.Side,button.Part,button.Timer]); w.Text(button.Texture) }
 	}
@@ -25,7 +26,7 @@ extend class Session
 		if r.Int() != len(self.level.Sectors) { r.Reject("sector count does not match map") }
 		for i = 0; i < len(self.level.Sectors) and r.Error == nil; i += 1
 		{
-			s = self.level.Sectors[i]; s.Floor = r.Int(); s.Ceiling = r.Int(); s.Light = r.Range(0,255); s.Special = r.Range(0,255); s.FloorFlat = r.Text(8); s.CeilingFlat = r.Text(8); self.level.Sectors[i] = s
+			s = self.level.Sectors[i]; s.Floor = r.Int(); s.Ceiling = r.Int(); s.Light = r.Range(0,32767); s.Special = r.Range(0,255); s.FloorFlat = r.Text(8); s.CeilingFlat = r.Text(8); self.level.Sectors[i] = s
 		}
 		if r.Int() != len(self.level.Lines) { r.Reject("line count does not match map") }
 		for i = 0; i < len(self.level.Lines) and r.Error == nil; i += 1 { line = self.level.Lines[i]; line.Flags = r.Range(0,65535); line.Special = r.Range(0,65535); self.level.Lines[i] = line }
@@ -36,11 +37,12 @@ extend class Session
 		}
 		self.loadMovers(r)
 		if r.Version >= 2 { self.loadCeilings(r) }
+		if r.Version >= 3 { self.loadLights(r) }
 		count = r.Count(100000); self.thinkers = new([]SectorThinker); seen = new(map[int64]bool)
-		if count != len(self.doors) + len(self.floors) + len(self.ceilings) { r.Reject("thinker count does not match movers") }
+		if count != len(self.doors) + len(self.floors) + len(self.ceilings) + len(self.lights) { r.Reject("thinker count does not match world effects") }
 		for i = 0; i < count and r.Error == nil; i += 1
 		{
-			t = new SectorThinker; t.Kind = r.Range(0,2); size = len(self.doors); if t.Kind == 1 { size = len(self.floors) }; if t.Kind == 2 { size = len(self.ceilings) }
+			t = new SectorThinker; t.Kind = r.Range(0,3); size = len(self.doors); if t.Kind == 1 { size = len(self.floors) }; if t.Kind == 2 { size = len(self.ceilings) }; if t.Kind == 3 { size = len(self.lights) }
 			if size == 0 { r.Reject("thinker references an empty mover list"); break }; t.Index = r.Range(0,size - 1)
 			key = t.Kind * 100001 + t.Index; if seen[key] { r.Reject("duplicate sector thinker") }; seen[key] = true; append(self.thinkers,t)
 		}
@@ -55,7 +57,7 @@ extend class Session
 		{
 			d:Door; if r.Bool()
 			{
-				d = new Door; d.Sector = r.Range(0,last); d.Kind = r.Range(0,3); d.Direction = r.Range(-1,1); d.Speed = r.Range(1,32 * FracUnit); d.Top = r.Int(); d.Timer = r.Range(0,2147483647)
+				d = new Door; d.Sector = r.Range(0,last); d.Kind = r.Range(0,4); d.Direction = r.Range(-1,2); d.Speed = r.Range(1,32 * FracUnit); d.Top = r.Int(); d.Timer = r.Range(0,2147483647)
 				if self.sectorBusy(d.Sector) { r.Reject("multiple movers occupy a sector") }; self.sectorDoor[d.Sector] = i + 1
 			}; append(self.doors,d)
 		}

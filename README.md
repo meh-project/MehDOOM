@@ -41,6 +41,10 @@ corpses and dropped items; stopped and moving crushers survive save/load.
 Ceiling position, clipping, reversal and slowdown match 4,800 pinned C samples.
 Texture-height floor raises and donut platforms are implemented, including
 MAP07's arachnotron exit-step trigger.
+Sector flicker, strobes, glow and fire flicker, tagged lighting triggers, scrolling
+walls, animated wall textures and liquids, and timed doors are implemented.
+Lighting intensity, timing and random-state progression match 2,400 pinned C
+samples; all effect timers and scrolling offsets survive save/load.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
 facing and apply the original 18-tick arrival pause, with animated teleport fog.
 A six-second movement sequence
@@ -180,6 +184,8 @@ mehc test renderer_test.meh
 mehc test mechanics_test.meh
 mehc test floors_test.meh
 mehc test ceilings_test.meh
+mehc test lights_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test animations_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test donut_test.meh
 mehc test teleport_test.meh
 mehc test campaign_test.meh
@@ -215,6 +221,7 @@ bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
+bash tools/check-light-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

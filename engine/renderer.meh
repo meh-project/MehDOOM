@@ -38,6 +38,7 @@ class Renderer
 	Depth:[]int64
 	ExtraLight:int64
 	Fullbright:bool
+	AnimationTick:int64
 	fuzz:int64
 	Projection:Projection
 	level:Map; resources:Resources; sides:[]RenderSide
@@ -125,6 +126,7 @@ class Renderer
 		for i = 0; i < len(self.sides); i += 1
 		{
 			side = self.level.Sides[i]; cached = self.sides[i]
+			side.Top = self.resources.AnimatedTexture(side.Top,self.AnimationTick); side.Bottom = self.resources.AnimatedTexture(side.Bottom,self.AnimationTick); side.Middle = self.resources.AnimatedTexture(side.Middle,self.AnimationTick)
 			if side.Top == "-" or side.Top == "" { cached.Top = nil }
 			else if cached.Top == nil or cached.Top.Name != side.Top { texture, e = self.resources.Texture(side.Top); if e != nil { ret e }; cached.Top = texture }
 			if side.Bottom == "-" or side.Bottom == "" { cached.Bottom = nil }

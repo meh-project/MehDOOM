@@ -1,0 +1,20 @@
+@mod engine
+
+extend class Session
+{
+	fn saveLights(w:SaveWriter)
+	{
+		w.Int(len(self.lights)); for l = self.lights { w.Values([l.Sector,l.Kind,l.Timer,l.Minimum,l.Maximum,l.Dark,l.Bright,l.Direction]) }
+	}
+	fn loadLights(r:SaveReader)
+	{
+		count = r.Count(100000)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			l = new LightMotion; l.Sector = r.Range(0,len(self.level.Sectors) - 1); l.Kind = r.Range(0,3); l.Timer = r.Range(0,2147483647)
+			l.Minimum = r.Range(0,32767); l.Maximum = r.Range(0,32767); l.Dark = r.Range(0,65535); l.Bright = r.Range(0,65535); l.Direction = r.Range(-1,1)
+			if l.Kind != LightGlow and l.Timer == 0 { r.Reject("inactive light timer") }; if l.Kind == LightGlow and l.Direction == 0 { r.Reject("inactive glow direction") }
+			append(self.lights,l)
+		}
+	}
+}

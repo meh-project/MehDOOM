@@ -10,6 +10,7 @@ extend class Session
 	fn SaveGame(identity:string, secretVisited:bool, map:Automap) []byte,error
 	{
 		if self.Exit != 0 { ret bytes(0),error("cannot save a completed map") }
+		self.initSpecials()
 		w = new SaveWriter; w.Int(SaveVersion); w.Text(identity); w.Text(self.level.Name)
 		w.Values([self.Skill,self.Time]); w.Bool(self.Commercial); w.Bool(secretVisited)
 		play,misc = self.random.State(); w.Values([play,misc,self.totalKills,self.totalItems,self.totalSecrets,self.messageTime]); w.Text(self.Message)
@@ -55,5 +56,6 @@ fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 	s.loadPlayer(r); s.loadWorld(r); s.loadActors(r)
 	map = new Automap(level,s.tables); map.load(r)
 	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }
+	if r.Version >= 3 { s.specialsReady = true } else { s.initSpecials() }
 	out = new SavedGame; out.Info = info; out.Level = level; out.Session = s; out.Automap = map; ret out,nil
 }

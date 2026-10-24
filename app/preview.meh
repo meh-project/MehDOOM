@@ -275,6 +275,7 @@ class Preview
 		else if self.Menu.HasGame
 		{
 			self.world.ExtraLight = self.session.ExtraLight
+			self.world.AnimationTick = self.session.Time - 1; if self.world.AnimationTick < 0 { self.world.AnimationTick = 0 }
 			gear = self.session.Gear; self.world.Fullbright = gear.Invulnerable > 4 * 35 or (gear.Invulnerable & 8) != 0 or gear.Infrared > 4 * 35 or (gear.Infrared & 8) != 0
 			e = self.world.RenderActors(self.session.Player.Camera(),self.session.Actors,self.session.Catalog); if e != nil { ret false, e }; base = self.world.Frame
 			if !self.automap.Active and (gear.Invulnerable > 4 * 35 or (gear.Invulnerable & 8) != 0) { for i = 0; i < 64000; i += 1 { base.Pixels[i] = self.resources.Colormap[32 * 256 + int(base.Pixels[i])] } }

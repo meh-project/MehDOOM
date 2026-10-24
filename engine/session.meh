@@ -32,6 +32,7 @@ class Session
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
 	ceilings:[]CeilingMotion; sectorCeiling:[]int64
+	lights:[]LightMotion; specialsReady:bool
 	random:Random
 	teleported:bool
 	buttons:[]Button
@@ -45,6 +46,7 @@ class Session
 		self.doors = new([]Door); self.sectorDoor = integers(len(level.Sectors), 0)
 		self.floors = new([]FloorMotion); self.sectorFloor = integers(len(level.Sectors), 0)
 		self.ceilings = new([]CeilingMotion); self.sectorCeiling = integers(len(level.Sectors),0)
+		self.lights = new([]LightMotion)
 		self.thinkers = new([]SectorThinker); self.random = new Random
 		self.Catalog = new ActorCatalog; self.Gear = new Inventory; self.Skill = 3; self.spawnThings()
 		self.initWeapon()
@@ -66,6 +68,7 @@ class Session
 	fn Tick(input:TicInput) bool
 	{
 		if self.Exit != 0 { ret false }
+		self.initSpecials()
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
 		if self.Gear.Health > 0 { self.Player.Input(input, self.Time) }
@@ -87,6 +90,7 @@ class Session
 			if thinker.Kind == 0 { dirty = self.tickDoor(thinker.Index) or dirty }
 			else if thinker.Kind == 1 { dirty = self.tickFloor(thinker.Index) or dirty }
 			else if thinker.Kind == 2 { dirty = self.tickCeiling(thinker.Index) or dirty }
+			else if thinker.Kind == 3 { dirty = self.tickLight(thinker.Index) or dirty }
 		}
 		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
 		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
@@ -94,6 +98,7 @@ class Session
 		dirty = self.tickActors() or dirty
 		dirty = self.collectPickups() or dirty
 		dirty = self.sectorEffects() or dirty
+		dirty = self.scrollWalls() or dirty
 		for i = 0; i < len(self.buttons); i += 1
 		{
 			button = self.buttons[i]; if button.Timer == 0 { continue }; button.Timer -= 1
@@ -102,7 +107,7 @@ class Session
 		}
 		after = self.Player.Camera()
 		self.Time += 1
-		ret dirty or before.X != after.X or before.Y != after.Y or before.Z != after.Z or before.Angle != after.Angle or before.Pitch != after.Pitch
+		ret dirty or (self.Time & 7) == 1 or before.X != after.X or before.Y != after.Y or before.Z != after.Z or before.Angle != after.Angle or before.Pitch != after.Pitch
 	}
 
 	fn use() bool
@@ -120,6 +125,7 @@ class Session
 		if self.Exit != 0 { ret false }
 		handled, changedFloor = self.activateFloors(index, crossed); if handled { ret changedFloor }
 		handled, changedCeiling = self.activateCeilings(index,crossed); if handled { ret changedCeiling }
+		handled, changedLight = self.activateLights(index,crossed); if handled { ret changedLight }
 		if (!crossed and (special == 11 or special == 51)) or (crossed and (special == 52 or special == 124))
 		{
 			self.Exit = 1; if special == 51 or special == 124 { self.Exit = 2 }
@@ -213,6 +219,10 @@ class Session
 	fn tickDoor(index:int64) bool
 	{
 		door = self.doors[index]; if door == nil { ret false }
+		if door.Direction == 2
+		{
+			door.Timer -= 1; if door.Timer == 0 { door.Direction = 1; door.Kind = 0; self.doorSound(door); ret true }; ret false
+		}
 		if door.Direction == 0
 		{
 			door.Timer -= 1

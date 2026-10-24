@@ -1,0 +1,46 @@
+@mod engine
+
+// Pic animation ranges and translation follow p_spec.c P_InitPicAnims and
+// P_UpdateSpecials. Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014
+// Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class PicAnimation
+{
+	Names:[]string; Base:int64; Offsets:map[string]int64
+	fn Frame(name:string, tick:int64) string { if tick < 0 { tick = 0 }; ret self.Names[(tick / 8 + self.Base + self.Offsets[name]) % len(self.Names)] }
+}
+
+extend class Resources
+{
+	fn initAnimations() error
+	{
+		self.flatAnimations = new(map[string]PicAnimation); self.textureAnimations = new(map[string]PicAnimation)
+		for texture = 0; texture < 2; texture += 1
+		{
+			ranges = [["NUKAGE1","NUKAGE3"],["FWATER1","FWATER4"],["SWATER1","SWATER4"],["LAVA1","LAVA4"],["BLOOD1","BLOOD3"],["RROCK05","RROCK08"],["SLIME01","SLIME04"],["SLIME05","SLIME08"],["SLIME09","SLIME12"]]
+			if texture == 1 { ranges = [["BLODGR1","BLODGR4"],["SLADRIP1","SLADRIP3"],["BLODRIP1","BLODRIP4"],["FIREWALA","FIREWALL"],["GSTFONT1","GSTFONT3"],["FIRELAV3","FIRELAVA"],["FIREMAG1","FIREMAG3"],["FIREBLU1","FIREBLU2"],["ROCKRED1","ROCKRED3"],["BFALL1","BFALL4"],["SFALL1","SFALL4"],["WFALL1","WFALL4"],["DBRAIN1","DBRAIN4"]] }
+			for pair = ranges
+			{
+				first = self.wad.Find(pair[0]); last = self.wad.Find(pair[1])
+				if texture == 1 { found = false; first,found = self.textureNames[pair[0]]; if !found { continue }; last,found = self.textureNames[pair[1]]; if !found { last = -1 } }
+				else if first < 0 { continue }
+				if last - first < 1 or last - first >= 64 { ret error(self.wad.Path + ": " + pair[0] + ": invalid animation frame range") }
+				group = new PicAnimation; group.Names = new([]string); group.Offsets = new(map[string]int64); group.Base = first
+				if texture == 0
+				{
+					namespace = self.wad.Find("F_START"); if namespace < 0 { ret error(self.wad.Path + ": F_START: missing flat namespace for animation") }
+					group.Base -= namespace + 1; if group.Base < 0 { ret error(self.wad.Path + ": " + pair[0] + ": animation outside flat namespace") }
+				}
+				for i = first; i <= last; i += 1
+				{
+					name:string
+					if texture == 1 { name = self.Textures[i].Name } else { entry,e = self.wad.Entry(i); if e != nil { ret e }; name = entry.Name }
+					group.Offsets[name] = len(group.Names); append(group.Names,name)
+					if texture == 1 { self.textureAnimations[name] = group } else { self.flatAnimations[name] = group }
+				}
+			}
+		}
+		ret nil
+	}
+	fn AnimatedTexture(name:string, tick:int64) string { group = self.textureAnimations[name]; if group == nil { ret name }; ret group.Frame(name,tick) }
+	fn AnimatedFlat(name:string, tick:int64) string { group = self.flatAnimations[name]; if group == nil { ret name }; ret group.Frame(name,tick) }
+}

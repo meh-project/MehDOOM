@@ -1,0 +1,89 @@
+@mod engine
+
+// Lighting thinkers translated from Chocolate Doom p_lights.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+const LightFlash:int64 = 0
+const LightStrobe:int64 = 1
+const LightGlow:int64 = 2
+const LightFire:int64 = 3
+
+class LightMotion
+{
+	Sector:int64; Kind:int64; Timer:int64; Minimum:int64; Maximum:int64
+	Dark:int64; Bright:int64; Direction:int64
+}
+
+extend class Session
+{
+	fn minimumLight(sector:int64) int64
+	{
+		value = self.level.Sectors[sector].Light
+		for line = self.sectorLines[sector] { other = self.otherSector(line,sector); if other >= 0 and self.level.Sectors[other].Light < value { value = self.level.Sectors[other].Light } }; ret value
+	}
+	fn startLight(sector:int64, kind:int64, dark:int64, sync:bool)
+	{
+		l = new LightMotion; l.Sector = sector; l.Kind = kind; l.Maximum = self.level.Sectors[sector].Light; l.Minimum = self.minimumLight(sector)
+		if kind == LightFlash { l.Dark = 7; l.Bright = 64; l.Timer = (self.random.Play() & 64) + 1 }
+		if kind == LightStrobe
+		{
+			l.Dark = dark; l.Bright = 5; if l.Minimum == l.Maximum { l.Minimum = 0 }; l.Timer = 1; if !sync { l.Timer = (self.random.Play() & 7) + 1 }
+		}
+		if kind == LightGlow { l.Direction = -1 }
+		if kind == LightFire { l.Minimum += 16; l.Timer = 4 }
+		world = self.level.Sectors[sector]; world.Special = 0; self.level.Sectors[sector] = world
+		append(self.lights,l); t = new SectorThinker; t.Kind = 3; t.Index = len(self.lights) - 1; append(self.thinkers,t)
+	}
+	fn tickLight(index:int64) bool
+	{
+		l = self.lights[index]; world = self.level.Sectors[l.Sector]; before = world.Light
+		if l.Kind == LightGlow
+		{
+			world.Light += 8 * l.Direction
+			if (l.Direction < 0 and world.Light <= l.Minimum) or (l.Direction > 0 and world.Light >= l.Maximum) { world.Light -= 8 * l.Direction; l.Direction = -l.Direction }
+		}
+		else
+		{
+			l.Timer -= 1; if l.Timer != 0 { ret false }
+			if l.Kind == LightFire
+			{
+				amount = (self.random.Play() & 3) * 16; if world.Light - amount < l.Minimum { world.Light = l.Minimum } else { world.Light = l.Maximum - amount }; l.Timer = 4
+			}
+			else if (l.Kind == LightFlash and world.Light != l.Maximum) or (l.Kind == LightStrobe and world.Light == l.Minimum)
+			{
+				world.Light = l.Maximum; l.Timer = l.Bright; if l.Kind == LightFlash { l.Timer = (self.random.Play() & l.Bright) + 1 }
+			}
+			else
+			{
+				world.Light = l.Minimum; l.Timer = l.Dark; if l.Kind == LightFlash { l.Timer = (self.random.Play() & l.Dark) + 1 }
+			}
+		}
+		self.level.Sectors[l.Sector] = world; ret world.Light != before
+	}
+	fn activateLights(index:int64, crossed:bool) bool,bool
+	{
+		line = self.level.Lines[index]; special = line.Special; value:int64 = -1; repeat = false; strobe = false; off = false
+		if crossed
+		{
+			if special == 12 or special == 80 { value = 0 }; if special == 13 or special == 81 { value = 255 }; if special == 35 or special == 79 { value = 35 }
+			strobe = special == 17; off = special == 104; repeat = special == 79 or special == 80 or special == 81
+		}
+		else { if special == 138 { value = 255 }; if special == 139 { value = 35 }; repeat = true }
+		if value < 0 and !strobe and !off { ret false,false }
+		for sector = 0; sector < len(self.level.Sectors); sector += 1
+		{
+			world = self.level.Sectors[sector]; if world.Tag != line.Tag { continue }
+			if strobe { if !self.sectorBusy(sector) { self.startLight(sector,LightStrobe,35,false) }; continue }
+			if off { world.Light = self.minimumLight(sector) }
+			else
+			{
+				// Vanilla carries the first non-zero neighbouring maximum to the
+				// remaining tagged sectors in map order.
+				if value == 0 { for boundary = self.sectorLines[sector] { other = self.otherSector(boundary,sector); if other >= 0 and self.level.Sectors[other].Light > value { value = self.level.Sectors[other].Light } } }
+				world.Light = value
+			}
+			self.level.Sectors[sector] = world
+		}
+		if !repeat { line.Special = 0; self.level.Lines[index] = line }; if !crossed { self.switchTexture(line.Front,true) }; ret true,true
+	}
+}

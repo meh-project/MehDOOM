@@ -120,6 +120,9 @@ extend class Renderer
 				if top <= bottom { plane = self.planes[floor]; plane.Top[x + 1] = top; plane.Bottom[x + 1] = bottom }
 			}
 			angle = Angle(centerAngle + self.Projection.XToAngle[x]) >> 19
+			// Stored seg angles are rounded. Grazing rays can cross the half-turn
+			// table boundary; tangent repeats every 4096 fine angles.
+			angle = angle & 4095
 			column = Fixed(offset - FixedMul(tables.Tangent[angle], distance)) >> 16
 			map = self.Projection.ScaleLight[light * 48 + clamp(scale >> 12, 0, 47)]
 			if mid != nil

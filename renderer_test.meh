@@ -76,6 +76,30 @@ fn testCampaignRender(t:test.Tester)
 	}
 }
 
+fn testIWADGrazingWalls(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for angled-wall regression"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }
+	if wad.Find("E1M1") < 0 { t.skip("angled-wall regression uses Ultimate DOOM E1M1"); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	level,e = engine.LoadMap(wad,"E1M1"); if e != nil { t.fail(e.str()); ret }
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	view = engine.PlayerStartCamera(level)
+	// Near seg 222, the rounded on-disk angle produces tangent index 4100
+	// at the right screen edge. The table contains only 4096 entries.
+	for offset = [-engine.FracUnit / 8,0,engine.FracUnit / 8]
+	{
+		view.X = 1409 * engine.FracUnit + offset; view.Y = -2458 * engine.FracUnit
+		sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(view.X,view.Y))]; view.Z = sector.Floor + 41 * engine.FracUnit
+		for turn = [-engine.Angle90 / 512,0,engine.Angle90 / 512]
+		{
+			view.Angle = engine.Angle(2961113088 + turn)
+			e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+			t.expect(renderer.DrawnRanges > 0,"render grazing angled walls and nearby viewpoints without leaving the tangent table")
+		}
+	}
+}
+
 fn testPortalRender(t:test.Tester)
 {
 	level, resources, e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }

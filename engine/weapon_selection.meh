@@ -1,0 +1,26 @@
+@mod engine
+
+// Weapon preferences translated from Chocolate Doom 3.1.1 p_pspr.c and p_inter.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Inventory
+{
+	fn FallbackWeapon(commercial:bool) int64
+	{
+		if self.Weapons[6] != 0 and self.Ammo[2] > 0 { ret 6 }
+		// Vanilla's fallback thresholds are deliberately stricter than firing costs.
+		if commercial and self.Weapons[9] != 0 and self.Ammo[1] > 2 { ret 9 }
+		if self.Weapons[4] != 0 and self.Ammo[0] > 0 { ret 4 }
+		if self.Weapons[3] != 0 and self.Ammo[1] > 0 { ret 3 }
+		if self.Ammo[0] > 0 { ret 2 }; if self.Weapons[8] != 0 { ret 8 }
+		if self.Weapons[5] != 0 and self.Ammo[3] > 0 { ret 5 }
+		if self.Weapons[7] != 0 and self.Ammo[2] > 40 { ret 7 }; ret 1
+	}
+	fn ammoWeapon(kind:int64)
+	{
+		if kind == 0 and self.Weapon == 1 { self.PendingWeapon = 2; if self.Weapons[4] != 0 { self.PendingWeapon = 4 } }
+		if kind == 1 and (self.Weapon == 1 or self.Weapon == 2) and self.Weapons[3] != 0 { self.PendingWeapon = 3 }
+		if kind == 2 and (self.Weapon == 1 or self.Weapon == 2) and self.Weapons[6] != 0 { self.PendingWeapon = 6 }
+		if kind == 3 and self.Weapon == 1 and self.Weapons[5] != 0 { self.PendingWeapon = 5 }
+	}
+}

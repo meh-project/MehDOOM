@@ -18,6 +18,7 @@ class Player
 	UseDown:bool
 	Reaction:int64
 	Attacker:int64
+	JustAttacked:bool
 	turnHeld:int64
 	tables:Tables
 	collision:Collision
@@ -45,16 +46,17 @@ class Player
 
 	fn Input(input:TicInput, time:int64)
 	{
+		lunge = self.JustAttacked; self.JustAttacked = false
 		if self.Reaction > 0 { self.Reaction -= 1; self.calcHeight(time); ret }
 		if input.Turn != 0 { self.turnHeld += 1 } else { self.turnHeld = 0 }
 		turn:int64 = 640; if input.Run { turn = 1280 }; if self.turnHeld < 6 { turn = 320 }
-		self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit + input.MouseTurn)
+		if !lunge { self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit + input.MouseTurn) }
 		self.Pitch = clamp(self.Pitch + input.MousePitch, -50 * FracUnit, 50 * FracUnit)
 		if self.Z <= self.Floor
 		{
 			forward:int64 = 25; side:int64 = 24; if input.Run { forward = 50; side = 40 }
-			self.thrust(self.Angle, clamp(input.Forward, -1, 1) * forward * 2048)
-			self.thrust(self.Angle - Angle90, clamp(input.Side, -1, 1) * side * 2048)
+			if lunge { self.thrust(self.Angle,100 * 2048) }
+			else { self.thrust(self.Angle, clamp(input.Forward, -1, 1) * forward * 2048); self.thrust(self.Angle - Angle90, clamp(input.Side, -1, 1) * side * 2048) }
 		}
 		self.calcHeight(time)
 	}

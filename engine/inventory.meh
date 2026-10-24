@@ -20,8 +20,10 @@ class Inventory
 	fn GiveAmmo(kind:int64, amount:int64, skill:int64) bool
 	{
 		if self.Ammo[kind] >= self.MaxAmmo[kind] { ret false }
+		empty = self.Ammo[kind] == 0
 		if skill == 1 or skill == 5 { amount *= 2 }
-		self.Ammo[kind] += amount; if self.Ammo[kind] > self.MaxAmmo[kind] { self.Ammo[kind] = self.MaxAmmo[kind] }; ret true
+		self.Ammo[kind] += amount; if self.Ammo[kind] > self.MaxAmmo[kind] { self.Ammo[kind] = self.MaxAmmo[kind] }
+		if empty { self.ammoWeapon(kind) }; ret true
 	}
 	fn NextLevel()
 	{

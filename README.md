@@ -71,6 +71,10 @@ Damage, pickup, radiation and fading berserk palette effects follow the original
 selection rules, checked against 6,552 pinned C combinations. Berserk retains its
 punch strength after the tint fades; saves preserve the fade counter. Older saves
 retain berserk strength with the tint already faded.
+Weapon fallback preferences and melee damage, spread, turning and random draws
+match 8,192 pinned C cases. Ammo recovered from zero selects the original preferred
+weapon. Berserk enables fist/chainsaw toggling, punches face their target, and
+chainsaw contact produces the original next-tick lunge, preserved in saves.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

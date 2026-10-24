@@ -30,10 +30,7 @@ extend class Session
 	fn checkWeaponAmmo() bool
 	{
 		if self.hasWeaponAmmo(self.Gear.Weapon) { ret true }
-		for weapon = [6,9,4,3,2,8,5,7,1]
-		{
-			if self.Gear.Weapons[weapon] != 0 and self.hasWeaponAmmo(weapon) { self.Gear.PendingWeapon = weapon; break }
-		}
+		self.Gear.PendingWeapon = self.Gear.FallbackWeapon(self.Commercial)
 		self.setWeaponState(weaponInfo(self.Catalog,self.Gear.Weapon).Down); ret false
 	}
 	fn tickWeapon(input:TicInput) bool
@@ -42,7 +39,7 @@ extend class Session
 		if input.Weapon > 0 and input.Weapon <= 9
 		{
 			weapon = input.Weapon
-			if weapon == 1 and gear.Weapons[8] != 0 and gear.Weapon != 8 { weapon = 8 }
+			if weapon == 1 and gear.Weapons[8] != 0 and !(gear.Weapon == 8 and gear.Strength != 0) { weapon = 8 }
 			if weapon == 3 and self.Commercial and gear.Weapons[9] != 0 and gear.Weapon != 9 { weapon = 9 }
 			if gear.Weapons[weapon] != 0 and weapon != gear.Weapon { gear.PendingWeapon = weapon }
 		}
@@ -115,26 +112,21 @@ extend class Session
 	}
 	fn fireHitscan(action:string)
 	{
+		if action == "A_Punch" or action == "A_Saw" { self.fireMelee(action == "A_Saw"); ret }
 		p = self.Player; gear = self.Gear; info = weaponInfo(self.Catalog,gear.Weapon); range = 2048 * FracUnit
-		count:int64 = 1; spread:int64 = 18; sound = "PISTOL"; melee = action == "A_Punch" or action == "A_Saw"
-		if melee { range = 64 * FracUnit; sound = "SAWFUL" }
+		count:int64 = 1; spread:int64 = 18; sound = "PISTOL"
 		if action == "A_FireShotgun" { count = 7; sound = "SHOTGN" }
 		if action == "A_FireShotgun2" { count = 20; spread = 19; sound = "DSHTGN" }
-		if !melee
-		{
-			if gear.Ammo[info.Ammo] <= 0 { ret }; cost:int64 = 1; if count == 20 { cost = 2 }; gear.Ammo[info.Ammo] -= cost; self.setFlash(info.Flash)
-			if action == "A_FireCGun" { self.setFlash(info.Flash + self.WeaponState - self.Catalog.StateNames["S_CHAIN1"]) }
-		}
+		if gear.Ammo[info.Ammo] <= 0 { ret }; cost:int64 = 1; if count == 20 { cost = 2 }; gear.Ammo[info.Ammo] -= cost; self.setFlash(info.Flash)
+		if action == "A_FireCGun" { self.setFlash(info.Flash + self.WeaponState - self.Catalog.StateNames["S_CHAIN1"]) }
 		hit = self.shotTarget(p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,range,FixedDiv(p.Pitch,160 * FracUnit),-1,true)
-		landed:int64 = 0
 		for pellet = 0; pellet < count; pellet += 1
 		{
-			damage = 5 * (self.random.Play() % 3 + 1); if melee { damage = 2 * (self.random.Play() % 10 + 1); if action == "A_Punch" and gear.Strength != 0 { damage *= 10 } }
-			angle = p.Angle; if count > 1 or self.refire > 0 or melee { angle = Angle(angle + (self.random.Sub() << spread)) }
+			damage = 5 * (self.random.Play() % 3 + 1)
+			angle = p.Angle; if count > 1 or self.refire > 0 { angle = Angle(angle + (self.random.Sub() << spread)) }
 			slope = hit.Slope; if count == 20 { slope += self.random.Sub() << 5 }
-			target = self.lineAttack(p.X,p.Y,p.Z + 32 * FracUnit,angle,range,slope,damage,-1); if target != 0 { landed = target }
+			_ = self.lineAttack(p.X,p.Y,p.Z + 32 * FracUnit,angle,range,slope,damage,-1)
 		}
-		if action == "A_Punch" { if landed != 0 { self.sound("PUNCH",0,0,0) } }
-		else { if action == "A_Saw" and landed != 0 { sound = "SAWHIT" }; self.sound(sound,0,0,0) }
+		self.sound(sound,0,0,0)
 	}
 }

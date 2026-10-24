@@ -104,7 +104,7 @@ fn testLegacySpawnPointMigration(t:test.Tester)
 	actorsStart = r.at; r.at += count * 28 * 8; candidate.loadSchedule(r); mapStart = r.at; r.at = actorsStart
 	for version = [3,4]
 	{
-		legacy = binary.Concat(data[0:playerEnd - 8],data[playerEnd:r.at]); legacy[8] = byte(version); at = r.at; fields:int64 = 26; if version == 4 { fields = 27 }
+		legacy = binary.Concat(data[0:playerEnd - 16],data[playerEnd:r.at]); legacy[8] = byte(version); at = r.at; fields:int64 = 26; if version == 4 { fields = 27 }
 		for i = 0; i < count; i += 1 { legacy = binary.Concat(legacy,data[at:at + fields * 8]); at += 28 * 8 }
 		legacy = binary.Concat(legacy,data[mapStart:len(data) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
 		loaded,e = nightmareLoad(s,legacy); if e != nil { t.fail(e.str()); ret }

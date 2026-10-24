@@ -86,10 +86,10 @@ fn testUnifiedScheduleSave(t:test.Tester)
 		bad = binary.Clone(data); _ = binary.PutU32LE(bad,at + 8,kind); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 		r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); invalid,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"save decoder rejects invalid or duplicate scheduled thinker references")
 	}
-	// Version five has identical entity records but no mixed thinker schedule.
+	// Version five has identical actor records but lacks the lunge flag and schedule.
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
-	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); candidate.loadWorld(r); candidate.loadActors(r); start = r.at; candidate.loadSchedule(r)
-	legacy = binary.Concat(data[0:start],data[r.at:len(data) - 4]); legacy[8] = 5; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); start = r.at; candidate.loadSchedule(r)
+	legacy = binary.Concat(data[0:playerEnd - 8],data[playerEnd:start]); legacy = binary.Concat(legacy,data[r.at:len(data) - 4]); legacy[8] = 5; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
 	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); migrated,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	t.expect(migrated.Session.schedule[0].Kind == engine.ThinkPlayer and migrated.Session.schedule[1].Kind == engine.ThinkSector and migrated.Session.schedule[2].Kind == engine.ThinkActor,"version-five saves retain their previous player/world/actor grouping when no interleaving was recorded")
 }

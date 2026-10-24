@@ -1,0 +1,92 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc binary
+@inc test
+
+fn rulesSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; ret new engine.Session(level,new engine.Tables)
+}
+
+fn testAmmoPreferenceReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_AMMO_REFERENCE"); if !ok { t.skip("run bash tools/check-weapon-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete ammo reference samples"); ret }
+	s = rulesSession(t); if s == nil { ret }; values = [0,1,2,3,40,41]
+	for n = 0; n < 4096; n += 1
+	{
+		s.Gear.Weapon = (n / 2) % 9 + 1; s.Gear.PendingWeapon = 0; s.Commercial = n % 2 != 0; s.initWeapon()
+		for w = 0; w < 9; w += 1 { s.Gear.Weapons[w + 1] = 0; if ((n * 13 & 511) & (1 << w)) != 0 { s.Gear.Weapons[w + 1] = 1 } }
+		for i = 0; i < 4; i += 1 { s.Gear.Ammo[i] = values[(n / (i + 1) + i) % 6] }
+		ready = s.checkWeaponAmmo(); result:int64 = 0; if ready { result = 1 }; lower:int64 = 0; if s.WeaponState == engine.weaponInfo(s.Catalog,s.Gear.Weapon).Down { lower = 1 }
+		actual = [result,s.Gear.PendingWeapon,lower]; parts = strings.Split(rows[n]," ")
+		for i = 0; i < 3; i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("ammo sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"4096 ammo combinations match pinned C firing thresholds, fallback order and lowering")
+}
+
+fn testMeleeReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MELEE_REFERENCE"); if !ok { t.skip("run bash tools/check-weapon-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete melee reference samples"); ret }
+	s = rulesSession(t); if s == nil { ret }; deltas = [0,1,engine.Angle90 / 20,engine.Angle90 / 20 + 1,engine.Angle180,engine.Angle180 + 1,0 - engine.Angle90 / 20,0 - engine.Angle90 / 20 - 1,0xffffffff]
+	for n = 0; n < 4096; n += 1
+	{
+		s.Player.Angle = engine.Angle(n * 123456789); s.Player.JustAttacked = false; s.Gear.Strength = (n / 3) % 2; _ = s.random.Restore((n / 2) % 256,0)
+		desired = engine.Angle(s.Player.Angle + deltas[(n / 7) % 9]); saw = n % 2 != 0
+		damage,angle,range = s.meleeRoll(saw); if (n / 5) % 2 != 0 { s.meleeTurn(desired,saw) }
+		lunge:int64 = 0; if s.Player.JustAttacked { lunge = 1 }; play,misc = s.random.State()
+		actual = [damage,angle,range,s.Player.Angle,lunge,play]; parts = strings.Split(rows[n]," ")
+		for i = 0; i < 6; i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("melee sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"4096 melee actions match pinned C damage, random draws, range, turn response and lunge flags")
+}
+
+fn testMeleeContactAndLungeSave(t:test.Tester)
+{
+	s = rulesSession(t); if s == nil { ret }; s.Gear.Weapon = 8; s.Gear.Weapons[8] = 1
+	enemy = s.spawnActor(s.Catalog.TypeNames["MT_BRUISER"],48 * engine.FracUnit,8 * engine.FracUnit,0); enemy.Health = 10000
+	s.fireMelee(true); sounds = s.TakeSounds(); hit = false; for event = sounds { if event.Name == "SAWHIT" { hit = true } }
+	t.expect(hit and enemy.Health < 10000 and s.Player.JustAttacked,"chainsaw contact damages its target, plays contact audio and queues the lunge")
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Player.JustAttacked,"saving after chainsaw contact retains the pending lunge")
+	// Version seven ends the player record before the new pending-lunge flag.
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r)
+	legacy = binary.Concat(data[0:r.at - 8],data[r.at:len(data) - 4]); legacy[8] = 7; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); migrated,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(!migrated.Session.Player.JustAttacked,"version-seven saves default the absent lunge flag without altering the player record")
+	input = new engine.TicInput; input.Forward = -1; input.Side = 1; input.Turn = 1; input.MouseTurn = engine.Angle90
+	before = s.Player.Angle; s.Player.MomX = 0; s.Player.MomY = 0; s.Player.Input(input,0)
+	t.expect(!s.Player.JustAttacked and s.Player.Angle == before and s.Player.MomX == engine.FixedMul(100 * 2048,s.tables.Cos(before)) and s.Player.MomY == engine.FixedMul(100 * 2048,s.tables.Sin(before)),"the next tick replaces turning, backing and strafing with the original forward lunge")
+	loaded.Session.Player.MomX = 0; loaded.Session.Player.MomY = 0; loaded.Session.Player.Input(input,0)
+	t.expect(loaded.Session.Player.MomX == s.Player.MomX and loaded.Session.Player.MomY == s.Player.MomY,"the restored lunge produces identical movement")
+}
+
+fn testMeleeHitResponse(t:test.Tester)
+{
+	s = rulesSession(t); if s == nil { ret }
+	enemy = s.spawnActor(s.Catalog.TypeNames["MT_BRUISER"],48 * engine.FracUnit,8 * engine.FracUnit,0); enemy.Health = 10000
+	s.fireMelee(false); sounds = s.TakeSounds(); punch = false; for event = sounds { if event.Name == "PUNCH" { punch = true } }
+	t.expect(punch and s.Player.Angle == s.tables.PointAngle(s.Player.X,s.Player.Y,enemy.X,enemy.Y) and !s.Player.JustAttacked,"a landed punch faces its target and sounds without queuing a chainsaw lunge")
+	enemy.X = 192 * engine.FracUnit; s.fireMelee(false); sounds = s.TakeSounds(); t.expect(len(sounds) == 0,"a missed punch stays silent")
+	s.fireMelee(true); sounds = s.TakeSounds(); t.expect(len(sounds) == 1 and sounds[0].Name == "SAWFUL","a missed chainsaw attack plays the full-speed saw sound")
+}
+
+fn testFistSelectionAndAmmoRecovery(t:test.Tester)
+{
+	s = rulesSession(t); if s == nil { ret }; s.Gear.Weapons[8] = 1; input = new engine.TicInput; input.Weapon = 1
+	s.Gear.Weapon = 8; _ = s.tickWeapon(input); t.expect(s.Gear.PendingWeapon == 0,"without berserk the fist key keeps the chainsaw selected")
+	s.Gear.Strength = 1; _ = s.tickWeapon(input); t.expect(s.Gear.PendingWeapon == 1,"berserk permits switching from chainsaw to fists")
+	s.Gear.Weapon = 1; s.Gear.PendingWeapon = 0; _ = s.tickWeapon(input); t.expect(s.Gear.PendingWeapon == 8,"the fist key switches back to the owned chainsaw")
+	for kind = 0; kind < 4; kind += 1
+	{
+		gear = new engine.Inventory; gear.Weapon = 1; gear.Ammo = [0,0,0,0]; for w = 1; w <= 9; w += 1 { gear.Weapons[w] = 1 }
+		_ = gear.GiveAmmo(kind,1,3); preferred = [4,3,6,5]
+		t.expect(gear.PendingWeapon == preferred[kind],"recovering ammo from zero readies the original preferred owned weapon")
+		gear.PendingWeapon = 0; _ = gear.GiveAmmo(kind,1,3); t.expect(gear.PendingWeapon == 0,"additional ammo leaves a deliberately selected weapon alone")
+	}
+}

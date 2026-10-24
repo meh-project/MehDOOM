@@ -1,0 +1,40 @@
+@mod engine
+
+// Punch and chainsaw actions translated from Chocolate Doom 3.1.1 p_pspr.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn meleeRoll(saw:bool) int64,int64,int64
+	{
+		damage = 2 * (self.random.Play() % 10 + 1); if !saw and self.Gear.Strength != 0 { damage *= 10 }
+		angle = Angle(self.Player.Angle + (self.random.Sub() << 18)); range = 64 * FracUnit; if saw { range += 1 }
+		ret damage,angle,range
+	}
+	fn meleeTurn(angle:int64, saw:bool)
+	{
+		p = self.Player
+		if !saw { p.Angle = angle; ret }
+		difference = Angle(angle - p.Angle)
+		if difference > Angle180
+		{
+			if Fixed(difference) < 0 - Angle90 / 20 { p.Angle = Angle(angle + Angle90 / 21) }
+			else { p.Angle = Angle(p.Angle - Angle90 / 20) }
+		}
+		else
+		{
+			if difference > Angle90 / 20 { p.Angle = Angle(angle - Angle90 / 21) }
+			else { p.Angle = Angle(p.Angle + Angle90 / 20) }
+		}
+		p.JustAttacked = true
+	}
+	fn fireMelee(saw:bool)
+	{
+		p = self.Player; damage,angle,range = self.meleeRoll(saw); height = p.Z + PlayerHeight / 2 + 8 * FracUnit
+		aim = self.shotTarget(p.X,p.Y,height,angle,range,FixedDiv(p.Pitch,160 * FracUnit),-1,true)
+		target = self.lineAttack(p.X,p.Y,height,angle,range,aim.Slope,damage,-1)
+		if target == 0 { if saw { self.sound("SAWFUL",0,0,0) }; ret }
+		name = "PUNCH"; if saw { name = "SAWHIT" }; self.sound(name,0,0,0)
+		victim = self.targetInfo(target); self.meleeTurn(self.tables.PointAngle(p.X,p.Y,victim.X,victim.Y),saw)
+	}
+}

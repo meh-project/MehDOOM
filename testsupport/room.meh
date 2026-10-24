@@ -32,7 +32,7 @@ fn Room() engine.Map, engine.Resources, error
 	pnames = bytes(12); _ = binary.PutU32LE(pnames, 0, 1)
 	for i = 0; i < 4; i += 1 { pnames[i + 4] = strbytes("WALL")[i] }
 	textures = bytes(148); _ = binary.PutU32LE(textures, 0, 4)
-	names = ["WALL", "SKY1", "SW1TEST", "SW2TEST"]
+	names = ["WALL", "SKY1", "SW1BRCOM", "SW2BRCOM"]
 	for i = 0; i < 4; i += 1
 	{
 		at = 20 + i * 32; _ = binary.PutU32LE(textures, 4 + i * 4, at)

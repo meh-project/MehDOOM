@@ -265,22 +265,28 @@ class Session
 
 	fn switchTexture(index:int64, repeat:bool)
 	{
-		side = self.level.Sides[index]; names = [side.Top, side.Middle, side.Bottom]
-		for part = 0; part < 3; part += 1
+		side = self.level.Sides[index]; names = [side.Top, side.Middle, side.Bottom]; switches = classicSwitchTextures(self.level.SwitchTier)
+		for i = 0; i < len(switches); i += 1
 		{
-			name = names[part]; if len(name) < 3 { continue }
-			if name[0:3] != "SW1" and name[0:3] != "SW2" { continue }
-			other = "SW2" + name[3:len(name)]; if name[2] == 50 { other = "SW1" + name[3:len(name)] }
-			if len(self.level.TextureHeights) > 0 and self.level.TextureHeights[other] == 0 { continue }
-			self.sectorSound("SWTCHN",self.level.Sides[index].Sector)
-			self.setSideTexture(index, part, other)
-			if repeat
+			for part = 0; part < 3; part += 1
 			{
-				for active = self.buttons { if active.Timer != 0 and active.Side == index { ret } }
-				button = new Button; button.Side = index; button.Part = part; button.Texture = name; button.Timer = 35
-				for i = 0; i < len(self.buttons); i += 1 { if self.buttons[i].Timer == 0 { self.buttons[i] = button; ret } }; append(self.buttons, button)
+				name = names[part]; if name != switches[i] { continue }; other = switches[i ^ 1]
+				if len(self.level.TextureHeights) > 0 and self.level.TextureHeights[other] == 0 { continue }
+				self.switchPressSound(); self.setSideTexture(index,part,other)
+				if repeat
+				{
+					for active = self.buttons { if active.Timer != 0 and active.Side == index { ret } }
+					button = new Button; button.Side = index; button.Part = part; button.Texture = name; button.Timer = 35
+					for slot = 0; slot < len(self.buttons); slot += 1 { if self.buttons[slot].Timer == 0 { self.buttons[slot] = button; ret } }; append(self.buttons,button)
+				}
+				ret
 			}
-			ret
 		}
+	}
+	fn switchPressSound()
+	{
+		// P_ChangeSwitchTexture uses the first button slot's sound origin.
+		if len(self.buttons) > 0 and self.buttons[0].Timer > 0 { self.sectorSound("SWTCHN",self.level.Sides[self.buttons[0].Side].Sector) }
+		else { self.sound("SWTCHN",0,0,0) }
 	}
 }

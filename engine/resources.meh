@@ -142,6 +142,9 @@ class Resources
 
 	fn MapMetadata(level:Map)
 	{
+		level.SwitchTier = 1
+		if self.wad.Find("E3M1") >= 0 or self.wad.Find("E4M1") >= 0 { level.SwitchTier = 2 }
+		if self.wad.Find("MAP01") >= 0 { level.SwitchTier = 3 }
 		level.TextureHeights = new(map[string]int64)
 		for texture = self.Textures { level.TextureHeights[texture.Name] = texture.Height * FracUnit }
 		if len(self.Textures) > 0 { level.TextureHeights["-"] = self.Textures[0].Height * FracUnit; level.TextureHeights[""] = self.Textures[0].Height * FracUnit }

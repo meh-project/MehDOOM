@@ -1,0 +1,63 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn switchCode(names:[]string, name:string) int64
+{
+	for i = 0; i < len(names); i += 1 { if names[i] == name { ret i } }; ret -99
+}
+
+fn testSwitchTextureNames(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SWITCH_TEXTURE_REFERENCE"); if !ok { t.skip("run bash tools/check-switch-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 176 { t.fail("incomplete switch texture names"); ret }; lists = [engine.classicSwitchTextures(1),engine.classicSwitchTextures(2),engine.classicSwitchTextures(3)]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 3 { t.fail("invalid switch name record"); ret }; tier,ok = parseInt(parts[0]); index,valid = parseInt(parts[1]); if !ok or !valid or tier < 1 or tier > 3 or index < 0 or index >= len(lists[tier - 1]) { t.fail("invalid switch name index"); ret }
+		if lists[tier - 1][index] != parts[2] { t.fail("classic switch names/order differ from C"); ret }
+	}
+	t.expect(len(lists[0]) == 38 and len(lists[1]) == 58 and len(lists[2]) == 80,"all 176 eligible names and their order match the three original game tiers")
+}
+
+fn testSwitchReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SWITCH_REFERENCE"); if !ok { t.skip("run bash tools/check-switch-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete switch reference"); ret }
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; names = engine.classicSwitchTextures(3); if len(names) != 80 { t.fail("incomplete classic switch table"); ret }; append(names,"SW1FAKE")
+	for name = names { level.TextureHeights[name] = 128 * engine.FracUnit }; level.TextureHeights["SW2FAKE"] = 128 * engine.FracUnit; s = new engine.Session(level,new engine.Tables)
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 15 { t.fail("invalid switch columns"); ret }; expected = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid switch integer"); ret }; append(expected,value) }
+		level.SwitchTier = n / 257 % 3 + 1; s.buttons = new([]engine.Button); s.Sounds = new([]engine.SoundEvent)
+		for side = 0; side < 2; side += 1
+		{
+			textures = new([]string); for part = 0; part < 3; part += 1 { append(textures,names[(n * (side + 3) + n / (part + 1) + part * 17 + side * 11) % 81]) }; if n % 97 == 0 { textures = [names[79],names[0],names[1]] }
+			wall = level.Sides[side]; wall.Top = textures[0]; wall.Middle = textures[1]; wall.Bottom = textures[2]; level.Sides[side] = wall
+		}
+		previous = n / 23 % 3; if previous != 0 { b = new engine.Button; b.Side = previous - 1; b.Part = n % 3; b.Texture = names[0]; b.Timer = 17; append(s.buttons,b) }
+		side = n / 13 % 2; s.switchTexture(side,n / 17 % 2 != 0); wall = level.Sides[side]; sounds = s.TakeSounds(); origin:int64 = 0; if len(sounds) > 0 { origin = sounds[0].Origin }
+		actual = [n,switchCode(names,wall.Top),switchCode(names,wall.Middle),switchCode(names,wall.Bottom),len(sounds),origin,len(s.buttons)]
+		for slot = 0; slot < 2; slot += 1 { if slot < len(s.buttons) { b = s.buttons[slot]; for value = [b.Side,b.Part,switchCode(names,b.Texture),b.Timer] { append(actual,value) } } else { for value = [-1,0,0,0] { append(actual,value) } } }
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("switch case {} field {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+	}
+	t.expect(true,"8192 C cases match all 40 pairs, game tiers, pair-before-part priority, unrecognised prefixes, first-slot press origins, repeated presses and button timer/texture retention")
+}
+
+fn testSwitchMetadataAndSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; level.SwitchTier = 3; copy = level.CopyWorld(); t.expect(copy.SwitchTier == 3,"world copies retain immutable switch eligibility")
+	s = new engine.Session(level,new engine.Tables); side = level.Sides[0]; side.Top = "SW1BRCOM"; level.Sides[0] = side; s.switchTexture(0,true)
+	for tick = 0; tick < 9; tick += 1 { _ = s.Tick(new engine.TicInput) }; map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	s.switchTexture(0,true); loaded.Session.switchTexture(0,true)
+	for tick = 0; tick < 40; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second) and s.level.Sides[0].Top == "SW1BRCOM","a repeated press after loading retains the original reset texture and remaining countdown")
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { ret }; wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources.MapMetadata(level)
+	tier:int64 = 1; if game.Episodes > 1 { tier = 2 }; if game.Commercial { tier = 3 }; t.expect(level.SwitchTier == tier,"IWAD metadata selects the original switch tier")
+	for name = engine.classicSwitchTextures(tier) { if level.TextureHeights[name] == 0 { t.fail("IWAD lacks eligible switch texture " + name); ret } }; t.expect(true,"all eligible classic switch textures exist in the IWAD")
+}

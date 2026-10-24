@@ -26,6 +26,10 @@ save/load, including migration of older saves.
 Manual doors, tagged door switches and crossing-triggered doors update the
 world through stable sector thinker indices. Mouse turning and optional vertical
 free look, a DOOM-style main menu and persistent settings are available.
+Switches use the original 40 texture pairs and game tiers, searching pair order
+before wall-part order. All 176 eligible names and 8,192 activation cases match
+C, including unrecognised prefixes, first-button-slot press origins and repeated
+presses that retain their original reset texture and countdown across saves.
 Normal and secret exit switches and walkover exits advance using the
 original campaign routes, including returns from secret levels.
 Intermissions show the original map backgrounds, animated statistics, elapsed
@@ -469,6 +473,7 @@ bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
 bash tools/check-door-reference.sh
 bash tools/check-door-use-reference.sh
+bash tools/check-switch-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh

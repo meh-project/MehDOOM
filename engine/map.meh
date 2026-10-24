@@ -51,7 +51,8 @@ class Map
 	BlockX:int64; BlockY:int64; BlockWidth:int64; BlockHeight:int64
 	Blocks:[][]int64
 	TextureHeights:map[string]int64 // Immutable fixed-point resource metadata.
-	fn init() { self.TextureHeights = new(map[string]int64) }
+	SwitchTier:int64 // Shareware (1), registered/retail (2), or DOOM II (3).
+	fn init() { self.TextureHeights = new(map[string]int64); self.SwitchTier = 2 }
 
 	// CopyWorld copies mutable world records while sharing immutable geometry.
 	fn CopyWorld() Map
@@ -60,7 +61,7 @@ class Map
 		out.Sides = self.Sides[0:len(self.Sides)]; out.Lines = self.Lines[0:len(self.Lines)]; out.Sectors = self.Sectors[0:len(self.Sectors)]
 		out.Segs = self.Segs; out.Subsectors = self.Subsectors; out.Nodes = self.Nodes; out.Reject = self.Reject
 		out.BlockX = self.BlockX; out.BlockY = self.BlockY; out.BlockWidth = self.BlockWidth; out.BlockHeight = self.BlockHeight; out.Blocks = self.Blocks
-		out.TextureHeights = self.TextureHeights
+		out.TextureHeights = self.TextureHeights; out.SwitchTier = self.SwitchTier
 		ret out
 	}
 }

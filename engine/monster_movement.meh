@@ -27,7 +27,7 @@ extend class Session
 		{
 			door = self.doors[active - 1]; if door.Direction == -1 { door.Direction = 1 }; ret true
 		}
-		_ = self.startDoor(sector,0,2 * FracUnit); ret true
+		_ = self.startManualDoor(sector,0,2 * FracUnit); ret true
 	}
 	fn finishActorWalk(actor:Actor, check:MoveCheck) bool
 	{

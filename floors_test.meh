@@ -8,7 +8,7 @@ fn liftRoom(t:test.Tester, special:int64) engine.Map, engine.Resources, engine.S
 	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil,nil,nil }
 	sector = level.Sectors[1]; sector.Floor = 64 * engine.FracUnit; sector.Ceiling = 192 * engine.FracUnit; sector.Tag = 42; level.Sectors[1] = sector
 	line = level.Lines[6]; line.Special = special; line.Tag = 42; level.Lines[6] = line
-	side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+	side = level.Sides[line.Front]; side.Top = "SW1BRCOM"; level.Sides[line.Front] = side
 	session = new engine.Session(level, new engine.Tables); ret level,resources,session
 }
 
@@ -19,7 +19,7 @@ fn testLiftCycle(t:test.Tester)
 		level, resources, session = liftRoom(t, special); if session == nil { ret }
 		input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
 		speed = 4 * engine.FracUnit; if special >= 122 { speed = 8 * engine.FracUnit }
-		t.expect(level.Sectors[1].Floor == 64 * engine.FracUnit - speed and level.Sides[level.Lines[6].Front].Top == "SW2TEST", "using a lift switch lowers the tagged platform at the correct speed")
+		t.expect(level.Sectors[1].Floor == 64 * engine.FracUnit - speed and level.Sides[level.Lines[6].Front].Top == "SW2BRCOM", "using a lift switch lowers the tagged platform at the correct speed")
 		id = session.sectorFloor[1]; _ = session.Tick(input); t.expect(session.sectorFloor[1] == id and len(session.floors) == 1, "held use cannot create duplicate platform thinkers")
 		for session.floors[0].Direction < 0 { _ = session.Tick(new engine.TicInput) }
 		t.expect(level.Sectors[1].Floor == 0 and session.floors[0].Timer == 105, "lift reaches the lowest neighbour and waits three seconds")
@@ -35,7 +35,7 @@ fn testLiftCycle(t:test.Tester)
 		t.expect(p.Z == 64 * engine.FracUnit and session.sectorFloor[1] == 0, "lift returns to its starting height and releases sector ownership")
 		_ = session.Tick(new engine.TicInput); t.expect(p.ViewZ == p.Z + 41 * engine.FracUnit, "standing camera follows the lift without a landing bob")
 		line = level.Lines[6]; repeat = special == 62 or special == 123
-		t.expect((line.Special != 0) == repeat and (level.Sides[line.Front].Top == "SW1TEST") == repeat, "repeat buttons restore their texture; one-shot switches stay consumed")
+		t.expect((line.Special != 0) == repeat and (level.Sides[line.Front].Top == "SW1BRCOM") == repeat, "repeat buttons restore their texture; one-shot switches stay consumed")
 	}
 }
 

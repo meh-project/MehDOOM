@@ -82,17 +82,17 @@ fn testDoorSwitch(t:test.Tester)
 	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
 	line = level.Lines[6]; line.Special = 63; line.Tag = 42; level.Lines[6] = line
 	sector = level.Sectors[1]; sector.Tag = 42; level.Sectors[1] = sector
-	side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+	side = level.Sides[line.Front]; side.Top = "SW1BRCOM"; level.Sides[line.Front] = side
 	session = new engine.Session(level, new engine.Tables)
 	renderer, e = new engine.Renderer(level, resources, "SKY1"); if e != nil { t.fail(e.str()); ret }
 	input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
-	t.expect(level.Sectors[1].Ceiling == 2 * engine.FracUnit and level.Sides[line.Front].Top == "SW2TEST", "tagged door switch changes its texture and starts the door")
+	t.expect(level.Sectors[1].Ceiling == 2 * engine.FracUnit and level.Sides[line.Front].Top == "SW2BRCOM", "tagged door switch changes its texture and starts the door")
 	e = renderer.Render(session.Player.Camera()); if e != nil { t.fail(e.str()); ret }
-	t.expect(renderer.sides[line.Front].Top.Name == "SW2TEST", "renderer refreshes a changed switch texture")
+	t.expect(renderer.sides[line.Front].Top.Name == "SW2BRCOM", "renderer refreshes a changed switch texture")
 	for i = 0; i < 35; i += 1 { _ = session.Tick(new engine.TicInput) }
-	t.expect(level.Sides[line.Front].Top == "SW1TEST", "repeatable switch restores its texture after one second")
+	t.expect(level.Sides[line.Front].Top == "SW1BRCOM", "repeatable switch restores its texture after one second")
 	e = renderer.Render(session.Player.Camera()); if e != nil { t.fail(e.str()); ret }
-	t.expect(renderer.sides[line.Front].Top.Name == "SW1TEST", "renderer refreshes the restored button texture")
+	t.expect(renderer.sides[line.Front].Top.Name == "SW1BRCOM", "renderer refreshes the restored button texture")
 }
 
 fn testBusyDoorTriggerConsumption(t:test.Tester)
@@ -179,14 +179,14 @@ fn testExitSpecials(t:test.Tester)
 	{
 		level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
 		line = level.Lines[6]; line.Special = special; level.Lines[6] = line
-		side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+		side = level.Sides[line.Front]; side.Top = "SW1BRCOM"; level.Sides[line.Front] = side
 		session = new engine.Session(level, new engine.Tables); crossed = special == 52 or special == 124
 		t.expect(!session.activate(6, !crossed) and session.Exit == 0, "exit requires the correct activation type")
 		if crossed { _ = session.activate(6, true) }
 		else { input = new engine.TicInput; input.Use = true; _ = session.Tick(input) }
 		expected:int64 = 1; if special == 51 or special == 124 { expected = 2 }
 		t.expect(session.Exit == expected, "normal and secret exits request the correct transition")
-		if !crossed { t.expect(level.Lines[6].Special == 0 and level.Sides[line.Front].Top == "SW2TEST", "exit button changes texture and consumes its special") }
+		if !crossed { t.expect(level.Lines[6].Special == 0 and level.Sides[line.Front].Top == "SW2BRCOM", "exit button changes texture and consumes its special") }
 		time = session.Time; _ = session.Tick(new engine.TicInput)
 		t.expect(session.Time == time and !session.activate(6, crossed), "completed session stops simulating and cannot exit twice")
 	}

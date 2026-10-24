@@ -55,6 +55,9 @@ Lighting intensity, timing and random-state progression match 2,400 pinned C
 samples; all effect timers and scrolling offsets survive save/load.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
 facing and apply the original 18-tick arrival pause, with animated teleport fog.
+Teleport destination order, arrival state, fog positions and sounds match 8,192
+C cases for players and monsters. Fog retains explicit world height zero even
+when its forward offset crosses into a neighbouring sector with a lower floor.
 Door use matches 8,192 C cases across manual/tagged locks, card/skull combinations,
 active door states, open-only thinker replacement and timer preservation. Locked
 doors show the original door/object messages and use the global failure-sound
@@ -509,6 +512,7 @@ bash tools/check-tracer-reference.sh
 bash tools/check-brain-reference.sh
 bash tools/check-boss-death-reference.sh
 bash tools/check-telefrag-reference.sh
+bash tools/check-teleport-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-vile-fire-reference.sh
 bash tools/check-monster-spawn-reference.sh

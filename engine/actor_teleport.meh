@@ -61,12 +61,12 @@ extend class Session
 			{
 				if thing.Type != 14 or !self.thingAllowed(thing) or self.level.SubsectorSector(self.level.SubsectorAt(thing.X,thing.Y)) != sector { continue }
 				if !self.teleportSpot(thing.X,thing.Y,actor.Radius,actor.ID) { ret false }
-				fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],actor.X,actor.Y,actor.Z); self.actorSound(fog,"TELEPT")
+				self.teleportFog(actor.X,actor.Y,actor.Z)
 				actor.X = thing.X; actor.Y = thing.Y; actor.Floor = self.level.Sectors[sector].Floor; actor.Z = actor.Floor
 				actor.Ceiling = self.level.Sectors[sector].Ceiling
 				self.linkActor(actor)
 				actor.Angle = Angle((thing.Angle / 45) * (Angle90 / 2)); actor.MomX = 0; actor.MomY = 0; actor.MomZ = 0
-				fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],actor.X + 20 * self.tables.Cos(actor.Angle),actor.Y + 20 * self.tables.Sin(actor.Angle),actor.Z); self.actorSound(fog,"TELEPT"); ret true
+				self.teleportFog(actor.X + 20 * self.tables.Cos(actor.Angle),actor.Y + 20 * self.tables.Sin(actor.Angle),actor.Z); ret true
 			}
 		}
 		ret false

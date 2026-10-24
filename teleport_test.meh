@@ -99,3 +99,20 @@ fn testCampaignTeleports(t:test.Tester)
 	}
 	t.expect(checked > 0,"exercise campaign teleport destinations")
 }
+
+fn testTeleportFogAcrossFloorBoundary(t:test.Tester)
+{
+	for player = [true,false]
+	{
+		level,s = teleportRoom(t,97); if s == nil { ret }; world = level.Sectors[0]; world.Floor = -64 * engine.FracUnit; level.Sectors[0] = world
+		thing = level.Things[1]; thing.X = 8 * engine.FracUnit; thing.Y = 64 * engine.FracUnit; thing.Angle = 180; level.Things[1] = thing; s = new engine.Session(level,new engine.Tables)
+		actor:engine.Actor
+		if player { s.Player.X = -128 * engine.FracUnit; s.Player.Y = 0; s.Player.Z = 0 }
+		else { s.Player.X = -224 * engine.FracUnit; s.Player.Y = -224 * engine.FracUnit; actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,0,0); actor.Z = 0 }
+		base = len(s.Actors); moved = false; if player { moved = s.teleport(42) } else { moved = s.teleportActor(actor,42) }
+		if !moved or len(s.Actors) != base + 2 { t.fail("teleport fixture must create source and arrival fog"); ret }
+		first = s.Actors[base]; second = s.Actors[base + 1]
+		t.expect(second.X < 0 and level.SubsectorSector(level.SubsectorAt(second.X,second.Y)) == 0,"arrival fog's forward offset crosses into the lower neighbouring sector")
+		t.expect(first.Z == 0 and second.Z == 0,"player and monster fog retain zero world height above lower source and neighbouring floors")
+	}
+}

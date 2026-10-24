@@ -6,6 +6,11 @@
 
 extend class Session
 {
+	fn teleportFog(x:int64, y:int64, z:int64)
+	{
+		fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],Fixed(x),Fixed(y),Fixed(z)); fog.Z = Fixed(z)
+		self.actorSound(fog,"TELEPT")
+	}
 	fn crossLine(index:int64, side:int64) bool
 	{
 		line = self.level.Lines[index]
@@ -30,12 +35,12 @@ extend class Session
 				if self.level.SubsectorSector(self.level.SubsectorAt(thing.X,thing.Y)) != sector { continue }
 				if !self.teleportSpot(thing.X,thing.Y,self.Player.Radius,-1) { ret false }
 				world = self.level.Sectors[sector]; p = self.Player
-				fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],p.X,p.Y,p.Z); self.actorSound(fog,"TELEPT")
+				self.teleportFog(p.X,p.Y,p.Z)
 				p.X = thing.X; p.Y = thing.Y; p.Floor = world.Floor; p.Ceiling = world.Ceiling; p.Z = p.Floor
 				self.collision.blocks.Link(-1,p.X,p.Y,0)
 				p.ViewZ = p.Z + p.ViewHeight; p.Angle = Angle((thing.Angle / 45) * (Angle90 / 2))
 				p.MomX = 0; p.MomY = 0; p.MomZ = 0; p.Reaction = 18
-				fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],p.X + 20 * self.tables.Cos(p.Angle),p.Y + 20 * self.tables.Sin(p.Angle),p.Z); self.actorSound(fog,"TELEPT")
+				self.teleportFog(p.X + 20 * self.tables.Cos(p.Angle),p.Y + 20 * self.tables.Sin(p.Angle),p.Z)
 				self.teleported = true; ret true
 			}
 		}

@@ -38,6 +38,10 @@ Single-player kill totals include monster infighting.
 The original episode stories and artwork, episode-three bunny scroll, DOOM II
 mid-campaign and secret-level stories, and interactive cast ending are implemented.
 Finales use the original text, backgrounds, sprite states, music and sound effects.
+Cast walk, attack and death timing, attack alternation, repeated input and sounds
+match 32,768 C states. All seventeen names and type order match the original;
+labels retain its centring for odd and even widths. Zero-duration cast frames
+advance on the next tick instead of receiving the pause for indefinite frames.
 Normal and fast lifts, cycling platforms, platform stop/restart triggers,
 raised/lowered floors and stair builders are implemented. Grounded players ride
 moving floors; obstructed lifts reverse. Door and floor thinkers share their
@@ -339,7 +343,8 @@ Use E on an exit switch to finish the map. During intermission, press Enter,
 E, Space or left-click to finish the statistics count-up; press again to proceed
 to the next-map screen. It advances automatically, or another press skips the wait.
 The same controls reveal story text and proceed to the next story/art stage.
-In the DOOM II cast ending, they play the current monster's death animation.
+In the DOOM II cast ending, gameplay keys also play the current monster's death
+animation; repeated input during a death does not restart it.
 Escape opens the menu during intermissions and finales.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
@@ -512,6 +517,7 @@ bash tools/check-melt-reference.sh
 bash tools/check-intermission-animation-reference.sh
 bash tools/check-intermission-count-reference.sh
 bash tools/check-intermission-marker-reference.sh
+bash tools/check-cast-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh

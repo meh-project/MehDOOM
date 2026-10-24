@@ -24,6 +24,7 @@ class Finale
 		self.Script = script; self.catalog = catalog; self.Frame = new engine.Framebuffer; self.text = strings.ToUpper(script.Text)
 	}
 	fn MusicTrack() string { if self.stage == 2 { ret "EVIL" }; if self.stage == 1 and self.Script.Bunny { ret "BUNNY" }; ret self.Script.Music }
+	fn AcceptsInput(event:window.Event) bool { ret (self.stage == 2 and event.Kind == window.KeyDown) or advancePressed(event) }
 	fn Advance() string
 	{
 		if self.stage == 2 { ret self.cast.Kill() }

@@ -18,7 +18,7 @@ class CastShow
 		self.setState(self.kind().See)
 	}
 	fn kind() engine.ActorType { ret self.catalog.Types[self.catalog.TypeNames[self.types[self.Index]]] }
-	fn setState(state:int64) { self.State = state; self.tics = self.catalog.States[state].Tics; if self.tics < 1 { self.tics = 15 } }
+	fn setState(state:int64) { self.State = state; self.tics = self.catalog.States[state].Tics; if self.tics == -1 { self.tics = 15 } }
 	fn Kill() string
 	{
 		if self.Dead { ret "" }; self.Dead = true; self.frames = 0; self.attacking = false; self.setState(self.kind().Death); ret self.kind().DeathSound
@@ -45,7 +45,7 @@ class CastShow
 		frame.Clear(0); background,e = resources.Patch("BOSSBACK"); if e != nil { ret e }; frame.DrawPatch(background,(320 - background.Width) / 2 + background.Left,background.Top)
 		name = engine.CastName(self.Index); width:int64 = 0
 		for i = 0; i < len(name); i += 1 { if name[i] == 32 { width += 4; continue }; glyph,e = resources.Patch("STCFN0" + int(name[i]).str()); if e != nil { ret e }; width += glyph.Width }
-		e = DrawText(frame,resources,name,(320 - width) / 2,180); if e != nil { ret e }
+		e = DrawText(frame,resources,name,160 - width / 2,180); if e != nil { ret e }
 		state = self.catalog.States[self.State]; sprite,e = resources.Sprite(state.Sprite,state.Frame,1); if e != nil { ret e }; patch,e = resources.Patch(sprite.Name); if e != nil { ret e }
 		if sprite.Flip { frame.DrawPatchFlipped(patch,160,170) } else { frame.DrawPatch(patch,160,170) }; ret nil
 	}

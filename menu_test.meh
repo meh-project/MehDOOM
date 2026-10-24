@@ -215,6 +215,18 @@ fn testSoundPreferenceTiming(t:test.Tester)
 	t.expect(e == nil and preview.session.SoundVolume == 127 and misc == 2,"volume changes affect sound eligibility immediately")
 }
 
+fn testIWADCastKeyboard(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set a DOOM II IWAD for cast keyboard input"); ret }; wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; if !game.Commercial { t.skip("DOOM II cast input"); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel("MAP01"); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	preview.Menu.HasGame = true; preview.Menu.Screen = app.MenuClosed; preview.finale = new app.Finale(engine.FinaleFor(game,"MAP30",""),preview.session.Catalog); _ = preview.finale.Advance(); _ = preview.finale.Advance()
+	changed,e = preview.Handle(menuKey(13)); t.expect(e == nil and changed and preview.finale.cast.Dead,"ordinary gameplay keys trigger cast deaths through the finale input path")
+	_ = preview.TakeSounds(); repeat = menuKey(13); repeat.Repeat = true; changed,e = preview.Handle(repeat)
+	t.expect(e == nil and preview.finale.cast.Dead and len(preview.TakeSounds()) == 0,"repeated cast input during a death does not replay its sound")
+	preview.finale.cast = new app.CastShow(preview.session.Catalog); changed,e = preview.Handle(menuKey(53))
+	t.expect(e == nil and preview.Menu.Screen == app.MenuMain and !preview.finale.cast.Dead,"Escape retains menu priority over the cast responder")
+}
+
 fn testEpisodeAndSkillSelection(t:test.Tester)
 {
 	menu = new app.Menu(new app.Settings); menu.Episodes = 4

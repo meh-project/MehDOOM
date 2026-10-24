@@ -122,7 +122,7 @@ class Preview
 		}
 		if self.finale != nil
 		{
-			if advancePressed(event)
+			if self.finale.AcceptsInput(event)
 			{
 				name = self.finale.Advance(); if name != "" { self.menuSound(name) }
 				if self.finale.Done { ret self.finishFinale() }; ret self.redraw()

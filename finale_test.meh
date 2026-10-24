@@ -62,3 +62,11 @@ fn testIWADFinales(t:test.Tester)
 		t.expect(cast.Index == (index + 1) % 17,"cast member animates, attacks and dies with valid sprites and sound effects")
 	}
 }
+
+fn testCastZeroDurationFrame(t:test.Tester)
+{
+	catalog = new engine.ActorCatalog; cast = new app.CastShow(catalog); cast.Index = 10
+	cast.setState(catalog.StateNames["S_PAIN_ATK3"]); cast.tics = 1; cast.frames = 13; cast.attacking = true
+	_ = cast.Tick(); t.expect(cast.State == catalog.StateNames["S_PAIN_ATK4"] and cast.tics == 0,"cast attacks retain a zero-duration frame instead of inserting an indefinite-frame pause")
+	_ = cast.Tick(); t.expect(cast.State == catalog.Types[catalog.TypeNames["MT_PAIN"]].See and !cast.attacking and cast.frames == 0,"the next cast tick leaves the zero-duration attack and resumes walking")
+}

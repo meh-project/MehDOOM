@@ -88,6 +88,13 @@ class Renderer
 		self.ceilingClip = integers(width,-1); self.floorClip = integers(width,200); self.solid = bytes(width)
 		self.planes = new([]Visplane); self.masked = new([]MaskedWall); ret nil
 	}
+	// SetFieldOfView changes world projection while keeping overlay artwork proportioned.
+	fn SetFieldOfView(degrees:int64) error
+	{
+		if degrees < 90 or degrees > 120 { ret error("field of view must be between 90 and 120 degrees") }
+		if degrees != self.Projection.FieldOfView { self.Projection.SetFieldOfView(degrees); self.centerY = -1 }
+		ret nil
+	}
 	// Render replaces the reusable indexed frame from a fixed-point viewpoint.
 	fn Render(view:Camera) error
 	{
@@ -98,15 +105,15 @@ class Renderer
 		if centre != self.centerY
 		{
 			self.centerY = centre
-			for y = 0; y < 200; y += 1 { self.Projection.YSlope[y] = FixedDiv(160 * FracUnit, absolute((y - centre) * FracUnit + FracUnit / 2)) }
+			for y = 0; y < 200; y += 1 { self.Projection.YSlope[y] = FixedDiv(self.Projection.FocalLength, absolute((y - centre) * FracUnit + FracUnit / 2)) }
 		}
 		self.Frame.Clear(0); self.planeCount = 0; self.maskedCount = 0
 		for pixel = 0; pixel < len(self.Depth); pixel += 1 { self.Depth[pixel] = 0 }
 		self.VisitedSubsectors = 0; self.DrawnRanges = 0
 		for x = 0; x < self.Frame.Width; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = 200; self.solid[x] = 0 }
 		for y = 0; y < 200; y += 1 { self.cachedHeight[y] = -1 }
-		self.baseXScale = FixedDiv(self.Projection.Tables.Cos(view.Angle - Angle90), 160 * FracUnit)
-		self.baseYScale = -FixedDiv(self.Projection.Tables.Sin(view.Angle - Angle90), 160 * FracUnit)
+		self.baseXScale = FixedDiv(self.Projection.Tables.Cos(view.Angle - Angle90), self.Projection.FocalLength)
+		self.baseYScale = -FixedDiv(self.Projection.Tables.Sin(view.Angle - Angle90), self.Projection.FocalLength)
 		self.stack[0] = len(self.level.Nodes) - 1
 		if len(self.level.Nodes) == 0 { self.stack[0] = 32768 }
 		count:int64 = 1

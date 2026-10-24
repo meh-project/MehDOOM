@@ -84,7 +84,7 @@ class Menu
 	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = ""; self.EditingSave = false; self.NamedSave = false }
 	fn count() int64
 	{
-		if self.Screen == MenuSettings { ret 12 }
+		if self.Screen == MenuSettings { ret 13 }
 		if self.Screen == MenuEpisode { ret self.Episodes }
 		if self.Screen == MenuSkill { ret 5 }
 		if self.Screen == MenuSave or self.Screen == MenuLoad { ret 7 }
@@ -229,7 +229,7 @@ class Menu
 		}
 		if self.Screen == MenuSettings
 		{
-			if self.Selected == 11 { self.Open(); ret ActionNone }
+			if self.Selected == 12 { self.Open(); ret ActionNone }
 			if self.Selected == 0 { self.Config.FreeLook = !self.Config.FreeLook }
 			if self.Selected == 1 { self.Config.InvertMouse = !self.Config.InvertMouse }
 			if self.Selected == 2
@@ -244,6 +244,7 @@ class Menu
 			if self.Selected == 8 { self.Config.ShowMessages = !self.Config.ShowMessages }
 			if self.Selected == 9 { self.Config.Gamma = (self.Config.Gamma + direction + 5) % 5 }
 			if self.Selected == 10 { self.Config.Widescreen = !self.Config.Widescreen }
+			if self.Selected == 11 { value = self.Config.FieldOfView + direction * 5; if value < 90 { value = 90 }; if value > 120 { value = 120 }; self.Config.FieldOfView = value }
 			ret ActionSetting
 		}
 		row = self.Selected
@@ -288,8 +289,8 @@ class Menu
 		if self.Screen == MenuSettings
 		{
 			patch, e = resources.Patch("M_OPTTTL"); if e != nil { ret e }; self.Frame.DrawPatch(patch, 160 - patch.Width / 2, 10)
-			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "MESSAGES", "GAMMA", "WIDESCREEN", "BACK"]
-			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10",toggleText(self.Config.ShowMessages),self.Config.Gamma.str() + "/4",toggleText(self.Config.Widescreen), ""]
+			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "MESSAGES", "GAMMA", "WIDESCREEN", "FIELD OF VIEW", "BACK"]
+			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10",toggleText(self.Config.ShowMessages),self.Config.Gamma.str() + "/4",toggleText(self.Config.Widescreen),self.Config.FieldOfView.str(), ""]
 			for i = 0; i < 8; i += 1
 			{
 				row = i + self.Scroll

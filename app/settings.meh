@@ -12,14 +12,15 @@ class Settings
 	ShowFPS:bool
 	Fullscreen:bool
 	Widescreen:bool
+	FieldOfView:int64
 	Sensitivity:int64
 	SoundVolume:int64
 	MusicVolume:int64
 	ShowMessages:bool; Gamma:int64
-	fn init() { self.FreeLook = true; self.ShowMessages = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5 }
+	fn init() { self.FreeLook = true; self.ShowMessages = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5; self.FieldOfView = 90 }
 	fn Encode() string
 	{
-		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen))
+		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\nfield_of_view {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen),self.FieldOfView)
 	}
 	fn Save(path:string) error
 	{
@@ -50,6 +51,7 @@ fn ParseSettings(data:string) Settings, error
 		if parts[0] == "sound_volume" { if value < 0 or value > 10 { ret nil,error("sound volume must be between 0 and 10") }; out.SoundVolume = value; continue }
 		if parts[0] == "music_volume" { if value < 0 or value > 10 { ret nil,error("music volume must be between 0 and 10") }; out.MusicVolume = value; continue }
 		if parts[0] == "gamma" { if value < 0 or value > 4 { ret nil,error("gamma must be between 0 and 4") }; out.Gamma = value; continue }
+		if parts[0] == "field_of_view" { if value < 90 or value > 120 { ret nil,error("field of view must be between 90 and 120 degrees") }; out.FieldOfView = value; continue }
 		if parts[0] == "sensitivity"
 		{
 			if value < 1 or value > 20 { ret nil, error("mouse sensitivity must be between 1 and 20") }; out.Sensitivity = value; continue

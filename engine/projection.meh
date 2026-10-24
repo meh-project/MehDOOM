@@ -16,13 +16,15 @@ class Projection
 	ZLight:[]int64
 	ClipAngle:int64
 	Width:int64
+	FieldOfView:int64
+	FocalLength:int64
 
 	fn init()
 	{
 		self.Tables = new Tables
 		self.AngleToX = integers(4096,0); self.YSlope = integers(200,0)
 		self.ScaleLight = integers(16 * 48, 0); self.ZLight = integers(16 * 128, 0)
-		self.SetWidth(320)
+		self.FieldOfView = 90; self.FocalLength = 160 * FracUnit; self.SetWidth(320)
 		for y = 0; y < 200; y += 1
 		{
 			dy = absolute((y - 100) * FracUnit + FracUnit / 2)
@@ -39,10 +41,22 @@ class Projection
 			}
 		}
 	}
+	// Field of view is measured horizontally at the classic 4:3 aspect ratio.
+	fn SetFieldOfView(degrees:int64)
+	{
+		self.FieldOfView = clamp(degrees,90,120); self.FocalLength = 160 * FracUnit
+		if self.FieldOfView != 90
+		{
+			index = 2048 + self.FieldOfView * 8192 / 720
+			self.FocalLength = FixedMul(160 * FracUnit,FixedDiv(self.Tables.Tangent[3072],self.Tables.Tangent[index]))
+		}
+		self.SetWidth(self.Width)
+		for y = 0; y < 200; y += 1 { self.YSlope[y] = FixedDiv(self.FocalLength,absolute((y - 100) * FracUnit + FracUnit / 2)) }
+	}
 	fn SetWidth(width:int64)
 	{
 		self.Width = width; self.XToAngle = integers(width + 1,0); self.DistanceScale = integers(width,0)
-		focal = FixedDiv(160 * FracUnit,self.Tables.Tangent[3072]); limit = FixedDiv(width * FracUnit,160 * FracUnit)
+		focal = FixedDiv(self.FocalLength,self.Tables.Tangent[3072]); limit = FixedDiv(width * FracUnit,self.FocalLength)
 		for i = 0; i < 4096; i += 1
 		{
 			tangent = self.Tables.Tangent[i]; x:int64 = 0
@@ -70,7 +84,7 @@ class Projection
 	{
 		a = Angle(Angle90 + visAngle - viewAngle)
 		b = Angle(Angle90 + visAngle - normal)
-		num = FixedMul(160 * FracUnit, self.Tables.Sin(b))
+		num = FixedMul(self.FocalLength, self.Tables.Sin(b))
 		den = FixedMul(distance, self.Tables.Sin(a))
 		if den > (num >> 16) { ret clamp(FixedDiv(num, den), 256, 64 * FracUnit) }
 		ret 64 * FracUnit

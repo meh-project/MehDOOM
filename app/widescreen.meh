@@ -22,6 +22,10 @@ extend class Preview
 		self.sceneWidth = size.SceneWidth; self.sceneHeight = size.SceneHeight
 		if width != self.viewportWidth { self.viewportWidth = width; self.hasPresented = false; self.wipe = nil; layoutChanged = true }
 		worldChanged = self.world.Frame.Width != width; if worldChanged { e = self.world.SetWidth(width); if e != nil { ret false,e } }
+		if self.world.Projection.FieldOfView != self.Settings.FieldOfView
+		{
+			e = self.world.SetFieldOfView(self.Settings.FieldOfView); if e != nil { ret false,e }; worldChanged = true
+		}
 		aspect = float64(width) / 240.0; self.viewWidth = size.SceneWidth
 		if self.viewWidth > size.SceneHeight * aspect { self.viewWidth = size.SceneHeight * aspect }
 		self.viewHeight = self.viewWidth / aspect; self.viewLeft = (size.SceneWidth - self.viewWidth) / 2.0; self.viewTop = (size.SceneHeight - self.viewHeight) / 2.0

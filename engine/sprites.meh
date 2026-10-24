@@ -43,12 +43,12 @@ extend class Renderer
 		dx = actor.X - view.X; dy = actor.Y - view.Y
 		forward = FixedMul(dx,tables.Cos(view.Angle)) + FixedMul(dy,tables.Sin(view.Angle)); if forward < 4 * FracUnit { ret nil }
 		side = FixedMul(dx,tables.Sin(view.Angle)) - FixedMul(dy,tables.Cos(view.Angle))
-		if absolute(side) > forward * (self.Frame.Width / 160 + 2) { ret nil }
+		if absolute(side) > forward * (self.Frame.Width * FracUnit / self.Projection.FocalLength + 2) { ret nil }
 		angle = tables.PointAngle(view.X,view.Y,actor.X,actor.Y)
 		rotation = (Angle(angle - actor.Angle + 9 * (Angle90 / 4)) >> 29) + 1
 		frame,e = self.resources.Sprite(state.Sprite,state.Frame,rotation); if e != nil { ret e }
 		patch,e = self.resources.Patch(frame.Name); if e != nil { ret e }
-		scale = FixedDiv(160 * FracUnit,forward); left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - patch.Left * scale
+		scale = FixedDiv(self.Projection.FocalLength,forward); left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - patch.Left * scale
 		if frame.Flip { left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - (patch.Width - patch.Left) * scale }
 		top = self.centerY * FracUnit - FixedMul(actor.Z + patch.Top * FracUnit - view.Z,scale)
 		x1 = clamp((left + FracUnit - 1) >> 16,0,self.Frame.Width); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,self.Frame.Width - 1)

@@ -1,0 +1,69 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc os
+
+fn testFieldOfViewProjection(t:test.Tester)
+{
+	classic = new engine.Projection; projection = new engine.Projection
+	for width = [320,426,568]
+	{
+		classic.SetWidth(width); projection.SetWidth(width); previous = classic.ClipAngle
+		for degrees = [95,100,105,110,115,120]
+		{
+			projection.SetFieldOfView(degrees)
+			t.expect(projection.ClipAngle > previous and projection.FocalLength < classic.FocalLength,"increasing field of view expands viewing rays")
+			t.expect(projection.YSlope[0] < classic.YSlope[0],"horizontal and vertical projection scales change together")
+			scale = projection.WallScale(0,0,0,256 * engine.FracUnit)
+			expected = engine.FixedDiv(projection.FocalLength,256 * engine.FracUnit)
+			t.expect(scale >= expected - 1 and scale <= expected + 1,"wall sine-ratio rounding stays within one fixed-point unit of sprite and floor scale")
+			previous = projection.ClipAngle
+		}
+		projection.SetFieldOfView(90)
+		for x = 0; x <= width; x += 1 { if projection.XToAngle[x] != classic.XToAngle[x] { t.fail("restoring 90 degrees changed classic viewing rays"); ret } }
+	}
+	t.expect(true,"returning to 90 degrees restores classic rays at every width")
+}
+
+fn testFieldOfViewRendering(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	for width = [320,426,568]
+	{
+		e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }
+		view = engine.PlayerStartCamera(level); view.Pitch = 17 * engine.FracUnit
+		e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }; original = binary.Clone(renderer.Frame.Pixels)
+		for degrees = [100,110,120,90]
+		{
+			e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
+			for angle = 0; angle < 8; angle += 1 { view.Angle = angle * engine.Angle90 / 2; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret } }
+		}
+		view.Angle = engine.PlayerStartCamera(level).Angle; e = renderer.Render(view)
+		t.expect(e == nil and binary.Equal(original,renderer.Frame.Pixels),"changing and restoring field of view preserves the original pitched scene")
+	}
+	t.expect(renderer.SetFieldOfView(89) != nil and renderer.SetFieldOfView(121) != nil and renderer.Projection.FieldOfView == 90,"invalid field of view leaves the renderer intact")
+}
+
+fn testIWADFieldOfView(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign field of view checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; names = ["E1M1","E2M1","E3M1","E4M1"]; if game.Commercial { names = ["MAP01","MAP12","MAP21","MAP30"] }
+	for name = names
+	{
+		level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; session = new engine.Session(level,new engine.Tables)
+		renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }
+		for width = [320,426,568]
+		{
+			e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }
+			for degrees = [90,105,120]
+			{
+				e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
+				for angle = 0; angle < 8; angle += 1 { view = session.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = renderer.RenderActors(view,session.Actors,session.Catalog); if e != nil { t.fail(e.str()); ret } }
+			}
+		}
+		t.expect(true,name + " renders world geometry and actors at classic and expanded fields of view")
+	}
+}

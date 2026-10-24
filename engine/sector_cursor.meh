@@ -1,0 +1,51 @@
+@mod engine
+
+// Sector block bounds and live column-first traversal translated from
+// p_setup.c P_GroupLines and p_map.c P_ChangeSector. Copyright (C) 1993–1996
+// Id Software, Inc.; 2005–2014 Simon Howard. Meh translation (2026).
+// GPL-2.0-or-later; see LICENSE.
+struct SectorBlockBox { Left:int64; Right:int64; Bottom:int64; Top:int64 }
+
+fn sectorBlockBox(level:Map, lines:[]int64) SectorBlockBox
+{
+	box = new SectorBlockBox; box.Right = -1; if len(lines) == 0 { ret box }
+	left:int64 = 2147483647; right:int64 = -2147483648; bottom = left; top = right
+	for index = lines
+	{
+		line = level.Lines[index]
+		for vertex = [level.Vertices[line.V1],level.Vertices[line.V2]]
+		{
+			if vertex.X < left { left = vertex.X }; if vertex.X > right { right = vertex.X }
+			if vertex.Y < bottom { bottom = vertex.Y }; if vertex.Y > top { top = vertex.Y }
+		}
+	}
+	box.Left = clamp(Fixed(left - level.BlockX - 32 * FracUnit) >> 23,0,2147483647)
+	box.Right = clamp(Fixed(right - level.BlockX + 32 * FracUnit) >> 23,-2147483648,level.BlockWidth - 1)
+	box.Bottom = clamp(Fixed(bottom - level.BlockY - 32 * FracUnit) >> 23,0,2147483647)
+	box.Top = clamp(Fixed(top - level.BlockY + 32 * FracUnit) >> 23,-2147483648,level.BlockHeight - 1); ret box
+}
+
+class SectorCursor
+{
+	links:BlockLinks; left:int64; right:int64; bottom:int64; top:int64; x:int64; y:int64
+	current:int64; started:bool; done:bool
+	fn init(box:SectorBlockBox, links:BlockLinks)
+	{
+		self.links = links; self.left = clamp(box.Left,0,links.level.BlockWidth); self.right = clamp(box.Right,-1,links.level.BlockWidth - 1)
+		self.bottom = clamp(box.Bottom,0,links.level.BlockHeight); self.top = clamp(box.Top,-1,links.level.BlockHeight - 1); self.x = self.left; self.y = self.bottom
+		self.done = self.left > self.right or self.bottom > self.top
+	}
+	fn Next() int64
+	{
+		if self.done { ret 0 }
+		if self.started { self.current = self.links.Next(self.current); if self.current != 0 { ret self.current }; self.y += 1 }
+		self.started = true
+		for self.x <= self.right
+		{
+			if self.y > self.top { self.y = self.bottom; self.x += 1; continue }
+			bucket = self.links.cells[self.y * self.links.level.BlockWidth + self.x]
+			if len(bucket) > 0 { self.current = bucket[0]; ret self.current }; self.y += 1
+		}
+		self.done = true; ret 0
+	}
+}

@@ -139,6 +139,9 @@ order. Remaining contacts see live positions and line specials after callbacks.
 Nested checks can replace the shared queue; teleport occupancy checks clear it.
 8,192 pinned P_TryMove cases verify that traversal. Teleports take effect before
 remaining movement, and original projectile-specific trigger exceptions apply.
+Sector crushing visits the original padded block bounds in column-first order,
+following live actor links after damage, removals and re-linking. Its traversal
+matches 8,192 pinned C cases; crushing random order and save continuation are checked.
 Actors, the player body and sector effects share one ordered thinker schedule.
 Runtime additions receive their same-tick turn and removals are deferred as in
 the original; 120 callback/removal permutations match the pinned C scheduler.
@@ -345,6 +348,7 @@ bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh
 bash tools/check-use-reference.sh
 bash tools/check-crossing-reference.sh
+bash tools/check-sector-reference.sh
 bash tools/check-thinker-reference.sh
 bash tools/check-sight-reference.sh
 bash tools/check-radius-reference.sh

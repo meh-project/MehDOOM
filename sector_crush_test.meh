@@ -1,0 +1,86 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testSectorCursorReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SECTOR_REFERENCE"); if !ok { t.skip("run bash tools/check-sector-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete sector reference samples"); ret }
+	level = new engine.Map; level.BlockX = -512 * engine.FracUnit; level.BlockY = -512 * engine.FracUnit; level.BlockWidth = 8; level.BlockHeight = 8
+	for n = 0; n < 8192; n += 1
+	{
+		links = new engine.BlockLinks(level); xs = new([]int64); ys = new([]int64); flags = new([]int64)
+		for i = 0; i < 9; i += 1
+		{
+			x = ((n + i * 3) % 17 - 8) * 64 * engine.FracUnit; y = ((n / 3 + i * 5) % 17 - 8) * 64 * engine.FracUnit; f:int64 = 8; if (n + i) % 7 == 0 { f = f | 16 }
+			append(xs,x); append(ys,y); append(flags,f); id = i; if i == 0 { id = -1 }; links.Link(id,x,y,f)
+		}
+		box = new engine.SectorBlockBox; box.Left = n % 9 - 1; box.Right = box.Left + 1 + n / 5 % 5; box.Bottom = n / 7 % 9 - 1; box.Top = box.Bottom + 1 + n / 11 % 5
+		cursor = new engine.SectorCursor(box,links); visits = new([]int64); moved = false; mutation = n / 13 % 5; selected = n / 17 % 9
+		for id = cursor.Next(); id != 0; id = cursor.Next()
+		{
+			append(visits,id); if len(visits) > 128 { t.fail("sector traversal did not terminate"); ret }; slot = id; if id == -1 { slot = 0 }
+			if moved or mutation == 0 or slot != selected { continue }; moved = true; next = links.Next(id); links.Unlink(id)
+			if mutation == 4
+			{
+				if next != 0 { nextSlot = next; if next == -1 { nextSlot = 0 }; links.Unlink(next); links.Link(next,xs[nextSlot],ys[nextSlot],flags[nextSlot]) }; continue
+			}
+			if mutation == 2 { xs[slot] += 128 * engine.FracUnit }; if mutation == 3 { ys[slot] += 128 * engine.FracUnit }
+			if mutation != 1 { links.Link(id,xs[slot],ys[slot],flags[slot]) }
+		}
+		actual = [len(visits)]; for id = visits { append(actual,id) }; changed:int64 = 0; if moved { changed = 1 }; append(actual,changed); parts = strings.Split(rows[n]," ")
+		if len(parts) != len(actual) { t.fail("sector visit count differs in case " + n.str()); ret }
+		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("sector case {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"8192 pinned P_ChangeSector cases match column-first visits and live removal/re-link behaviour")
+}
+
+fn sectorCrushSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	level.BlockX = -512 * engine.FracUnit; level.BlockY = -512 * engine.FracUnit; level.BlockWidth = 8; level.BlockHeight = 8; level.Blocks = new([][]int64)
+	for i = 0; i < 64; i += 1 { append(level.Blocks,[0,1,2,3]) }
+	s = new engine.Session(level,new engine.Tables); s.Gear.Health = 0; s.Player.X = -192 * engine.FracUnit; s.Player.Y = -192 * engine.FracUnit; ret s
+}
+
+fn testSectorBoundsAndCrushing(t:test.Tester)
+{
+	s = sectorCrushSession(t); if s == nil { ret }; box = engine.sectorBlockBox(s.level,s.sectorLines[0])
+	t.expect(box.Left == 1 and box.Right == 6 and box.Bottom == 1 and box.Top == 6,"sector bounds include the original 32-unit padding before conversion to blocks")
+	first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); second = s.spawnActor(first.Type,0,0,0)
+	for actor = [first,second] { actor.Health = 1000; actor.State = s.Catalog.Types[actor.Type].See }
+	rng = new engine.Random; seed:int64 = 0; headRoll:int64 = 0; tailRoll:int64 = 0
+	for seed < 256
+	{
+		_ = rng.Restore(seed,0); headRoll = rng.Play(); for i = 0; i < 5; i += 1 { _ = rng.Play() }; tailRoll = rng.Play()
+		if (headRoll < 200) != (tailRoll < 200) { break }; seed += 1
+	}
+	world = s.level.Sectors[0]; world.Ceiling = 32 * engine.FracUnit; s.level.Sectors[0] = world; _ = s.random.Restore(seed,0)
+	t.expect(!s.clipSector(0,true) and first.Health == 990 and second.Health == 990,"crushing checks all living obstructions")
+	pain = s.Catalog.StateNames["S_TROO_PAIN"]; play,misc = s.random.State()
+	t.expect((second.State == pain) == (headRoll < 200) and (first.State == pain) == (tailRoll < 200) and play == ((seed + 12) & 255),"block-head order assigns pain and blood random draws to the original victims")
+	s = sectorCrushSession(t); if s == nil { ret }; live = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); live.Health = 1000
+	drop = s.spawnActor(s.Catalog.Numbers[2007] - 1,0,0,0); drop.Flags = drop.Flags | 0x20000
+	corpse = s.spawnActor(live.Type,0,0,0); corpse.Health = 0
+	world = s.level.Sectors[0]; world.Ceiling = 8 * engine.FracUnit; s.level.Sectors[0] = world; _ = s.clipSector(0,true)
+	t.expect(drop.Removed and corpse.Height == 0 and corpse.Radius == 0 and (corpse.Flags & 2) == 0 and live.Health == 990,"gibbing a corpse and unlinking a crushed drop preserve traversal of the next victim")
+}
+
+fn testSectorCrushSave(t:test.Tester)
+{
+	s = sectorCrushSession(t); if s == nil { ret }; s.Gear.Health = 100; s.Gear.Invulnerable = 10000
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,64 * engine.FracUnit,0); a.Health = 1000
+	_ = s.startCeiling(0,engine.CeilingCrush); for i = 0; i < 40; i += 1 { _ = s.Tick(new engine.TicInput) }
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 100; i += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		left,e = s.SaveGame("fixture",false,map); right,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+		if e != nil or !binary.Equal(left,right) { t.fail("crushing diverged after loading"); ret }
+	}
+	t.expect(a.Health < 1000,"100 crusher ticks preserve exact world, random and block order after loading")
+}

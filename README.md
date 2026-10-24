@@ -39,6 +39,8 @@ Moving ceilings, fast/slow/silent crushers, crushing floors and crusher
 stop/restart triggers are implemented. Crushing handles players, monsters,
 corpses and dropped items; stopped and moving crushers survive save/load.
 Ceiling position, clipping, reversal and slowdown match 4,800 pinned C samples.
+Texture-height floor raises and donut platforms are implemented, including
+MAP07's arachnotron exit-step trigger.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
 facing and apply the original 18-tick arrival pause, with animated teleport fog.
 A six-second movement sequence
@@ -178,6 +180,7 @@ mehc test renderer_test.meh
 mehc test mechanics_test.meh
 mehc test floors_test.meh
 mehc test ceilings_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test donut_test.meh
 mehc test teleport_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh

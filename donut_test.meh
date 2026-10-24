@@ -1,0 +1,56 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc binary
+
+fn testTextureHeightFloors(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	back = level.Sectors[1]; back.Ceiling = 256 * engine.FracUnit; level.Sectors[1] = back
+	e = resources.ValidateMap(level); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	t.expect(s.shortestLowerTexture(1) == 128 * engine.FracUnit,"floor raises use decoded wall texture heights")
+	line = level.Lines[6]; t.expect(s.startFloor(1,line,engine.FloorTexture) and s.floors[0].High == 160 * engine.FracUnit,"texture-height destination is added to the current floor")
+	for i = 0; i < 130; i += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[1].Floor == 160 * engine.FracUnit and s.sectorFloor[1] == 0,"texture-height floor finishes and releases its sector")
+	for index = [2,3] { side = level.Sides[index]; side.Bottom = "-"; level.Sides[index] = side }
+	t.expect(s.shortestLowerTexture(1) == 128 * engine.FracUnit,"missing bottom textures preserve vanilla texture-zero height semantics")
+	for pair = [[30,0],[96,1]] { action = engine.floorAction(pair[0],true); t.expect(action.Kind == engine.FloorTexture and action.Repeat == (pair[1] == 1),"texture-height crossing trigger classification") }
+}
+
+fn testDonutPlatform(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	pillar = level.Sectors[0]; pillar.Floor = 64 * engine.FracUnit; pillar.Tag = 7; level.Sectors[0] = pillar
+	ring = level.Sectors[1]; ring.Floor = 0; ring.FloorFlat = "FLOOR"; ring.Special = 9; level.Sectors[1] = ring
+	outer = ring; outer.Floor = 32 * engine.FracUnit; outer.FloorFlat = "FLOOR2"; outer.Special = 0; append(level.Sectors,outer)
+	side = new engine.Side; side.Sector = 2; side.Top = "-"; side.Bottom = "-"; side.Middle = "-"; append(level.Sides,side)
+	line = new engine.Line; line.V1 = 3; line.V2 = 4; line.Front = 1; line.Back = 4; line.Flags = 4; append(level.Lines,line)
+	trigger = level.Lines[6]; trigger.Special = 9; trigger.Tag = 7; level.Lines[6] = trigger
+	s = new engine.Session(level,new engine.Tables)
+	// A donut pillar's first boundary leads to its surrounding ring.
+	s.sectorLines[0] = [6,0,1,5]
+	handled,changed = s.activateFloors(6,false)
+	t.expect(handled and changed and len(s.floors) == 2 and s.thinkers[0].Index == 0 and s.floors[0].Sector == 1 and s.floors[1].Sector == 0,"donut switch registers the rising ring before the lowering pillar")
+	t.expect(s.floors[0].Speed == engine.FracUnit / 2 and s.floors[1].Speed == engine.FracUnit / 2,"both donut floors move at the original half speed")
+	for i = 0; i < 64; i += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[0].Floor == 32 * engine.FracUnit and level.Sectors[1].Floor == 32 * engine.FracUnit and level.Sectors[1].FloorFlat == "FLOOR","donut floors meet before the terminal texture update")
+	_ = s.Tick(new engine.TicInput)
+	t.expect(level.Sectors[1].FloorFlat == "FLOOR2" and level.Sectors[1].Special == 0 and s.sectorFloor[0] == 0 and s.sectorFloor[1] == 0,"donut completion adopts the outer texture, clears the ring special and releases both sectors")
+}
+
+fn testMAP07ExitStep(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD to DOOM II for MAP07 boss trigger"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if !game.Commercial { t.skip("DOOM II MAP07"); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel("MAP07"); if e != nil { t.fail(e.str()); ret }
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,true); s.Gear.Invulnerable = 10000; heights = new(map[int64]int64)
+	for i = 0; i < len(level.Sectors); i += 1 { if level.Sectors[i].Tag == 667 { heights[i] = level.Sectors[i].Floor } }
+	babies:int64 = 0; for actor = s.Actors { if actor.Type == s.Catalog.TypeNames["MT_BABY"] { s.damageActor(actor,10000,-1); babies += 1 } }
+	identity = wad.Identity(); map = new engine.Automap(level,s.tables); data,e = s.SaveGame(identity,false,map); loaded,e = engine.DecodeSave(data,wad); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 100; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	raised = false; for sector,old = heights { if level.Sectors[sector].Floor > old { raised = true } }
+	t.expect(babies > 0 and raised,"killing all MAP07 arachnotrons raises the tagged exit step")
+	first,e = s.SaveGame(identity,false,map); second,e = loaded.Session.SaveGame(identity,false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"headless loading restores texture metadata needed by pending boss-floor actions")
+}

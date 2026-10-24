@@ -193,5 +193,9 @@ extend class Session
 			for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startFloor(sector,line,FloorLowest) } }; ret
 		}
 		if name == "E4M6" and kind.Name == "MT_CYBORG" { for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startDoor(sector,1,8 * FracUnit) } } }
+		if name == "MAP07" and kind.Name == "MT_BABY"
+		{
+			line = new Line; for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 667 { _ = self.startFloor(sector,line,FloorTexture) } }
+		}
 	}
 }

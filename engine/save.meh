@@ -42,6 +42,7 @@ fn DecodeSave(data:[]byte, wad:WAD) SavedGame,error
 	game,e = Identify(wad); if e != nil { ret nil,e }; if info.Commercial != game.Commercial { ret nil,error("save game type does not match IWAD") }
 	_,e = NextMap(game,info.Map,false); if e != nil { ret nil,e }
 	level,e = LoadMap(wad,info.Map); if e != nil { ret nil,e }
+	resources,e = new Resources(wad); if e != nil { ret nil,e }; resources.MapMetadata(level)
 	ret restoreSave(r,info,level)
 }
 

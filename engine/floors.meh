@@ -106,6 +106,10 @@ extend class Session
 			if action == Floor24Change { source = self.level.Sectors[self.level.Sides[line.Front].Sector]; world.FloorFlat = source.FloorFlat; world.Special = source.Special }
 		}
 		else if action == Floor512 { motion.High += 512 * FracUnit }
+		else if action == FloorTexture
+		{
+			height = self.shortestLowerTexture(sector); if height == 0 { ret false }; motion.High = Fixed(world.Floor + height)
+		}
 		self.level.Sectors[sector] = world; self.addFloor(motion)
 		if motion.Kind == MotionLift or motion.Kind == MotionPerpetual { self.sectorSound("PSTART",sector) }
 		else if motion.Kind == MotionRaisePlat { self.sectorSound("STNMOV",sector) }

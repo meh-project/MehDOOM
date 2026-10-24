@@ -1,0 +1,34 @@
+@mod engine
+
+// Texture-height floors and donut motion adapted from p_floor.c and p_spec.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn shortestLowerTexture(sector:int64) int64
+	{
+		if len(self.level.TextureHeights) == 0 { ret 0 }; height:int64 = 2147483647
+		for index = self.sectorLines[sector]
+		{
+			line = self.level.Lines[index]; if line.Back < 0 or (line.Flags & 4) == 0 { continue }
+			for side = [line.Front,line.Back]
+			{
+				candidate = self.level.TextureHeights[self.level.Sides[side].Bottom]; if candidate > 0 and candidate < height { height = candidate }
+			}
+		}
+		if height == 2147483647 { ret 0 }; ret height
+	}
+	fn startDonut(pillar:int64) bool
+	{
+		if self.sectorBusy(pillar) or len(self.sectorLines[pillar]) == 0 { ret false }
+		ring = self.otherSector(self.sectorLines[pillar][0],pillar); if ring < 0 or self.sectorBusy(ring) { ret false }
+		outer:int64 = -1
+		for line = self.sectorLines[ring] { other = self.otherSector(line,ring); if other >= 0 and other != pillar { outer = other; break } }
+		if outer < 0 { ret false }; destination = self.level.Sectors[outer]
+		raise = new FloorMotion; raise.Sector = ring; raise.Kind = MotionFloor; raise.Direction = 1; raise.Speed = FracUnit / 2
+		raise.Low = self.level.Sectors[ring].Floor; raise.High = destination.Floor; raise.ChangeOnFinish = true; raise.Texture = destination.FloorFlat
+		self.addFloor(raise)
+		lower = new FloorMotion; lower.Sector = pillar; lower.Kind = MotionFloor; lower.Direction = -1; lower.Speed = FracUnit / 2
+		lower.Low = destination.Floor; lower.High = self.level.Sectors[pillar].Floor; self.addFloor(lower); ret true
+	}
+}

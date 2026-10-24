@@ -138,8 +138,15 @@ class Resources
 		ret texture, nil
 	}
 
+	fn MapMetadata(level:Map)
+	{
+		level.TextureHeights = new(map[string]int64)
+		for texture = self.Textures { level.TextureHeights[texture.Name] = texture.Height * FracUnit }
+		if len(self.Textures) > 0 { level.TextureHeights["-"] = self.Textures[0].Height * FracUnit; level.TextureHeights[""] = self.Textures[0].Height * FracUnit }
+	}
 	fn ValidateMap(level:Map) error
 	{
+		self.MapMetadata(level)
 		for sector = level.Sectors
 		{
 			for name = [sector.FloorFlat, sector.CeilingFlat]

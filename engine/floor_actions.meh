@@ -24,6 +24,8 @@ const Floor512:int64 = 16
 const FloorStairs:int64 = 17
 const FloorFastStairs:int64 = 18
 const FloorCrush:int64 = 19
+const FloorTexture:int64 = 20
+const FloorDonut:int64 = 21
 
 struct FloorAction { Kind:int64; Repeat:bool }
 
@@ -36,7 +38,7 @@ fn floorAction(special:int64, crossed:bool) FloorAction
 		[23,FloorLowest,0],[60,FloorLowest,1],[71,FloorTurboLower,0],[70,FloorTurboLower,1],
 		[101,FloorRaise,0],[64,FloorRaise,1],[102,FloorLower,0],[45,FloorLower,1],
 		[131,FloorTurboRaise,0],[132,FloorTurboRaise,1],[140,Floor512,0],
-		[7,FloorStairs,0],[127,FloorFastStairs,0],[55,FloorCrush,0],[65,FloorCrush,1]]
+		[7,FloorStairs,0],[127,FloorFastStairs,0],[55,FloorCrush,0],[65,FloorCrush,1],[9,FloorDonut,0]]
 	if crossed
 	{
 		rows = [[10,FloorLift,0],[88,FloorLift,1],[121,FloorFastLift,0],[120,FloorFastLift,1],
@@ -46,7 +48,7 @@ fn floorAction(special:int64, crossed:bool) FloorAction
 			[5,FloorRaise,0],[91,FloorRaise,1],[119,FloorNearest,0],[128,FloorNearest,1],
 			[130,FloorTurboRaise,0],[129,FloorTurboRaise,1],[58,Floor24,0],[92,Floor24,1],
 			[59,Floor24Change,0],[93,Floor24Change,1],[37,FloorLowerChange,0],[84,FloorLowerChange,1],
-			[8,FloorStairs,0],[100,FloorFastStairs,0],[56,FloorCrush,0],[94,FloorCrush,1]]
+			[8,FloorStairs,0],[100,FloorFastStairs,0],[56,FloorCrush,0],[94,FloorCrush,1],[30,FloorTexture,0],[96,FloorTexture,1]]
 	}
 	out = new FloorAction; out.Kind = -1
 	for row = rows { if row[0] == special { out.Kind = row[1]; out.Repeat = row[2] != 0; break } }
@@ -68,6 +70,7 @@ extend class Session
 			{
 				if self.level.Sectors[sector].Tag != line.Tag or self.sectorBusy(sector) { continue }
 				if action.Kind == FloorStairs or action.Kind == FloorFastStairs { changed = self.buildStairs(sector, action.Kind == FloorFastStairs) or changed }
+				else if action.Kind == FloorDonut { changed = self.startDonut(sector) or changed }
 				else { changed = self.startFloor(sector, line, action.Kind) or changed }
 			}
 		}

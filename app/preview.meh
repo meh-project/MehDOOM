@@ -38,6 +38,7 @@ class Preview
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
+		e = resources.ValidateMap(level); if e != nil { ret e }
 		self.resources = resources; self.game = game; self.initial = level.CopyWorld(); self.current = level.Name
 		self.skill = 3
 		self.Settings = new Settings; self.Menu = new Menu(self.Settings)

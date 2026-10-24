@@ -88,7 +88,7 @@ fn testUnifiedScheduleSave(t:test.Tester)
 	}
 	// Version five has identical actor records but lacks the lunge flag and schedule.
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
-	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); start = r.at; candidate.loadSchedule(r)
+	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); start = r.at; candidate.loadSchedule(r); candidate.loadBlockLinks(r)
 	legacy = binary.Concat(data[0:playerEnd - 8],data[playerEnd:start]); legacy = binary.Concat(legacy,data[r.at:len(data) - 4]); legacy[8] = 5; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
 	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); migrated,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	t.expect(migrated.Session.schedule[0].Kind == engine.ThinkPlayer and migrated.Session.schedule[1].Kind == engine.ThinkSector and migrated.Session.schedule[2].Kind == engine.ThinkActor,"version-five saves retain their previous player/world/actor grouping when no interleaving was recorded")

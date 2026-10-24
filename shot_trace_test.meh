@@ -5,10 +5,22 @@
 @inc strings
 
 fn testShotReference(t:test.Tester)
+{ checkShotReference(t,"MEHDOOM_SHOT_REFERENCE",false) }
+
+fn testShotBlockReference(t:test.Tester)
+{ checkShotReference(t,"MEHDOOM_SHOT_BLOCK_REFERENCE",true) }
+
+fn checkShotReference(t:test.Tester, variable:string, blocks:bool)
 {
-	path,ok = os.Getenv("MEHDOOM_SHOT_REFERENCE"); if !ok { t.skip("run bash tools/check-shot-reference.sh"); ret }
+	path,ok = os.Getenv(variable); if !ok { t.skip("run bash tools/check-shot-reference.sh"); ret }
 	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete shot reference samples"); ret }
-	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	if blocks
+	{
+		level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+		for cell = 0; cell < 16; cell += 1 { append(level.Blocks,[0,1,2,3,4,5,6]) }
+	}
+	s = new engine.Session(level,new engine.Tables)
 	first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); second = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0)
 	s.Catalog.Types[first.Type].PainChance = 0
 	ranges = [64 * engine.FracUnit + 1,64 * engine.FracUnit,128 * engine.FracUnit,256 * engine.FracUnit,2048 * engine.FracUnit]; origins = [-192,-128,-1,0,64]
@@ -20,6 +32,7 @@ fn testShotReference(t:test.Tester)
 		first.X = (64 + n % 4 * 32) * engine.FracUnit; first.Y = (n % 5 - 2) * 12 * engine.FracUnit; first.Z = (n / 19 % 3) * 32 * engine.FracUnit; first.Height = (n / 23 % 3 + 1) * 16 * engine.FracUnit; first.Radius = 20 * engine.FracUnit
 		second.X = (-64 + n % 3 * 64) * engine.FracUnit; second.Y = 32 * engine.FracUnit; second.Z = 32 * engine.FracUnit; second.Height = 56 * engine.FracUnit; second.Radius = 32 * engine.FracUnit; second.Flags = 0; if n / 29 % 2 != 0 { second.Flags = 4 }
 		angle = (n % 16) * (engine.Angle90 / 4); range = ranges[n / 31 % 5]; slope = (n / 3 % 9 - 4) * engine.FracUnit / 8; autoaim = n % 2 != 0; if autoaim { slope = 0 }
+		if blocks { s.collision.blocks = new engine.BlockLinks(level); s.collision.blocks.Link(-1,p.X,p.Y,0); s.linkActor(first); s.linkActor(second) }
 		hit = s.shotTarget(p.X,p.Y,p.Z + 36 * engine.FracUnit,angle,range,slope,-1,autoaim); wall:int64 = 0; if hit.Wall { wall = 1 }
 		p.Angle = angle; aimAngle,bulletSlope = s.playerAim(); bullet = s.shotTarget(p.X,p.Y,p.Z + 36 * engine.FracUnit,aimAngle,1024 * engine.FracUnit,0,-1,true)
 		actual = [hit.Actor,wall,hit.Line,hit.Distance,hit.Slope,hit.X,hit.Y,hit.Z,bulletSlope,bullet.Actor]; parts = strings.Split(rows[n]," ")

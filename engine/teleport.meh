@@ -33,6 +33,7 @@ extend class Session
 				self.sound("TELEPT",-1,p.X,p.Y)
 				_ = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],p.X,p.Y,p.Z)
 				p.X = thing.X; p.Y = thing.Y; p.Floor = world.Floor; p.Ceiling = world.Ceiling; p.Z = p.Floor
+				self.collision.blocks.Link(-1,p.X,p.Y,0)
 				p.ViewZ = p.Z + p.ViewHeight; p.Angle = Angle((thing.Angle / 45) * (Angle90 / 2))
 				p.MomX = 0; p.MomY = 0; p.MomZ = 0; p.Reaction = 18
 				self.sound("TELEPT",-2,p.X,p.Y)

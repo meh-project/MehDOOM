@@ -40,6 +40,7 @@ extend class Session
 	{
 		missile.Tics -= self.random.Play() & 3; if missile.Tics < 1 { missile.Tics = 1 }
 		missile.X = Fixed(missile.X + (missile.MomX >> 1)); missile.Y = Fixed(missile.Y + (missile.MomY >> 1)); missile.Z = Fixed(missile.Z + (missile.MomZ >> 1))
+		self.linkActor(missile)
 		_ = self.missileBlocked(missile,missile.X,missile.Y,missile.Z,true)
 	}
 	fn missileSpecies(owner:int64, other:Actor) bool

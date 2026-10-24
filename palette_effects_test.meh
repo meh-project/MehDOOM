@@ -67,7 +67,8 @@ fn testBerserkSaveMigration(t:test.Tester)
 	{
 		s.Gear.Strength = strength; legacy,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 		r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); for j = 0; j < 6; j += 1 { _ = r.Int() }; _ = r.Text(256)
-		candidate = new engine.Session(level.CopyWorld(),s.tables); candidate.loadPlayer(r); legacy = binary.Concat(legacy[0:r.at - 8],legacy[r.at:len(legacy) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish(); legacy[8] = 6
+		candidate = new engine.Session(level.CopyWorld(),s.tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); blocksStart = r.at; candidate.loadBlockLinks(r)
+		legacy = binary.Concat(legacy[0:playerEnd - 8],legacy[playerEnd:blocksStart]); legacy = binary.Concat(legacy,r.data[r.at:len(r.data)]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish(); legacy[8] = 6
 		_ = binary.PutU32LE(legacy,len(legacy) - 4,int64(checksum.CalcCRC32(legacy[0:len(legacy) - 4])))
 		loaded,e = paletteLoad(legacy,level); if e != nil { t.fail(e.str()); ret }; expected:int64 = 0; if strength != 0 { expected = 768 }
 		t.expect(loaded.Session.Gear.Strength == expected and loaded.Session.Gear.Palette() == 0,"version-six saves retain their berserk power without introducing a fresh red tint")

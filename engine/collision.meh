@@ -25,11 +25,13 @@ class Collision
 	generation:int64
 	projectile:bool; monster:bool
 	Actors:[]Actor
+	blocks:BlockLinks
 	radius:int64
 
 	fn init(level:Map)
 	{
 		self.level = level; self.lines = new([]CollisionLine); self.seen = integers(len(level.Lines), 0)
+		self.blocks = new BlockLinks(level)
 		self.Actors = new([]Actor); self.radius = PlayerRadius
 		for line = level.Lines
 		{

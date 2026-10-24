@@ -1,0 +1,63 @@
+@mod engine
+
+// Cell stepping translated from Chocolate Doom p_maputl.c P_PathTraverse.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+struct BlockCell { X:int64; Y:int64 }
+
+extend class RayPath
+{
+	fn Cells(level:Map) []BlockCell
+	{
+		t = self.Trace; x1 = Fixed(t.X - level.BlockX); y1 = Fixed(t.Y - level.BlockY)
+		x2 = Fixed(t.X + t.DX - level.BlockX); y2 = Fixed(t.Y + t.DY - level.BlockY)
+		mapX = x1 >> 23; mapY = y1 >> 23; endX = x2 >> 23; endY = y2 >> 23
+		xDirection:int64 = 0; yDirection:int64 = 0; partial = FracUnit; xStep = 256 * FracUnit; yStep = 256 * FracUnit
+		if endX > mapX { xDirection = 1; partial = FracUnit - ((x1 >> 7) & 65535) }
+		else if endX < mapX { xDirection = -1; partial = (x1 >> 7) & 65535 }
+		if xDirection != 0 { yStep = FixedDiv(Fixed(y2 - y1),absolute(Fixed(x2 - x1))) }
+		yIntercept = Fixed((y1 >> 7) + FixedMul(partial,yStep)); partial = FracUnit
+		if endY > mapY { yDirection = 1; partial = FracUnit - ((y1 >> 7) & 65535) }
+		else if endY < mapY { yDirection = -1; partial = (y1 >> 7) & 65535 }
+		if yDirection != 0 { xStep = FixedDiv(Fixed(x2 - x1),absolute(Fixed(y2 - y1))) }
+		xIntercept = Fixed((x1 >> 7) + FixedMul(partial,xStep)); cells = new([]BlockCell)
+		for count = 0; count < 64; count += 1
+		{
+			cell = new BlockCell; cell.X = mapX; cell.Y = mapY; append(cells,cell)
+			if mapX == endX and mapY == endY { break }
+			if (yIntercept >> 16) == mapY { yIntercept = Fixed(yIntercept + yStep); mapX += xDirection }
+			else if (xIntercept >> 16) == mapX { xIntercept = Fixed(xIntercept + xStep); mapY += yDirection }
+		}
+		ret cells
+	}
+}
+
+extend class Session
+{
+	fn collectRay(path:RayPath, owner:int64)
+	{
+		if self.level.BlockWidth == 0 or self.level.BlockHeight == 0
+		{
+			// Headless synthetic geometry can omit the on-disk spatial index.
+			for i = 0; i < len(self.level.Lines); i += 1 { path.AddLine(i,self.collision) }
+			if owner != -1 and self.Gear.Health > 0 { path.AddActor(-1,self.targetInfo(-1)) }
+			for actor = self.Actors { if !actor.Removed and actor.ID != owner and (actor.Flags & 4) != 0 { path.AddActor(actor.ID,self.targetInfo(actor.ID)) } }; ret
+		}
+		self.syncBlockLinks(); seen = bytes(len(self.level.Lines))
+		for cell = path.Cells(self.level)
+		{
+			if cell.X < 0 or cell.Y < 0 or cell.X >= self.level.BlockWidth or cell.Y >= self.level.BlockHeight { continue }
+			index = cell.Y * self.level.BlockWidth + cell.X
+			// Vanilla visits the leading zero in each WAD block list as line zero.
+			if len(seen) > 0 and seen[0] == 0 { seen[0] = 1; path.AddLine(0,self.collision) }
+			for line = self.level.Blocks[index] { if seen[line] == 0 { seen[line] = 1; path.AddLine(line,self.collision) } }
+			for id = self.collision.blocks.cells[index]
+			{
+				if id == owner { continue }
+				if id == -1 { if self.Gear.Health <= 0 { continue } }
+				else { actor = self.Actors[id - 1]; if actor.Removed or (actor.Flags & 4) == 0 { continue } }
+				path.AddActor(id,self.targetInfo(id))
+			}
+		}
+	}
+}

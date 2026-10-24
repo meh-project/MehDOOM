@@ -47,6 +47,7 @@ extend class Session
 	fn spawnThings()
 	{
 		self.Actors = new([]Actor)
+		self.collision.blocks = new BlockLinks(self.level)
 		self.schedule = new([]Thinker); playerScheduled = false
 		self.totalKills = 0; self.totalItems = 0; self.totalSecrets = 0
 		for sector = self.level.Sectors { if sector.Special == 9 { self.totalSecrets += 1 } }
@@ -58,7 +59,7 @@ extend class Session
 			// their original P_SpawnMobj lastlook draw in map-thing order.
 			if thing.Type == 1
 			{
-				_ = self.random.Play(); if !playerScheduled { self.scheduleThinker(ThinkPlayer,0); playerScheduled = true }; continue
+				_ = self.random.Play(); if !playerScheduled { self.scheduleThinker(ThinkPlayer,0); self.collision.blocks.Link(-1,self.Player.X,self.Player.Y,0); playerScheduled = true }; continue
 			}
 			if thing.Type == 14 and self.thingAllowed(thing) { _ = self.random.Play(); continue }
 			if next >= len(indices) or indices[next] != index { continue }; next += 1
@@ -69,7 +70,7 @@ extend class Session
 			if actor.Tics > 0 { actor.Tics = 1 + self.random.Play() % actor.Tics }
 		}
 		self.collision.Actors = self.Actors
-		if !playerScheduled { self.scheduleThinker(ThinkPlayer,0) }
+		if !playerScheduled { self.scheduleThinker(ThinkPlayer,0); self.collision.blocks.Link(-1,self.Player.X,self.Player.Y,0) }
 		for i = 0; i < len(self.thinkers); i += 1 { self.scheduleThinker(ThinkSector,i) }
 	}
 	fn spawnActor(typeID:int64, x:int64, y:int64, z:int64) Actor
@@ -84,7 +85,7 @@ extend class Session
 		actor.Floor = sector.Floor
 		if (kind.Flags & 256) != 0 { actor.Z = sector.Ceiling - kind.Height }; if z != 0 { actor.Z = z }
 		actor.State = kind.Spawn; state = self.Catalog.States[kind.Spawn]; actor.Tics = state.Tics
-		append(self.Actors,actor); self.scheduleThinker(ThinkActor,len(self.Actors) - 1); ret actor
+		append(self.Actors,actor); self.linkActor(actor); self.scheduleThinker(ThinkActor,len(self.Actors) - 1); ret actor
 	}
 	fn tickActor(actor:Actor) bool
 	{

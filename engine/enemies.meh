@@ -43,6 +43,7 @@ extend class Session
 		if !check.Fits { ret false }
 		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { ret false }
 		actor.X = x; actor.Y = y
+		self.linkActor(actor)
 		actor.Floor = check.Floor
 		if (actor.Flags & 0x4000) == 0 { actor.Z = check.Floor }; _ = self.actorCrossTriggers(actor,oldx,oldy); ret true
 	}
@@ -168,7 +169,7 @@ extend class Session
 		if action == "A_SkelMissile"
 		{
 			self.faceTarget(actor); actor.Z += 16 * FracUnit; missile = self.enemyMissile(actor,"MT_TRACER",0); actor.Z -= 16 * FracUnit
-			if missile != nil { missile.X = Fixed(missile.X + missile.MomX); missile.Y = Fixed(missile.Y + missile.MomY) }; ret
+			if missile != nil { missile.X = Fixed(missile.X + missile.MomX); missile.Y = Fixed(missile.Y + missile.MomY); self.linkActor(missile) }; ret
 		}
 		if action == "A_Tracer" { self.homeMissile(actor); ret }
 		if action == "A_FatRaise" { self.faceTarget(actor); self.actorSound(actor,"MANATK"); ret }

@@ -1,0 +1,91 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn testBlockReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_BLOCK_REFERENCE"); if !ok { t.skip("run bash tools/check-block-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete block reference samples"); ret }
+	level = new engine.Map; level.BlockWidth = 4; level.BlockHeight = 4; tables = new engine.Tables; ranges = [1,8,16,64,128,2048,10000]
+	for n = 0; n < 4096; n += 1
+	{
+		level.BlockX = (n % 3 - 1) * 128 * engine.FracUnit; level.BlockY = (n / 3 % 3 - 1) * 128 * engine.FracUnit
+		links = new engine.BlockLinks(level); objects = new([]engine.Actor)
+		for i = 0; i < 8; i += 1
+		{
+			actor = new engine.Actor; actor.ID = i; if i == 0 { actor.ID = -1 }; actor.Flags = 8; if (n + i) % 7 == 0 { actor.Flags = actor.Flags | 16 }
+			actor.X = ((n + i * 3) % 11 * 64 - 320) * engine.FracUnit; actor.Y = ((n + i * 5) % 11 * 64 - 320) * engine.FracUnit
+			links.Link(actor.ID,actor.X,actor.Y,actor.Flags); append(objects,actor)
+		}
+		for step = 0; step < 4; step += 1
+		{
+			actor = objects[(n + step * 3) % 8]
+			if step == 1 { actor.X += 64 * engine.FracUnit }
+			if step == 2 { actor.X -= 128 * engine.FracUnit; actor.Y += 128 * engine.FracUnit; actor.Flags = actor.Flags ^ 16 }
+			if step == 3 { actor.Y -= 64 * engine.FracUnit }; links.Link(actor.ID,actor.X,actor.Y,actor.Flags)
+		}
+		x = (n / 11 % 17 - 8) * 64 * engine.FracUnit; y = (n / 13 % 17 - 8) * 64 * engine.FracUnit
+		if n % 4 == 1 { x += engine.FracUnit / 2 }; if n % 4 == 2 { y += engine.FracUnit / 2 }
+		ray = new engine.RayPath(x,y,(n % 32) * (engine.Angle90 / 8),ranges[n / 17 % 7] * engine.FracUnit,level,tables); cells = ray.Cells(level); actual = [len(cells)]
+		for cell = cells { append(actual,cell.X); append(actual,cell.Y) }
+		for bucket = links.cells { append(actual,len(bucket)); for id = bucket { append(actual,id) } }
+		parts = strings.Split(rows[n]," "); if len(parts) != len(actual) { t.fail("block sample length differs at " + n.str()); ret }
+		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("block sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"4096 pinned C cases match visited cells, 64-step limit and block-link order after movement and flag changes")
+}
+
+fn blockSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+	for cell = 0; cell < 16; cell += 1 { append(level.Blocks,[0,1,2,3]) }; ret new engine.Session(level,new engine.Tables)
+}
+
+fn blockTarget(s:engine.Session) int64
+{
+	hit = s.shotTarget(0,0,36 * engine.FracUnit,engine.Angle90 / 2,256 * engine.FracUnit,0,-1,false); ret hit.Actor
+}
+
+fn blockRestore(data:[]byte, s:engine.Session) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,s.level.CopyWorld())
+}
+
+fn testBlockTargetOrderAndSaves(t:test.Tester)
+{
+	s = blockSession(t); if s == nil { ret }; first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,64 * engine.FracUnit,0)
+	second = s.spawnActor(first.Type,first.X,first.Y,0); first.Flags = 4; second.Flags = 4
+	t.expect(blockTarget(s) == second.ID,"new block heads win exact target ties")
+	moved = s.moveActor(first,first.X,first.Y); t.expect(moved and blockTarget(s) == first.ID,"successful movement re-links an actor at the block head even inside the same cell")
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = blockRestore(data,s); if e != nil { t.fail(e.str()); ret }
+	again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(data,again) and blockTarget(loaded.Session) == first.ID,"save/load preserves block order and the exact tied target")
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); start = r.at; candidate.loadBlockLinks(r)
+	legacy = binary.Concat(data[0:start],data[r.at:len(data) - 4]); legacy[8] = 8; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+	migrated,e = blockRestore(legacy,s); if e != nil { t.fail(e.str()); ret }
+	t.expect(blockTarget(migrated.Session) == second.ID,"older saves reconstruct block links in saved thinker order")
+	for change = [[start,2],[start + 8,0],[start + 16,0],[start + 24,1]]
+	{
+		bad = binary.Clone(data)
+		_ = binary.PutU32LE(bad,change[0],change[1]); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		invalid,e = blockRestore(bad,s); t.expect(e != nil,"invalid spatial counts, identifiers, cells and duplicate links are rejected")
+	}
+}
+
+fn testBlockMembershipAndLeadingZero(t:test.Tester)
+{
+	s = blockSession(t); if s == nil { ret }; enemy = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-64 * engine.FracUnit,-engine.FracUnit,0)
+	hit = s.shotTarget(-128 * engine.FracUnit,engine.FracUnit,36 * engine.FracUnit,0,128 * engine.FracUnit,0,-1,false)
+	t.expect(hit.Actor == 0,"a ray uses centre-cell membership without enlarging visited cells by actor radius")
+	enemy.X = 64 * engine.FracUnit; enemy.Y = 64 * engine.FracUnit; enemy.Flags = 4 | 16
+	t.expect(blockTarget(s) == 0,"NOBLOCKMAP actors stay out of ray candidates")
+	for cell = 0; cell < len(s.level.Blocks); cell += 1 { s.level.Blocks[cell] = new([]int64) }
+	ray = new engine.RayPath(0,0,engine.Angle180,512 * engine.FracUnit,s.level,s.tables); s.collectRay(ray,-1)
+	t.expect(len(ray.Entries) == 1 and ray.Entries[0].Line and ray.Entries[0].Index == 0,"the leading block-list zero visits line zero once, with duplicate cell references suppressed")
+}

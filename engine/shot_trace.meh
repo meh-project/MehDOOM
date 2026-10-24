@@ -25,9 +25,7 @@ extend class Session
 		out = new ShotHit; out.Distance = range; out.Slope = slope; out.Line = -1
 		out.X = x; out.Y = y; out.Z = z; if range <= 0 { ret out }
 		path = new RayPath(x,y,angle,range,self.level,self.tables)
-		for i = 0; i < len(self.level.Lines); i += 1 { path.AddLine(i,self.collision) }
-		if owner != -1 and self.Gear.Health > 0 { path.AddActor(-1,self.targetInfo(-1)) }
-		for actor = self.Actors { if !actor.Removed and actor.ID != owner and (actor.Flags & 4) != 0 { path.AddActor(actor.ID,self.targetInfo(actor.ID)) } }
+		self.collectRay(path,owner)
 		top = Fixed(slope + FracUnit * 5 / 8); bottom = Fixed(slope - FracUnit * 5 / 8)
 		fraction = FracUnit; impact = FracUnit
 		for entry = path.Entries

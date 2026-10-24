@@ -101,7 +101,7 @@ fn testLegacySpawnPointMigration(t:test.Tester)
 	// Version three predates player attacker, actor spawn and threshold fields.
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
 	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); count = r.Count(65536)
-	actorsStart = r.at; r.at += count * 28 * 8; candidate.loadSchedule(r); mapStart = r.at; r.at = actorsStart
+	actorsStart = r.at; r.at += count * 28 * 8; candidate.loadSchedule(r); candidate.loadBlockLinks(r); mapStart = r.at; r.at = actorsStart
 	for version = [3,4]
 	{
 		legacy = binary.Concat(data[0:playerEnd - 16],data[playerEnd:r.at]); legacy[8] = byte(version); at = r.at; fields:int64 = 26; if version == 4 { fields = 27 }

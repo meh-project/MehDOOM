@@ -56,7 +56,8 @@ fn testMeleeContactAndLungeSave(t:test.Tester)
 	// Version seven ends the player record before the new pending-lunge flag.
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
 	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r)
-	legacy = binary.Concat(data[0:r.at - 8],data[r.at:len(data) - 4]); legacy[8] = 7; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+	playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); blocksStart = r.at; candidate.loadBlockLinks(r)
+	legacy = binary.Concat(data[0:playerEnd - 8],data[playerEnd:blocksStart]); legacy = binary.Concat(legacy,data[r.at:len(data) - 4]); legacy[8] = 7; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
 	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); migrated,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	t.expect(!migrated.Session.Player.JustAttacked,"version-seven saves default the absent lunge flag without altering the player record")
 	input = new engine.TicInput; input.Forward = -1; input.Side = 1; input.Turn = 1; input.MouseTurn = engine.Angle90

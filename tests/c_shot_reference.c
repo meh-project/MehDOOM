@@ -2,6 +2,7 @@
  * directly so this oracle isolates ray arithmetic from BLOCKMAP enumeration. */
 #include <stdio.h>
 #include <limits.h>
+#include <string.h>
 #include "../reference/chocolate-doom/src/m_fixed.c"
 #include "../reference/chocolate-doom/src/tables.c"
 #include "../reference/chocolate-doom/src/doom/m_random.c"
@@ -13,10 +14,19 @@
 #define PT_ADDLINES 1
 #define PT_ADDTHINGS 2
 #define MT_EXTRABFG 1
+#define PT_EARLYOUT 4
+#define MAPBLOCKSHIFT 23
+#define MAPBLOCKSIZE (128*FRACUNIT)
+#define MAPBTOFRAC 7
+#define MF_NOSECTOR 8
+#define MF_NOBLOCKMAP 16
+#define LINKED_LIST_CHECK_NO_CYCLE(...) ((void)0)
 typedef struct { fixed_t x,y; } vertex_t;
-typedef struct { fixed_t floorheight,ceilingheight; int ceilingpic; } sector_t;
-typedef struct { vertex_t *v1,*v2; fixed_t dx,dy; int flags,special,sidenum[2]; sector_t *frontsector,*backsector; } line_t;
-typedef struct mobj_s { fixed_t x,y,z,height,radius; int flags,id; angle_t angle; struct mobj_s *target; } mobj_t;
+typedef struct mobj_s mobj_t;
+typedef struct { fixed_t floorheight,ceilingheight; int ceilingpic; mobj_t *thinglist; } sector_t;
+typedef struct { sector_t *sector; } subsector_t;
+typedef struct { vertex_t *v1,*v2; fixed_t dx,dy; int flags,special,sidenum[2],validcount; sector_t *frontsector,*backsector; } line_t;
+struct mobj_s { fixed_t x,y,z,height,radius; int flags,id; angle_t angle; mobj_t *target,*snext,*sprev,*bnext,*bprev; subsector_t *subsector; };
 typedef struct { fixed_t x,y,dx,dy; } divline_t;
 typedef struct { fixed_t frac; boolean isaline; union { line_t *line; mobj_t *thing; } d; } intercept_t;
 typedef boolean (*traverser_t)(intercept_t*);
@@ -28,8 +38,16 @@ static fixed_t shootz,attackrange,aimslope;
 static mobj_t *linetarget,*shootthing;
 static int la_damage,skyflatnum=-1;
 static vertex_t vertices[6];static sector_t sectors[2];static line_t lines[7];static mobj_t things[3];
+static int useblocks,validcount,bmapwidth=4,bmapheight=4;
+static fixed_t bmaporgx=-256*FRACUNIT,bmaporgy=-256*FRACUNIT;
+static short blockmap[16],blockmaplump[144];static mobj_t *blocklinks[16];
+static subsector_t dummy;
+static subsector_t *R_PointInSubsector(fixed_t x,fixed_t y) { dummy.sector=&sectors[0];return &dummy; }
 static void InterceptsOverrun(int i,intercept_t *in) { (void)i;(void)in; }
 #include "shot-path.inc"
+#define P_PathTraverse Original_PathTraverse
+#include "shot-blocks.inc"
+#undef P_PathTraverse
 static boolean P_PathTraverse(fixed_t x1,fixed_t y1,fixed_t x2,fixed_t y2,int flags,traverser_t func);
 static mobj_t *P_SubstNullMobj(mobj_t *mo) { return mo; }
 static void P_ShootSpecialLine(mobj_t *mo,line_t *line) { (void)mo;(void)line; }
@@ -47,6 +65,8 @@ static fixed_t bulletslope;
 static traverser_t native;
 static boolean visit(intercept_t *in) { boolean keep=native(in);if(!keep)stopped=in;return keep; }
 static boolean P_PathTraverse(fixed_t x1,fixed_t y1,fixed_t x2,fixed_t y2,int flags,traverser_t func) {
+ native=func;stopped=NULL;
+ if(useblocks)return Original_PathTraverse(x1,y1,x2,y2,flags,visit);
  if((x1&(128*FRACUNIT-1))==0)x1+=FRACUNIT;
  if((y1&(128*FRACUNIT-1))==0)y1+=FRACUNIT;
  trace=(divline_t){x1,y1,x2-x1,y2-y1};intercept_p=intercepts;stopped=NULL;earlyout=false;
@@ -54,7 +74,9 @@ static boolean P_PathTraverse(fixed_t x1,fixed_t y1,fixed_t x2,fixed_t y2,int fl
  for(int i=0;i<3;i++)PIT_AddThingIntercepts(&things[i]);
  native=func;return P_TraverseIntercepts(visit,FRACUNIT);
 }
-int main(void) {
+int main(int argc,char **argv) {
+ useblocks=argc>1?atoi(argv[1]):0;
+ for(int cell=0;cell<16;cell++) { blockmap[cell]=cell*9;blockmaplump[cell*9]=0;for(int i=0;i<7;i++)blockmaplump[cell*9+1+i]=i;blockmaplump[cell*9+8]=-1; }
  int points[][2]={{-256,-256},{-256,256},{0,256},{256,256},{256,-256},{0,-256}};
  for(int i=0;i<6;i++)vertices[i]=(vertex_t){points[i][0]*FRACUNIT,points[i][1]*FRACUNIT};
  for(int i=0;i<7;i++) {
@@ -71,6 +93,7 @@ int main(void) {
   things[0]=(mobj_t){origins[n/13%5]*FRACUNIT,(n/17%5-2)*16*FRACUNIT,(n%3)*24*FRACUNIT,56*FRACUNIT,16*FRACUNIT,MF_SHOOTABLE,-1};
   things[1]=(mobj_t){(64+n%4*32)*FRACUNIT,(n%5-2)*12*FRACUNIT,(n/19%3)*32*FRACUNIT,(n/23%3+1)*16*FRACUNIT,20*FRACUNIT,MF_SHOOTABLE,1};
   things[2]=(mobj_t){(-64+n%3*64)*FRACUNIT,32*FRACUNIT,32*FRACUNIT,56*FRACUNIT,32*FRACUNIT,n/29%2?MF_SHOOTABLE:0,2};
+  memset(blocklinks,0,sizeof(blocklinks));for(int i=0;i<3;i++){things[i].flags|=MF_NOSECTOR;P_SetThingPosition(&things[i]);}
   angle_t angle=(angle_t)(n%16)*(ANG90/4);fixed_t range=ranges[n/31%5],slope=(n/3%9-4)*FRACUNIT/8;
   int actor=0,wall=0,line=-1;fixed_t fraction=FRACUNIT;
   if(n%2) {

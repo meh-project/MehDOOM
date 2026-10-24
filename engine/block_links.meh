@@ -1,0 +1,55 @@
+@mod engine
+
+// Stable-ID block lists follow p_maputl.c P_Set/UnsetThingPosition.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class BlockLinks
+{
+	cells:[][]int64; where:[]int64; level:Map
+	fn init(level:Map)
+	{
+		self.level = level; self.where = new([]int64); self.cells = new([][]int64)
+		for i = 0; i < level.BlockWidth * level.BlockHeight; i += 1 { append(self.cells,new([]int64)) }
+	}
+	fn Cell(x:int64, y:int64) int64
+	{
+		x = Fixed(x - self.level.BlockX) >> 23; y = Fixed(y - self.level.BlockY) >> 23
+		if x < 0 or y < 0 or x >= self.level.BlockWidth or y >= self.level.BlockHeight { ret -1 }; ret y * self.level.BlockWidth + x
+	}
+	fn slot(id:int64) int64 { if id == -1 { ret 0 }; ret id }
+	fn Unlink(id:int64)
+	{
+		slot = self.slot(id); if slot >= len(self.where) { ret }; cell = self.where[slot]; if cell < 0 { ret }
+		bucket = self.cells[cell]
+		for i = 0; i < len(bucket); i += 1
+		{
+			if bucket[i] != id { continue }
+			for j = i + 1; j < len(bucket); j += 1 { bucket[j - 1] = bucket[j] }; self.cells[cell] = bucket[0:len(bucket) - 1]; break
+		}
+		self.where[slot] = -1
+	}
+	fn Link(id:int64, x:int64, y:int64, flags:int64)
+	{
+		self.Unlink(id); slot = self.slot(id); for len(self.where) <= slot { append(self.where,-1) }
+		if (flags & 16) != 0 { ret }; cell = self.Cell(x,y); if cell < 0 { ret }
+		bucket = self.cells[cell]; append(bucket,id)
+		for i = len(bucket) - 1; i > 0; i -= 1 { bucket[i] = bucket[i - 1] }; bucket[0] = id
+		self.cells[cell] = bucket; self.where[slot] = cell
+	}
+	fn Sync(id:int64, x:int64, y:int64, flags:int64, removed:bool)
+	{
+		cell = self.Cell(x,y); if removed or (flags & 16) != 0 { cell = -1 }
+		slot = self.slot(id); previous:int64 = -1; if slot < len(self.where) { previous = self.where[slot] }
+		if previous == cell { ret }; if cell < 0 { self.Unlink(id) } else { self.Link(id,x,y,flags) }
+	}
+}
+
+extend class Session
+{
+	fn syncBlockLinks()
+	{
+		links = self.collision.blocks; links.Sync(-1,self.Player.X,self.Player.Y,0,false)
+		for actor = self.Actors { links.Sync(actor.ID,actor.X,actor.Y,actor.Flags,actor.Removed) }
+	}
+	fn linkActor(actor:Actor) { self.collision.blocks.Link(actor.ID,actor.X,actor.Y,actor.Flags) }
+}

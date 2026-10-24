@@ -64,7 +64,8 @@ class Player
 	fn TryMove(x:int64, y:int64) bool
 	{
 		check = self.collision.Check(x, y, self.Z); if !check.Fits { ret false }
-		self.X = x; self.Y = y; self.Floor = check.Floor; self.Ceiling = check.Ceiling; ret true
+		self.X = x; self.Y = y; self.Floor = check.Floor; self.Ceiling = check.Ceiling
+		self.collision.blocks.Link(-1,x,y,0); ret true
 	}
 
 	fn Move(input:TicInput)

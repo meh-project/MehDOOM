@@ -81,8 +81,11 @@ and sky walls suppress puffs. Zero-damage traces leave targets unprovoked.
 Hitscan uses ordered line and actor-diagonal intersections, clips autoaim through
 openings and backs impact points away from their surfaces. An 8,192-scene C
 comparison covers traversal, three-angle bullet aiming and BFG spray damage/random
-progression. Geometry enumeration currently scans the validated map; original
-BLOCKMAP traversal and coincident-intersection ordering remain under audit.
+progression; another 8,192 scenes use the original BLOCKMAP walker and iterators.
+Loaded maps use the original cell stepping and per-cell actor order, including
+movement re-linking and exact intersection ties. A further 4,096 C cases check
+cell visits and block-list changes. Saves preserve spatial order; older saves
+reconstruct it in saved thinker order.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

@@ -40,6 +40,7 @@ extend class Session
 		if target.Health <= 0 or !self.sight(caster.X,caster.Y,caster.Z + caster.Height * 3 / 4,target.X,target.Y,target.Z + target.Height / 2) { ret }
 		angle = self.Player.Angle; if fire.Target > 0 { angle = self.Actors[fire.Target - 1].Angle }
 		fire.X = target.X + 24 * self.tables.Cos(angle); fire.Y = target.Y + 24 * self.tables.Sin(angle); fire.Z = target.Z
+		self.linkActor(fire)
 	}
 	fn vileAttack(actor:Actor)
 	{

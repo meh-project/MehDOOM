@@ -1,0 +1,49 @@
+@mod engine
+
+struct SavedBlockLink { ID:int64; Cell:int64 }
+
+extend class Session
+{
+	fn saveBlockLinks(w:SaveWriter)
+	{
+		self.syncBlockLinks(); links = new([]SavedBlockLink)
+		for cell = 0; cell < len(self.collision.blocks.cells); cell += 1
+		{
+			for id = self.collision.blocks.cells[cell] { link = new SavedBlockLink; link.ID = id; link.Cell = cell; append(links,link) }
+		}
+		w.Int(len(links)); for link = links { w.Values([link.ID,link.Cell]) }
+	}
+	fn loadBlockLinks(r:SaveReader)
+	{
+		links = new BlockLinks(self.level); self.collision.blocks = links
+		if r.Version < 9
+		{
+			// Old saves lack spatial order. Re-link in saved thinker order, as
+			// the original loader does when reconstructing its block lists.
+			for thinker = self.schedule
+			{
+				if thinker.Kind == ThinkPlayer { links.Link(-1,self.Player.X,self.Player.Y,0) }
+				if thinker.Kind == ThinkActor { actor = self.Actors[thinker.Index]; if !actor.Removed { self.linkActor(actor) } }
+			}; ret
+		}
+		count = r.Count(65537); expected:int64 = 0
+		if links.Cell(self.Player.X,self.Player.Y) >= 0 { expected += 1 }
+		for actor = self.Actors { if !actor.Removed and (actor.Flags & 16) == 0 and links.Cell(actor.X,actor.Y) >= 0 { expected += 1 } }
+		if count != expected { r.Reject("block links do not cover the active spatial objects") }
+		seen = new(map[int64]bool)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			id = r.Range(-1,len(self.Actors)); cell = r.Range(0,len(links.cells) - 1)
+			if id == 0 or seen[id] { r.Reject("invalid or duplicate block link"); break }; seen[id] = true
+			x = self.Player.X; y = self.Player.Y; slot:int64 = 0
+			if id > 0
+			{
+				actor = self.Actors[id - 1]; x = actor.X; y = actor.Y; slot = id
+				if actor.Removed or (actor.Flags & 16) != 0 { r.Reject("block link references an unlinked actor") }
+			}
+			if cell != links.Cell(x,y) { r.Reject("block link disagrees with object position") }
+			for len(links.where) <= slot { append(links.where,-1) }; links.where[slot] = cell
+			bucket = links.cells[cell]; append(bucket,id); links.cells[cell] = bucket
+		}
+	}
+}

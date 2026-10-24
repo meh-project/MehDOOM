@@ -53,7 +53,11 @@ telefrag occupied destinations; monsters can do so in the Icon of Sin arena.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 World sprites, solid decorations, original object animations, pickups, keys and
-the original status bar are implemented. Objects use the pinned 967 states and
+the original status bar are implemented. The face animates glances, weapon-pickup
+grins, directional damage, sustained firing, invulnerability and death using the
+original priorities and timers (checked against 600 pinned C ticks). Face animation
+resets on level entry and loading; it uses the separate cosmetic random stream.
+Objects use the pinned 967 states and
 137 object definitions; sprite masks and world depth clip them against geometry.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.

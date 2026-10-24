@@ -55,6 +55,7 @@ fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 	s.totalKills = r.Range(0,2147483647); s.totalItems = r.Range(0,2147483647); s.totalSecrets = r.Range(0,len(level.Sectors)); s.messageTime = r.Range(-1,2147483647); s.Message = r.Text(256)
 	for b = strbytes(s.Message) { if b > 95 { r.Reject("invalid message character") } }
 	s.loadPlayer(r); s.loadWorld(r); s.loadActors(r); s.loadSchedule(r)
+	s.ResetFace()
 	map = new Automap(level,s.tables); map.load(r)
 	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }
 	if r.Version >= 3 { s.specialsReady = true } else { s.initSpecials() }

@@ -246,7 +246,7 @@ class Preview
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
-		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; ret nil
+		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; self.session.ResetFace(); ret nil
 	}
 
 	fn finishLevel() bool, error
@@ -328,7 +328,7 @@ class Preview
 					if x >= 0 and x < 310 and y >= 0 and y < 150 { e = DrawText(base,self.resources,i.str(),x + 3,y); if e != nil { ret false,e } }
 				}
 			}
-			e = drawHUD(base,self.resources,self.session.Gear); if e != nil { ret false,e }
+			e = drawHUD(base,self.resources,self.session.Gear,self.session.Face); if e != nil { ret false,e }
 			message = ""; if self.Settings.ShowMessages { message = self.session.Message }; if self.hudNoticeTicks > 0 { message = self.hudNotice }
 			e = DrawText(base, self.resources, message, 0, 0); if e != nil { ret false, e }
 			if self.paused

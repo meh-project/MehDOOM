@@ -1,0 +1,77 @@
+@mod engine
+
+// Status-bar face priorities and timers translated from Chocolate Doom 3.1.1
+// st_stuff.c. Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class Face
+{
+	Index:int64
+	count:int64; priority:int64; lastAttack:int64; oldHealth:int64
+	weapons:[]byte
+	fn init(gear:Inventory)
+	{
+		self.lastAttack = -1; self.oldHealth = -1; self.weapons = bytes(10)
+		for i = 0; i < 10; i += 1 { self.weapons[i] = gear.Weapons[i] }
+	}
+	fn PatchName() string
+	{
+		if self.Index == 40 { ret "STFGOD0" }; if self.Index == 41 { ret "STFDEAD0" }
+		pain = (self.Index / 8).str(); expression = self.Index % 8
+		if expression < 3 { ret "STFST" + pain + expression.str() }
+		if expression == 3 { ret "STFTR" + pain + "0" }; if expression == 4 { ret "STFTL" + pain + "0" }
+		if expression == 5 { ret "STFOUCH" + pain }; if expression == 6 { ret "STFEVL" + pain }; ret "STFKILL" + pain
+	}
+	fn Tick(gear:Inventory, attack:bool, angle:int64, attackerAngle:int64, external:bool, random:int64) bool
+	{
+		before = self.Index; health = gear.Health; if health > 100 { health = 100 }; pain = 8 * ((100 - health) * 5 / 101)
+		if self.priority < 10 and gear.Health == 0 { self.priority = 9; self.Index = 41; self.count = 1 }
+		if self.priority < 9 and gear.Bonus > 0
+		{
+			grin = false
+			for i = 1; i < 10; i += 1 { if self.weapons[i] != gear.Weapons[i] { grin = true; self.weapons[i] = gear.Weapons[i] } }
+			if grin { self.priority = 8; self.count = 70; self.Index = pain + 6 }
+		}
+		if self.priority < 8 and gear.Damage > 0 and external
+		{
+			self.priority = 7; self.count = 35; self.Index = pain
+			// Preserve vanilla's reversed health subtraction (the famous ouch bug).
+			if gear.Health - self.oldHealth > 20 { self.Index += 5 }
+			else
+			{
+				difference:int64 = 0; right = false
+				if attackerAngle > angle { difference = attackerAngle - angle; right = difference > Angle180 }
+				else { difference = angle - attackerAngle; right = difference <= Angle180 }
+				if difference < Angle90 / 2 { self.Index += 7 }
+				else if right { self.Index += 3 } else { self.Index += 4 }
+			}
+		}
+		if self.priority < 7 and gear.Damage > 0
+		{
+			self.priority = 6; self.count = 35; self.Index = pain + 7
+			if gear.Health - self.oldHealth > 20 { self.priority = 7; self.Index = pain + 5 }
+		}
+		if self.priority < 6
+		{
+			if attack
+			{
+				if self.lastAttack == -1 { self.lastAttack = 70 }
+				else { self.lastAttack -= 1; if self.lastAttack == 0 { self.priority = 5; self.Index = pain + 7; self.count = 1; self.lastAttack = 1 } }
+			}
+			else { self.lastAttack = -1 }
+		}
+		if self.priority < 5 and gear.Invulnerable > 0 { self.priority = 4; self.Index = 40; self.count = 1 }
+		if self.count == 0 { self.Index = pain + random % 3; self.count = 17; self.priority = 0 }
+		self.count -= 1; self.oldHealth = gear.Health; ret before != self.Index
+	}
+}
+
+extend class Session
+{
+	fn ResetFace() { self.Face = new Face(self.Gear) }
+	fn tickFace() bool
+	{
+		angle:int64 = 0; external = self.Player.Attacker > 0 and self.Player.Attacker <= len(self.Actors)
+		if external { actor = self.Actors[self.Player.Attacker - 1]; angle = self.tables.PointAngle(self.Player.X,self.Player.Y,actor.X,actor.Y) }
+		ret self.Face.Tick(self.Gear,self.attackHeld,self.Player.Angle,angle,external,self.random.Misc())
+	}
+}

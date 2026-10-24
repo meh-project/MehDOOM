@@ -1,0 +1,48 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+fn testFaceReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_FACE_REFERENCE"); if !ok { t.skip("run bash tools/check-face-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 600 { t.fail("incomplete face reference samples"); ret }
+	gear = new engine.Inventory; face = new engine.Face(gear)
+	for tick = 0; tick < 600; tick += 1
+	{
+		phase = tick % 200; gear.Health = 0; if phase < 120 { gear.Health = 100 } else if phase < 180 { gear.Health = 37 }
+		gear.Bonus = 0; if phase >= 20 and phase < 26 { gear.Bonus = 1 }
+		if phase == 20 { gear.Weapons[3] = byte(1 - int(gear.Weapons[3])) }
+		gear.Damage = 0; if phase >= 100 and phase < 145 { gear.Damage = 1 }
+		gear.Invulnerable = 0; if phase >= 5 and phase < 15 { gear.Invulnerable = 1 }
+		_ = face.Tick(gear,phase >= 25 and phase < 180,engine.Angle(tick * 123456789),engine.Angle(tick * 87654321),phase % 11 < 8,tick * 37 % 256)
+		parts = strings.Split(rows[tick]," "); index,_ = parseInt(parts[0]); count,_ = parseInt(parts[1])
+		if face.Index != index or face.count != count { t.fail(format("face tick {}: expected {}/{}, got {}/{}",tick,index,count,face.Index,face.count)); ret }
+	}
+	t.expect(true,"600 face ticks match pinned C priorities, glances, grin, damage directions, firing, god and death")
+}
+
+fn testFaceSession(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	play,misc = s.random.State(); _ = s.tickFace(); nextPlay,nextMisc = s.random.State()
+	t.expect(nextPlay == play and nextMisc == (misc + 1) % 256,"face consumes only one cosmetic random draw per tick")
+	s.Gear.Health = 37; s.Gear.Weapons[3] = 1; s.ResetFace(); s.Gear.Bonus = 6; _ = s.tickFace()
+	t.expect(s.Face.Index < 40 and s.Face.Index % 8 < 3,"level/load reset snapshots carried weapons without a false pickup grin")
+	s.Gear.Weapons[4] = 1; _ = s.tickFace(); t.expect(s.Face.PatchName() == "STFEVL3","a newly acquired weapon starts the grin in the correct health band")
+	s.Gear.Health = 0; s.Gear.Invulnerable = 35; _ = s.tickFace(); t.expect(s.Face.PatchName() == "STFDEAD0","death overrides pickup and invulnerability expressions")
+}
+
+fn testFaceIWAD(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for face artwork checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	face = new engine.Face(new engine.Inventory)
+	for index = 0; index < 42; index += 1
+	{
+		face.Index = index; patch,e = resources.Patch(face.PatchName()); if e != nil { t.fail(e.str()); ret }
+		t.expect(patch.Width > 0 and patch.Height > 0,"face expression resolves to decodable IWAD artwork")
+	}
+}

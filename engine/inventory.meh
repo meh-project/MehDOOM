@@ -25,6 +25,7 @@ class Inventory
 	fn NextLevel()
 	{
 		self.Keys = bytes(6); self.Invulnerable = 0; self.Invisible = 0; self.Suit = 0; self.Infrared = 0; self.Map = false
+		self.Berserk = false; self.PendingWeapon = 0
 		self.Bonus = 0; self.Damage = 0; self.Kills = 0; self.Items = 0; self.Secrets = 0
 	}
 	fn Tick() bool

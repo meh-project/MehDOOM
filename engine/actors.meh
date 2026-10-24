@@ -24,7 +24,14 @@ extend class Session
 	}
 	fn ConfigureGame(skill:int64, commercial:bool)
 	{
-		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5); self.random.Clear(); self.spawnThings(); self.initSpecials()
+		self.ConfigureGameFrom(skill,commercial,nil)
+	}
+	// ConfigureGameFrom initialises a fresh level from the previous session's
+	// streams. A nil previous session starts a new game (G_InitNew).
+	fn ConfigureGameFrom(skill:int64, commercial:bool, previous:Session)
+	{
+		play:int64 = 0; misc:int64 = 0; if previous != nil { play,misc = previous.random.State() }
+		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5); _ = self.random.Restore(play,misc); self.spawnThings(); self.initSpecials()
 	}
 	fn spawnIndices() []int64
 	{

@@ -57,6 +57,10 @@ the original status bar are implemented. Objects use the pinned 967 states and
 137 object definitions; sprite masks and world depth clip them against geometry.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
+Campaign progression and death restarts retain random-stream progression;
+new games clear it. Level changes clear keys, temporary powers (including
+berserk), pending weapon switches and level counters while keeping permanent
+equipment. A player killed on the exit tick enters the next map reborn.
 Weapons fire with the original animation states, ammunition costs and damage
 quantities. Former humans, shotgun guards, imps and demons detect, chase and
 attack; projectile enemies, lost souls and several DOOM II attacks are also wired.
@@ -238,6 +242,7 @@ mehc test gamma_test.meh
 mehc test damage_mechanics_test.meh
 mehc test missile_mechanics_test.meh
 mehc test thinker_test.meh
+mehc test level_state_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh

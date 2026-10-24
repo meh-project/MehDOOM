@@ -131,7 +131,7 @@ class Preview
 		{
 			level = self.initial.CopyWorld(); e:error
 			if self.current != self.initial.Name { level,e = self.resources.LoadLevel(self.current); if e != nil { ret false,e } }
-			e = self.startLevel(level,nil); if e != nil { ret false,e }; self.AudioReset = true; self.clearInput(); ret self.redraw()
+			e = self.startLevel(level,nil,true); if e != nil { ret false,e }; self.AudioReset = true; self.clearInput(); ret self.redraw()
 		}
 		if event.Kind == window.KeyDown and event.Code == 48 and !event.Repeat
 		{
@@ -219,7 +219,7 @@ class Preview
 			level = self.initial.CopyWorld(); e:error
 			if self.Menu.StartMap != "" and self.Menu.StartMap != level.Name { level,e = self.resources.LoadLevel(self.Menu.StartMap); if e != nil { ret false,e } }
 			self.skill = self.Menu.Skill
-			e = self.startLevel(level,nil); if e != nil { ret false,e }; self.Menu.HasGame = true
+			e = self.startLevel(level,nil,false); if e != nil { ret false,e }; self.Menu.HasGame = true
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
@@ -236,16 +236,17 @@ class Preview
 	}
 
 	fn clearInput() { self.input.Reset(); self.mapControls.Reset(); self.clock.Reset(); self.session.ClearControls() }
-	fn startLevel(level:engine.Map, gear:engine.Inventory) error
+	fn startLevel(level:engine.Map, gear:engine.Inventory, continuing:bool) error
 	{
 		world,e = new engine.Renderer(level,self.resources,engine.SkyName(self.game,level.Name)); if e != nil { ret e }
+		previous:engine.Session; if continuing { previous = self.session }
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
 		self.levelRevision += 1
 		self.hudNoticeTicks = 0
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
-		self.session.ConfigureGame(self.skill,self.game.Commercial); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; ret nil
+		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; ret nil
 	}
 
 	fn finishLevel() bool, error
@@ -282,8 +283,8 @@ class Preview
 			ret self.redraw()
 		}
 		level, e = self.resources.LoadLevel(name); if e != nil { ret false, e }
-		gear = self.session.Gear; gear.NextLevel()
-		e = self.startLevel(level,gear); if e != nil { ret false,e }
+		gear = self.session.Gear; if gear.Health > 0 { gear.NextLevel() } else { gear = nil }
+		e = self.startLevel(level,gear,true); if e != nil { ret false,e }
 		self.clearInput(); self.fpsElapsed = 0.0; self.presented = 0
 		self.captured = true; self.captureRequested = true
 		ret self.redraw()

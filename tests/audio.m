@@ -1,4 +1,10 @@
 #include "../audio/audio.m"
+char *NativeCheckVoiceParams(int64_t slot,double gain,double pan) {
+	if (slot<0 || slot>=16 || !doomAudioVoicePlaying(slot)) { return "expected active sound voice"; }
+	if (fabs(doomAudioVoices[slot].volume-gain)>0.000001) { return "native gain differs from integer sound volume"; }
+	if (fabs(doomAudioVoices[slot].pan-pan)>0.000001) { return "native pan differs from original separation"; }
+	return NULL;
+}
 char *NativeDrainVoice(int64_t slot) {
 	@autoreleasepool {
 		AVAudioPCMBuffer *buffer=[[[AVAudioPCMBuffer alloc] initWithPCMFormat:doomAudioEngine.manualRenderingFormat frameCapacity:4096] autorelease];

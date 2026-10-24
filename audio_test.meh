@@ -12,6 +12,7 @@ extern fn NativeAudioChecks() error
 extern fn NativeOutputActive() error
 extern fn NativeDrainVoice(slot:int64) error
 extern fn NativeCheckReusedVoice(buffer:uint64) error
+extern fn NativeCheckVoiceParams(slot:int64, gain:float64, pan:float64) error
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
 
 fn testAudioFailureIsolation(t:test.Tester)
@@ -56,6 +57,25 @@ fn testIWADAudioTransitions(t:test.Tester)
 fn channelEvent(name:string, origin:int64) engine.SoundEvent
 {
 	event = new engine.SoundEvent; event.Name = name; event.Origin = origin; ret event
+}
+fn testNativeSoundPosition(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	buffer,e = audio.doomAudioLoad(bytes(44100 * 2)); if e != nil { output.Close(); t.fail(e.str()); ret }; output.buffers["DOROPN"] = buffer
+	listener = new engine.Camera; event = channelEvent("DOROPN",1); event.Source = 1
+	for i = 0; i < 5; i += 1
+	{
+		output.Stop(); event.MapEight = false; event.X = 200 * engine.FracUnit; expected:int64 = 63; pan:float64 = 1.0 / 128.0
+		if i == 1 { event.X = 201 * engine.FracUnit + 1; expected = 62 }
+		if i == 2 { event.X = 1200 * engine.FracUnit; expected = 0 }
+		if i == 3 { event.X = 2000 * engine.FracUnit; event.MapEight = true; expected = 15 }
+		if i == 4 { event.X = 0; pan = 0.0 }
+		e = output.Play([event],listener,5); if e == nil and expected > 0 { e = NativeCheckVoiceParams(0,float64(expected) / 127.0,pan) }
+		if e != nil { output.Close(); t.fail(e.str()); ret }
+		if expected == 0 { t.expect(!audio.doomAudioVoicePlaying(0),"ordinary distant sounds are culled before native allocation") }
+		else { t.expect(true,"native playback retains original rounded volume, separation, map-eight distance floor and co-located centring") }
+	}
+	output.Close()
 }
 fn testNativeChannelPolicy(t:test.Tester)
 {

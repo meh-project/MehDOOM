@@ -1,0 +1,40 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc strings
+@inc os
+
+fn testSoundPositionReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SOUND_POSITION_REFERENCE"); if !ok { t.skip("run bash tools/check-sound-position-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete sound position reference"); ret }
+	tables = new engine.Tables
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 11 { t.fail("invalid sound position reference columns"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid sound position reference integer"); ret }; append(v,value) }
+		listener = new engine.Camera; listener.X = v[1]; listener.Y = v[2]; listener.Angle = v[3]
+		event = new engine.SoundEvent; event.Source = 1; event.X = v[4]; event.Y = v[5]; event.MapEight = v[6] == 8
+		volume,separation,audible = engine.SoundParameters(event,listener,tables,v[7])
+		if volume != v[8] or separation != v[9] or audible != (v[10] == 1)
+		{
+			t.fail(format("sound position case {}: expected {} / {} / {}, got {} / {} / {}",v[0],v[8],v[9],v[10],volume,separation,audible)); ret
+		}
+	}
+	t.expect(true,"8192 C samples match close/clipping boundaries, fractional distances, integer volume, angle octants, stereo separation and map-eight attenuation")
+}
+
+fn testSoundMapContext(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables
+	for name = ["E1M8","E2M8","E3M8","E4M8","MAP08","E1M1","MAP18","MAP28"]
+	{
+		level.Name = name; s = new engine.Session(level,tables); s.sound("DOROPN",1,2000 * engine.FracUnit,0); events = s.TakeSounds()
+		volume,separation,audible = engine.SoundParameters(events[0],s.Player.Camera(),tables,127)
+		eight = name == "MAP08" or (len(name) == 4 and name[3] == 56)
+		t.expect(audible == eight and (!eight or volume == 15),name + " carries its sound distance policy with the event")
+	}
+	listener = new engine.Camera; local = new engine.SoundEvent; local.X = 2000 * engine.FracUnit
+	volume,separation,audible = engine.SoundParameters(local,listener,tables,63)
+	t.expect(audible and volume == 63 and separation == 128,"global and local player sounds retain centred, unattenuated playback")
+}

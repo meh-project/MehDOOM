@@ -48,8 +48,9 @@ class Output
 			if event.Stop { slot = self.channels.Stop(eventOrigin(event)); if slot >= 0 { doomAudioStopVoice(slot) }; continue }
 			if volume <= 0 { continue }
 			if self.failedSounds[event.Name] { continue }
-			gain,pan = engine.SoundPosition(event,listener,self.tables); if gain <= 0.0 { continue }
-			e = self.playSound(event,gain * float64(volume) / 10.0,pan)
+			level,separation,audible = engine.SoundParameters(event,listener,self.tables,volume * 127 / 10); if !audible { continue }
+			if event.X == listener.X and event.Y == listener.Y { separation = 128 }
+			e = self.playSound(event,float64(level) / 127.0,float64(separation - 128) / 128.0)
 			if e != nil
 			{
 				self.failedSounds[event.Name] = true

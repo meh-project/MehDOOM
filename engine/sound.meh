@@ -1,12 +1,13 @@
 @mod engine
 @inc binary
 
-// DMX sound decoding follows Chocolate Doom 3.1.1 i_sdlsound.c.
+// DMX decoding and spatial audio follow Chocolate Doom 3.1.1 i_sdlsound.c
+// and doom/s_sound.c.
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
 // Source controls spatialisation; Origin retains channel identity for local sounds.
-struct SoundEvent { Name:string; Source:int64; Origin:int64; X:int64; Y:int64; Stop:bool }
+struct SoundEvent { Name:string; Source:int64; Origin:int64; X:int64; Y:int64; Stop:bool; MapEight:bool }
 class SoundSample { Rate:int64; Samples:[]byte }
 
 fn DecodeSound(data:[]byte, context:string) SoundSample, error
@@ -51,7 +52,8 @@ extend class Session
 	}
 	fn sound(name:string, source:int64, x:int64, y:int64)
 	{
-		event = new SoundEvent; event.Name = name; event.Source = source; event.Origin = source; event.X = x; event.Y = y; append(self.Sounds,event)
+		event = new SoundEvent; event.Name = name; event.Source = source; event.Origin = source; event.X = x; event.Y = y
+		event.MapEight = self.level.Name == "MAP08" or (len(self.level.Name) == 4 and self.level.Name[3] == 56); append(self.Sounds,event)
 	}
 	fn playerSound(name:string)
 	{
@@ -82,16 +84,35 @@ extend class Session
 	}
 }
 
-// SoundPosition gives distance attenuation and stereo placement for a source.
+// SoundParameters translates S_AdjustSoundParams, retaining its integer volume,
+// asymmetric angle subtraction and the persistent distant sounds on map eight.
+fn SoundParameters(event:SoundEvent, listener:Camera, tables:Tables, volume:int64) int64, int64, bool
+{
+	if event.Source == 0 { ret volume,128,volume > 0 }
+	dx = Fixed(event.X - listener.X); dy = Fixed(event.Y - listener.Y)
+	ax = absolute(dx); ay = absolute(dy); shorter = ax; if ay < shorter { shorter = ay }
+	distance = Fixed(ax + ay - (shorter >> 1))
+	if !event.MapEight and distance > 1200 * FracUnit { ret volume,128,false }
+	angle = tables.PointAngle(listener.X,listener.Y,event.X,event.Y)
+	if angle > listener.Angle { angle -= listener.Angle } else { angle = Angle(angle + (4294967295 - listener.Angle)) }
+	separation = 128 - (FixedMul(96 * FracUnit,tables.Sin(angle)) >> 16)
+	if distance >= 200 * FracUnit
+	{
+		if event.MapEight
+		{
+			if distance > 1200 * FracUnit { distance = 1200 * FracUnit }
+			volume = 15 + (volume - 15) * ((1200 * FracUnit - distance) >> 16) / 1000
+		}
+		else { volume = volume * ((1200 * FracUnit - distance) >> 16) / 1000 }
+	}
+	ret volume,separation,volume > 0
+}
+
+// SoundPosition provides the normalised start parameters at full effect volume.
 fn SoundPosition(event:SoundEvent, listener:Camera, tables:Tables) float64, float64
 {
-	if event.Source == 0 { ret 1.0,0.0 }
-	dx = event.X - listener.X; dy = event.Y - listener.Y
-	ax = absolute(dx); ay = absolute(dy); shorter = ax; if ay < shorter { shorter = ay }
-	distance = (ax + ay - shorter / 2) >> 16
-	if distance >= 1200 { ret 0.0,0.0 }
-	gain:float64 = 1.0; if distance > 160 { gain = float64(1200 - distance) / 1040.0 }
-	angle = tables.PointAngle(listener.X,listener.Y,event.X,event.Y) - listener.Angle
-	pan = -float64(tables.Sin(angle)) / float64(FracUnit) * 0.75
-	ret gain,pan
+	volume,separation,audible = SoundParameters(event,listener,tables,127)
+	if !audible { ret 0.0,0.0 }
+	if event.X == listener.X and event.Y == listener.Y { separation = 128 }
+	ret float64(volume) / 127.0,float64(separation - 128) / 128.0
 }

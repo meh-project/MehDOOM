@@ -121,6 +121,11 @@ Monster missile decisions, forced retaliation, ambush wake-up and player-search
 cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
 cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
 each monster's search cursor, with migration of older saves.
+Flying monsters adjust height in four-unit steps when approaching a passage.
+Monster door use follows touched-line order, respects secret and locked doors,
+and reopens closing doors without closing waiting ones. Walking responses and
+chase selection match 4,096 scripted C cases; map fixtures check contact order,
+height adjustment and save/load continuation.
 Actors, the player body and sector effects share one ordered thinker schedule.
 Runtime additions receive their same-tick turn and removals are deferred as in
 the original; 120 callback/removal permutations match the pinned C scheduler.
@@ -323,6 +328,7 @@ bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-monster-reference.sh
+bash tools/check-navigation-reference.sh
 bash tools/check-thinker-reference.sh
 bash tools/check-sight-reference.sh
 bash tools/check-radius-reference.sh

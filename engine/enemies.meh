@@ -35,54 +35,6 @@ extend class Session
 		if actor.Target == -1 { self.damagePlayer(damage,actor.ID) }
 		else if actor.Target > 0 { self.damageActor(self.Actors[actor.Target - 1],damage,actor.ID) }
 	}
-	fn moveActor(actor:Actor, x:int64, y:int64) bool
-	{
-		oldx = actor.X; oldy = actor.Y
-		if self.Gear.Health > 0 and absolute(x - self.Player.X) < actor.Radius + PlayerRadius and absolute(y - self.Player.Y) < actor.Radius + PlayerRadius { ret false }
-		check = self.collision.CheckBody(x,y,actor.Z,actor.Radius,actor.Height,actor.ID)
-		if !check.Fits { ret false }
-		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { ret false }
-		actor.X = x; actor.Y = y
-		self.linkActor(actor)
-		actor.Floor = check.Floor
-		if (actor.Flags & 0x4000) == 0 { actor.Z = check.Floor }; _ = self.actorCrossTriggers(actor,oldx,oldy); ret true
-	}
-	fn walkActor(actor:Actor) bool
-	{
-		if actor.MoveDirection >= 8 { ret false }
-		xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
-		kind = self.Catalog.Types[actor.Type]; dx = kind.Speed * xspeed[actor.MoveDirection]; dy = kind.Speed * yspeed[actor.MoveDirection]
-		if self.moveActor(actor,actor.X + dx,actor.Y + dy) { ret true }
-		// Monsters can use ordinary manual doors, without borrowing player keys.
-		index = self.collision.UseTarget(actor.X,actor.Y,dx * 8,dy * 8)
-		if index >= 0 and self.level.Lines[index].Special == 1
-		{
-			line = self.level.Lines[index]; if line.Back < 0 { ret false }; active = self.sectorDoor[self.level.Sides[line.Back].Sector]
-			if active > 0 and self.doors[active - 1].Direction >= 0 { ret true }; ret self.activate(index,false)
-		}
-		ret false
-	}
-	fn tryWalk(actor:Actor, direction:int64) bool
-	{
-		actor.MoveDirection = direction; if !self.walkActor(actor) { ret false }; actor.MoveCount = self.random.Play() & 15; ret true
-	}
-	fn newChaseDirection(actor:Actor)
-	{
-		target = self.targetInfo(actor.Target); old = actor.MoveDirection; opposite:int64 = 8; if old < 8 { opposite = (old + 4) & 7 }
-		dx = target.X - actor.X; dy = target.Y - actor.Y; horizontal:int64 = 8; vertical:int64 = 8
-		if dx > 10 * FracUnit { horizontal = 0 }; if dx < -10 * FracUnit { horizontal = 4 }
-		if dy > 10 * FracUnit { vertical = 2 }; if dy < -10 * FracUnit { vertical = 6 }
-		if horizontal != 8 and vertical != 8
-		{
-			direction:int64 = 1; if dx < 0 { direction = 3 }; if dy < 0 { direction = 7; if dx < 0 { direction = 5 } }
-			if direction != opposite and self.tryWalk(actor,direction) { ret }
-		}
-		if self.random.Play() > 200 or absolute(dy) > absolute(dx) { swap = horizontal; horizontal = vertical; vertical = swap }
-		for direction = [horizontal,vertical,old] { if direction != 8 and direction != opposite and self.tryWalk(actor,direction) { ret } }
-		reverse = (self.random.Play() & 1) == 0
-		for index = 0; index < 8; index += 1 { direction = index; if reverse { direction = 7 - index }; if direction != opposite and self.tryWalk(actor,direction) { ret } }
-		if opposite != 8 and self.tryWalk(actor,opposite) { ret }; actor.MoveDirection = 8
-	}
 	fn chaseActor(actor:Actor)
 	{
 		kind = self.Catalog.Types[actor.Type]; target = self.targetInfo(actor.Target)

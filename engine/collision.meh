@@ -14,7 +14,7 @@ struct CollisionLine
 }
 
 struct Opening { Bottom:int64; Top:int64; Low:int64 }
-struct MoveCheck { Fits:bool; Floor:int64; Ceiling:int64; Dropoff:int64 }
+struct MoveCheck { Fits:bool; FloatOK:bool; Floor:int64; Ceiling:int64; Dropoff:int64; Specials:[]int64 }
 
 // Collision reuses the map block grid and stable line indices for player checks.
 class Collision
@@ -24,6 +24,7 @@ class Collision
 	seen:[]int64
 	generation:int64
 	projectile:bool; monster:bool
+	walking:bool
 	Actors:[]Actor
 	blocks:BlockLinks
 	radius:int64
@@ -85,11 +86,27 @@ class Collision
 		if opening.Top < result.Ceiling { result.Ceiling = opening.Top }
 		if opening.Bottom > result.Floor { result.Floor = opening.Bottom }
 		if opening.Low < result.Dropoff { result.Dropoff = opening.Low }
+		if self.walking and line.Special != 0 { append(result.Specials,index) }
 		ret result
 	}
 
 	fn Check(x:int64, y:int64, z:int64) MoveCheck
 	{ ret self.CheckBody(x,y,z,PlayerRadius,PlayerHeight,0) }
+
+	fn CheckWalk(actor:Actor, x:int64, y:int64) MoveCheck
+	{
+		self.walking = true; result = self.CheckBody(x,y,actor.Z,actor.Radius,actor.Height,actor.ID); self.walking = false; ret result
+	}
+	fn actorBlocks(x:int64, y:int64, radius:int64, ignore:int64) bool
+	{
+		if ignore == -2 { ret false }
+		for actor = self.Actors
+		{
+			if actor.Removed or actor.ID == ignore or (actor.Flags & 2) == 0 { continue }
+			if absolute(x - actor.X) < radius + actor.Radius and absolute(y - actor.Y) < radius + actor.Radius { ret true }
+		}
+		ret false
+	}
 
 	fn CheckBody(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64) MoveCheck
 	{
@@ -97,6 +114,12 @@ class Collision
 		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
 		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
+		if self.walking
+		{
+			result.Specials = new([]int64)
+			// P_CheckPosition checks things before collecting touched specials.
+			if self.actorBlocks(x,y,radius,ignore) { result.Fits = false; ret result }
+		}
 		self.generation += 1
 		if self.generation == 2147483647 { self.generation = 1; for i = 0; i < len(self.seen); i += 1 { self.seen[i] = 0 } }
 		if len(self.level.Blocks) == 0
@@ -112,9 +135,9 @@ class Collision
 			right = clamp((x + radius - self.level.BlockX) >> 23, 0, self.level.BlockWidth - 1)
 			bottom = clamp((y - radius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
 			top = clamp((y + radius - self.level.BlockY) >> 23, 0, self.level.BlockHeight - 1)
-			for by = bottom; by <= top; by += 1
+			for bx = left; bx <= right; bx += 1
 			{
-				for bx = left; bx <= right; bx += 1
+				for by = bottom; by <= top; by += 1
 				{
 					for index = self.level.Blocks[by * self.level.BlockWidth + bx]
 					{
@@ -123,13 +146,9 @@ class Collision
 				}
 			}
 		}
-		result.Fits = result.Ceiling - result.Floor >= height and result.Ceiling - z >= height and result.Floor - z <= 24 * FracUnit
-		for actor = self.Actors
-		{
-			if ignore == -2 { break }
-			if actor.Removed or actor.ID == ignore or (actor.Flags & 2) == 0 { continue }
-			if absolute(x - actor.X) < radius + actor.Radius and absolute(y - actor.Y) < radius + actor.Radius { result.Fits = false; break }
-		}
+		result.FloatOK = result.Ceiling - result.Floor >= height
+		result.Fits = result.FloatOK and result.Ceiling - z >= height and result.Floor - z <= 24 * FracUnit
+		if !self.walking and self.actorBlocks(x,y,radius,ignore) { result.Fits = false; result.FloatOK = false }
 		ret result
 	}
 	fn CheckProjectile(x:int64, y:int64, z:int64, radius:int64, height:int64, missile:bool) MoveCheck

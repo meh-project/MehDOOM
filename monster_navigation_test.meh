@@ -1,0 +1,113 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn navigationSession(t:test.Tester, door:bool) engine.Session
+{
+	level,resources,e = testsupport.PortalRoom(false); if door { level,resources,e = testsupport.DoorRoom() }
+	if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -160 * engine.FracUnit; s.Player.Y = 128 * engine.FracUnit; ret s
+}
+
+fn testNavigationReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_NAVIGATION_REFERENCE"); if !ok { t.skip("run bash tools/check-navigation-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete navigation reference samples"); ret }
+	responses = navigationSession(t,true); if responses == nil { ret }; actor = responses.spawnActor(responses.Catalog.TypeNames["MT_TROOP"],0,0,0)
+	for special = [32,2] { line = responses.level.Lines[6]; line.Special = special; append(responses.level.Lines,line) }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Player.X = 200 * engine.FracUnit; s.Player.Y = 200 * engine.FracUnit
+	walker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); walker.Radius = engine.FracUnit
+	target = s.spawnActor(walker.Type,0,0,0); target.Flags = 0; walker.Target = target.ID
+	xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
+	blockers = new([]engine.Actor)
+	for i = 0; i < 8; i += 1 { b = s.spawnActor(walker.Type,8 * xspeed[i],8 * yspeed[i],0); b.Radius = engine.FracUnit; append(blockers,b) }
+	floors = [-64,0,32,80]; heights = [-8,0,32,100]; offsets = [-100,-11,-10,-1,0,1,10,11,100]
+	for n = 0; n < 4096; n += 1
+	{
+		actor.X = 0; actor.Y = 0; actor.Z = heights[n / 19 % 4] * engine.FracUnit; actor.Floor = -16 * engine.FracUnit; actor.Flags = 0
+		if n / 13 % 2 != 0 { actor.Flags = actor.Flags | 0x4000 }; if n / 31 % 2 != 0 { actor.Flags = actor.Flags | 0x200000 }; actor.MoveDirection = n % 9
+		check = new engine.MoveCheck; check.Fits = n / 9 % 3 == 0; check.FloatOK = n / 11 % 2 != 0; check.Floor = floors[n / 17 % 4] * engine.FracUnit; check.Specials = new([]int64)
+		for i = 0; i < 3; i += 1
+		{
+			index:int64 = 6; if i != 0 { index = 6 + i }; line = responses.level.Lines[index]; line.Flags = 4; if (n / 29 & (1 << i)) != 0 { line.Flags = line.Flags | 32 }; responses.level.Lines[index] = line
+			if i < n / 23 % 4 { append(check.Specials,index) }
+		}
+		good = false
+		if actor.MoveDirection != 8
+		{
+			if check.Fits { actor.X = 8 * xspeed[actor.MoveDirection]; actor.Y = 8 * yspeed[actor.MoveDirection]; actor.Floor = check.Floor }
+			good = responses.finishActorWalk(actor,check)
+		}
+		result:int64 = 0; if good { result = 1 }; actual = [result,actor.X,actor.Y,actor.Z,actor.Flags,actor.MoveDirection]
+		walker.X = 0; walker.Y = 0; walker.Z = 0; walker.Floor = 0; walker.Flags = 0; walker.MoveDirection = n % 9; walker.MoveCount = 79
+		target.X = offsets[n / 7 % 9] * engine.FracUnit; target.Y = offsets[n / 13 % 9] * engine.FracUnit; mask = n / 3 % 256
+		for i = 0; i < 8; i += 1 { blockers[i].Flags = 0; if (mask & (1 << i)) == 0 { blockers[i].Flags = 2 } }
+		_ = s.random.Restore(n / 17 % 256,0); s.newChaseDirection(walker); play,misc = s.random.State()
+		for value = [walker.X,walker.Y,walker.MoveDirection,walker.MoveCount,play] { append(actual,value) }
+		parts = strings.Split(rows[n]," "); for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("navigation case {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"4096 pinned C cases match walking responses, height adjustment, chase directions, movement and random draws")
+}
+
+fn testFloatingNavigation(t:test.Tester)
+{
+	s = navigationSession(t,false); if s == nil { ret }; a = s.spawnActor(s.Catalog.TypeNames["MT_HEAD"],-36 * engine.FracUnit,32 * engine.FracUnit,0); a.MoveDirection = 0
+	t.expect(s.walkActor(a) and a.X == -36 * engine.FracUnit and a.Z == 4 * engine.FracUnit and (a.Flags & 0x200000) != 0,"a flying monster rises towards a high step without moving horizontally")
+	t.expect(s.walkActor(a) and a.Z == 8 * engine.FracUnit,"height adjustment continues in original four-unit increments")
+	t.expect(s.walkActor(a) and a.X == -28 * engine.FracUnit and a.Z == 8 * engine.FracUnit and (a.Flags & 0x200000) == 0,"a successful floating step keeps altitude and clears the adjustment flag")
+	a.X = -36 * engine.FracUnit; a.Z = 80 * engine.FracUnit; back = s.level.Sectors[1]; back.Floor = 0; back.Ceiling = 64 * engine.FracUnit; s.level.Sectors[1] = back
+	t.expect(s.walkActor(a) and a.Z == 76 * engine.FracUnit and a.X == -36 * engine.FracUnit,"a flying monster lowers itself to fit under a ceiling")
+	a.Z = 0; back.Floor = 32 * engine.FracUnit; s.level.Sectors[1] = back
+	t.expect(!s.walkActor(a) and a.Z == 0,"a passage too short for the monster cannot trigger height adjustment")
+	a.X = -228 * engine.FracUnit; a.MoveDirection = 4; a.Z = 16 * engine.FracUnit
+	t.expect(!s.walkActor(a) and a.Z == 16 * engine.FracUnit,"a solid wall cannot trigger height adjustment")
+}
+
+fn testMonsterDoorContact(t:test.Tester)
+{
+	s = navigationSession(t,true); if s == nil { ret }; a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-28 * engine.FracUnit,32 * engine.FracUnit,0); a.MoveDirection = 0
+	t.expect(s.walkActor(a) and a.X == -20 * engine.FracUnit and len(s.doors) == 0,"monsters approach without opening a door before their destination box touches it")
+	a.X = -24 * engine.FracUnit; t.expect(s.walkActor(a) and a.MoveDirection == 8 and len(s.doors) == 1,"touching a closed manual door starts its thinker and clears the movement direction")
+	door = s.doors[0]; door.Direction = 0; a.MoveDirection = 0; _ = s.walkActor(a); t.expect(door.Direction == 0,"monsters never close a waiting door")
+	door.Direction = -1; a.MoveDirection = 0; _ = s.walkActor(a); t.expect(door.Direction == 1,"monsters reverse a closing door")
+	s = navigationSession(t,true); if s == nil { ret }; a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-24 * engine.FracUnit,32 * engine.FracUnit,0); a.MoveDirection = 0
+	line = s.level.Lines[6]; line.Flags = line.Flags | 32; s.level.Lines[6] = line
+	t.expect(!s.walkActor(a) and a.MoveDirection == 8 and len(s.doors) == 0,"a secret door is refused even when touched")
+	line.Flags = 4; line.Special = 32; s.level.Lines[6] = line; s.Gear.Keys[0] = 1; a.MoveDirection = 0
+	t.expect(s.walkActor(a) and len(s.doors) == 0 and s.Message == "","locked open-door specials retain the original accepted-use result without borrowing player keys")
+	line.Special = 1; s.level.Lines[6] = line; a.X = -48 * engine.FracUnit; a.MoveDirection = 0
+	b = s.spawnActor(a.Type,-40 * engine.FracUnit,32 * engine.FracUnit,0)
+	t.expect(!s.walkActor(a) and len(s.doors) == 0,"an intervening actor blocks movement before door contacts are collected")
+}
+
+fn testFloatingNavigationSave(t:test.Tester)
+{
+	s = navigationSession(t,false); if s == nil { ret }; a = s.spawnActor(s.Catalog.TypeNames["MT_HEAD"],-36 * engine.FracUnit,32 * engine.FracUnit,0); a.MoveDirection = 0
+	_ = s.walkActor(a); map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Actors[0].Z == 4 * engine.FracUnit and (loaded.Session.Actors[0].Flags & 0x200000) != 0,"save/load retains an in-progress floating adjustment")
+	for i = 0; i < 100; i += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		left,e = s.SaveGame("fixture",false,map); right,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+		if e != nil or !binary.Equal(left,right) { t.fail("floating navigation diverged after loading"); ret }
+	}
+	t.expect(true,"100 ticks continue identically from a floating adjustment save")
+}
+
+fn testMonsterContactOrder(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+	for special = [32,33,34] { line = level.Lines[6]; line.Special = special; append(level.Lines,line) }
+	level.BlockX = -128 * engine.FracUnit; level.BlockY = -96 * engine.FracUnit; level.BlockWidth = 2; level.BlockHeight = 2
+	level.Blocks = [[0,6],[0,7],[0,8],[0,9]]
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -160 * engine.FracUnit; s.Player.Y = 128 * engine.FracUnit
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-24 * engine.FracUnit,32 * engine.FracUnit,0)
+	check = s.collision.CheckWalk(a,-16 * engine.FracUnit,a.Y)
+	t.expect(!check.Fits and !check.FloatOK and len(check.Specials) == 4,"all touched specials are collected before a closed opening rejects the step")
+	if len(check.Specials) != 4 { ret }
+	t.expect(check.Specials[0] == 6 and check.Specials[1] == 8 and check.Specials[2] == 7 and check.Specials[3] == 9,"special contacts follow original column-first block traversal")
+}

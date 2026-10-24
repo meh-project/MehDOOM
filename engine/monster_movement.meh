@@ -1,0 +1,80 @@
+@mod engine
+
+// Walking and chase directions translated from p_enemy.c; door use from
+// p_switch.c/p_doors.c. Copyright (C) 1993–1996 Id Software, Inc.;
+// 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn tryActorMove(actor:Actor, x:int64, y:int64) MoveCheck
+	{
+		if self.Gear.Health > 0 and absolute(x - self.Player.X) < actor.Radius + PlayerRadius and absolute(y - self.Player.Y) < actor.Radius + PlayerRadius { ret new MoveCheck }
+		check = self.collision.CheckWalk(actor,x,y)
+		if !check.Fits { ret check }
+		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { check.Fits = false; ret check }
+		oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Floor = check.Floor
+		self.linkActor(actor); _ = self.actorCrossTriggers(actor,oldx,oldy); ret check
+	}
+	fn moveActor(actor:Actor, x:int64, y:int64) bool { ret self.tryActorMove(actor,Fixed(x),Fixed(y)).Fits }
+
+	fn monsterUseLine(index:int64) bool
+	{
+		line = self.level.Lines[index]; if (line.Flags & 32) != 0 { ret false }
+		// The use dispatcher accepts these locked specials, but EV_VerticalDoor
+		// returns without opening them for a monster, regardless of player keys.
+		if line.Special == 32 or line.Special == 33 or line.Special == 34 { ret true }
+		if line.Special != 1 or line.Back < 0 { ret false }
+		sector = self.level.Sides[line.Back].Sector; active = self.sectorDoor[sector]
+		if active > 0
+		{
+			door = self.doors[active - 1]; if door.Direction == -1 { door.Direction = 1 }; ret true
+		}
+		_ = self.startDoor(sector,0,2 * FracUnit); ret true
+	}
+	fn finishActorWalk(actor:Actor, check:MoveCheck) bool
+	{
+		if !check.Fits
+		{
+			if (actor.Flags & 0x4000) != 0 and check.FloatOK
+			{
+				if actor.Z < check.Floor { actor.Z = Fixed(actor.Z + 4 * FracUnit) } else { actor.Z = Fixed(actor.Z - 4 * FracUnit) }
+				actor.Flags = actor.Flags | 0x200000; ret true
+			}
+			if len(check.Specials) == 0 { ret false }
+			actor.MoveDirection = 8; good = false
+			for i = len(check.Specials) - 1; i >= 0; i -= 1 { good = self.monsterUseLine(check.Specials[i]) or good }; ret good
+		}
+		actor.Flags = actor.Flags & ~0x200000
+		if (actor.Flags & 0x4000) == 0 { actor.Z = actor.Floor }; ret true
+	}
+	fn walkActor(actor:Actor) bool
+	{
+		if actor.MoveDirection >= 8 { ret false }
+		xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
+		kind = self.Catalog.Types[actor.Type]
+		check = self.tryActorMove(actor,Fixed(actor.X + kind.Speed * xspeed[actor.MoveDirection]),Fixed(actor.Y + kind.Speed * yspeed[actor.MoveDirection]))
+		ret self.finishActorWalk(actor,check)
+	}
+	fn tryWalk(actor:Actor, direction:int64) bool
+	{
+		actor.MoveDirection = direction; if !self.walkActor(actor) { ret false }; actor.MoveCount = self.random.Play() & 15; ret true
+	}
+	fn newChaseDirection(actor:Actor)
+	{
+		target = self.targetInfo(actor.Target); old = actor.MoveDirection; opposite:int64 = 8; if old < 8 { opposite = (old + 4) & 7 }
+		dx = Fixed(target.X - actor.X); dy = Fixed(target.Y - actor.Y); horizontal:int64 = 8; vertical:int64 = 8
+		if dx > 10 * FracUnit { horizontal = 0 }; if dx < -10 * FracUnit { horizontal = 4 }
+		if dy > 10 * FracUnit { vertical = 2 }; if dy < -10 * FracUnit { vertical = 6 }
+		if horizontal != 8 and vertical != 8
+		{
+			direction:int64 = 1; if dx < 0 { direction = 3 }; if dy < 0 { direction = 7; if dx < 0 { direction = 5 } }
+			if direction != opposite and self.tryWalk(actor,direction) { ret }
+		}
+		if self.random.Play() > 200 or absolute(dy) > absolute(dx) { swap = horizontal; horizontal = vertical; vertical = swap }
+		for direction = [horizontal,vertical] { if direction != 8 and direction != opposite and self.tryWalk(actor,direction) { ret } }
+		// Door use can change movedir to DI_NODIR; retry the saved old direction.
+		if old != 8 and self.tryWalk(actor,old) { ret }
+		reverse = (self.random.Play() & 1) == 0
+		for index = 0; index < 8; index += 1 { direction = index; if reverse { direction = 7 - index }; if direction != opposite and self.tryWalk(actor,direction) { ret } }
+		if opposite != 8 and self.tryWalk(actor,opposite) { ret }; actor.MoveDirection = 8
+	}
+}

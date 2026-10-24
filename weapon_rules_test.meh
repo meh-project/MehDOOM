@@ -54,6 +54,7 @@ fn testMeleeContactAndLungeSave(t:test.Tester)
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	t.expect(loaded.Session.Player.JustAttacked,"saving after chainsaw contact retains the pending lunge")
 	// Version seven ends the player record before the new pending-lunge flag.
+	data,e = testsupport.WithoutActorSearch(data,s.level,"fixture"); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
 	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r)
 	playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); blocksStart = r.at; candidate.loadBlockLinks(r)

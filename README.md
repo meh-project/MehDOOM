@@ -117,6 +117,10 @@ either side of the crosshair; revenants use the raised muzzle and mancubi use th
 original spreads. Solid scenery stops projectiles, barons and hell knights share
 projectile immunity, and missiles cross monster-blocking lines. Map and effect
 spawning consume the original lastlook random draws in object order.
+Monster missile decisions, forced retaliation, ambush wake-up and player-search
+cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
+cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
+each monster's search cursor, with migration of older saves.
 Actors, the player body and sector effects share one ordered thinker schedule.
 Runtime additions receive their same-tick turn and removals are deferred as in
 the original; 120 callback/removal permutations match the pinned C scheduler.
@@ -318,6 +322,7 @@ bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-missile-reference.sh
+bash tools/check-monster-reference.sh
 bash tools/check-thinker-reference.sh
 bash tools/check-sight-reference.sh
 bash tools/check-radius-reference.sh

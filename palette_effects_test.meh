@@ -66,6 +66,7 @@ fn testBerserkSaveMigration(t:test.Tester)
 	for strength = [0,1]
 	{
 		s.Gear.Strength = strength; legacy,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+		legacy,e = testsupport.WithoutActorSearch(legacy,level,"fixture"); if e != nil { t.fail(e.str()); ret }
 		r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); for j = 0; j < 6; j += 1 { _ = r.Int() }; _ = r.Text(256)
 		candidate = new engine.Session(level.CopyWorld(),s.tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); blocksStart = r.at; candidate.loadBlockLinks(r)
 		legacy = binary.Concat(legacy[0:playerEnd - 8],legacy[playerEnd:blocksStart]); legacy = binary.Concat(legacy,r.data[r.at:len(r.data)]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish(); legacy[8] = 6

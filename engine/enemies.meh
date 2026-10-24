@@ -93,19 +93,16 @@ extend class Session
 			actor.Angle = actor.Angle & (7 << 29); delta = Fixed(actor.Angle - actor.MoveDirection * (Angle90 / 2))
 			if delta > 0 { actor.Angle = Angle(actor.Angle - Angle90 / 2) }; if delta < 0 { actor.Angle = Angle(actor.Angle + Angle90 / 2) }
 		}
-		if target.Health <= 0 { actor.Alert = false; actor.Target = 0; self.setActorState(actor,kind.Spawn); ret }
+		if !self.targetShootable(actor.Target)
+		{
+			if self.lookForPlayer(actor,true) { actor.Alert = true; ret }
+			actor.Alert = false; self.setActorState(actor,kind.Spawn); ret
+		}
 		if (actor.Flags & 128) != 0 { actor.Flags = actor.Flags & ~128; if self.Skill != 5 { self.newChaseDirection(actor) }; ret }
 		if kind.Melee != 0 and self.meleeRange(actor) { self.actorSound(actor,kind.AttackSound); self.setActorState(actor,kind.Melee); ret }
-		if kind.Missile != 0 and (self.Skill == 5 or actor.MoveCount == 0) and self.seesTarget(actor)
+		if kind.Missile != 0 and (self.Skill == 5 or actor.MoveCount == 0) and self.missileRange(actor)
 		{
-			distance = approxDistance(target.X - actor.X,target.Y - actor.Y) - 64 * FracUnit; if kind.Melee == 0 { distance -= 128 * FracUnit }; distance >>= 16
-			allowed = actor.Reaction == 0
-			if kind.Name == "MT_VILE" and distance > 896 { allowed = false }
-			if kind.Name == "MT_UNDEAD" { if distance < 196 { allowed = false }; distance /= 2 }
-			if kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER" or kind.Name == "MT_SKULL" { distance /= 2 }
-			if distance > 200 { distance = 200 }; if kind.Name == "MT_CYBORG" and distance > 160 { distance = 160 }
-			if (actor.Flags & 64) != 0 { allowed = true; actor.Flags = actor.Flags & ~64; distance = 0 }
-			if allowed and self.random.Play() >= distance { self.setActorState(actor,kind.Missile); actor.Flags = actor.Flags | 128; ret }
+			self.setActorState(actor,kind.Missile); actor.Flags = actor.Flags | 128; ret
 		}
 		actor.MoveCount -= 1; if actor.MoveCount < 0 or !self.walkActor(actor) { self.newChaseDirection(actor) }
 		if kind.ActiveSound != "" and self.random.Play() < 3 { self.actorSound(actor,kind.ActiveSound) }
@@ -115,11 +112,9 @@ extend class Session
 		kind = self.Catalog.Types[actor.Type]
 		if action == "A_Look"
 		{
-			if self.Gear.Health <= 0 { ret }; actor.Target = -1
-			angle = Angle(self.tables.PointAngle(actor.X,actor.Y,self.Player.X,self.Player.Y) - actor.Angle)
-			visible = self.seesTarget(actor)
-			if (!actor.Heard or actor.Ambush) and (!visible or (angle > Angle90 and angle < Angle270 and approxDistance(self.Player.X - actor.X,self.Player.Y - actor.Y) > 64 * FracUnit)) { actor.Target = 0; ret }
-			actor.Alert = true; self.actorSound(actor,kind.SeeSound); self.setActorState(actor,kind.See); ret
+			if !self.lookTarget(actor) { ret }; actor.Alert = true
+			if kind.SeeSound != "" and (kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER") { self.sound(kind.SeeSound,0,0,0) }
+			else { self.actorSound(actor,kind.SeeSound) }; self.setActorState(actor,kind.See); ret
 		}
 		if action == "A_Chase" { self.chaseActor(actor); ret }
 		if action == "A_VileChase" { self.vileChase(actor); ret }

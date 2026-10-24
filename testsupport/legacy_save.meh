@@ -1,0 +1,18 @@
+@mod testsupport
+@testinc engine
+@inc binary
+
+// WithoutActorSearch builds a version-nine fixture from a current save so the
+// older migration checks can retain their original record layouts.
+fn WithoutActorSearch(data:[]byte, level:engine.Map, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity)
+	if r.Error != nil { ret bytes(0),r.Error }; if r.Version != 10 { ret bytes(0),error("legacy fixture requires save version ten") }
+	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	s = new engine.Session(level.CopyWorld(),new engine.Tables); s.loadPlayer(r); s.loadWorld(r)
+	count = r.Count(65536); start = r.at; r.at -= 8; s.loadActors(r)
+	if r.Error != nil { ret bytes(0),r.Error }; if r.at - start != count * 29 * 8 { ret bytes(0),error("update legacy fixture actor layout") }
+	out = binary.Clone(data[0:start])
+	for i = 0; i < count; i += 1 { at = start + i * 29 * 8; out = binary.Concat(out,data[at:at + 28 * 8]) }
+	out = binary.Concat(out,data[r.at:len(data) - 4]); out[8] = 9; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}

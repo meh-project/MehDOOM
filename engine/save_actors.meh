@@ -12,6 +12,7 @@ extend class Session
 			w.Values([a.Reaction,a.MoveDirection,a.MoveCount,a.MomX,a.MomY,a.MomZ,a.Owner,a.Target,a.LastOwner]); w.Bool(a.Heard); w.Int(a.Floor)
 			w.Int(a.SpawnIndex)
 			w.Int(a.Threshold)
+			w.Int(a.LastLook)
 		}
 	}
 	fn loadActors(r:SaveReader)
@@ -37,6 +38,7 @@ extend class Session
 			else if i < len(origins) and self.Catalog.Numbers[self.level.Things[origins[i] - 1].Type] == a.Type + 1 { a.SpawnIndex = origins[i] }
 			if a.SpawnIndex > 0 and self.Catalog.Numbers[self.level.Things[a.SpawnIndex - 1].Type] != a.Type + 1 { r.Reject("actor spawn point has a different type") }
 			if r.Version >= 5 { a.Threshold = r.Range(0,100) }
+			if r.Version >= 10 { a.LastLook = r.Range(0,3) }
 			if !a.Removed and a.State == 0 and self.Catalog.Types[a.Type].Spawn != 0 { r.Reject("live actor has no state") }; append(self.Actors,a)
 		}
 		self.collision.Actors = self.Actors

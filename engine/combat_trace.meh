@@ -53,7 +53,7 @@ extend class Session
 		}
 		for actor = self.Actors
 		{
-			if actor.Removed or actor.Health <= 0 or actor.Ambush or self.Catalog.Types[actor.Type].See == 0 { continue }
+			if actor.Removed or actor.Health <= 0 or self.Catalog.Types[actor.Type].See == 0 { continue }
 			sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); if reached[sector] > 0 { actor.Heard = true }
 		}
 	}

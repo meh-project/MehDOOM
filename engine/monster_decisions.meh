@@ -1,0 +1,56 @@
+@mod engine
+
+// Single-player target search and missile decisions translated from p_enemy.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn targetShootable(id:int64) bool
+	{
+		if id == -1 { ret self.Gear.Health > 0 }; if id <= 0 or id > len(self.Actors) { ret false }
+		actor = self.Actors[id - 1]; ret !actor.Removed and (actor.Flags & 4) != 0
+	}
+	fn lookForPlayer(actor:Actor, allAround:bool) bool
+	{
+		stop = (actor.LastLook - 1) & 3; attempts:int64 = 0
+		// Vanilla scans four player slots even in single-player. Retain the
+		// cursor and stop rule; only slot zero participates in this delivery.
+		for
+		{
+			if actor.LastLook == 0
+			{
+				if attempts == 2 or actor.LastLook == stop { ret false }; attempts += 1
+				if self.Gear.Health > 0 and self.visibility.Check(self.targetInfo(actor.ID),self.targetInfo(-1))
+				{
+					angle = Angle(self.tables.PointAngle(actor.X,actor.Y,self.Player.X,self.Player.Y) - actor.Angle)
+					behind = !allAround and angle > Angle90 and angle < Angle270 and approxDistance(Fixed(self.Player.X - actor.X),Fixed(self.Player.Y - actor.Y)) > 64 * FracUnit
+					if !behind { actor.Target = -1; ret true }
+				}
+			}
+			actor.LastLook = (actor.LastLook + 1) & 3
+		}
+	}
+	fn lookTarget(actor:Actor) bool
+	{
+		actor.Threshold = 0
+		if actor.Heard and self.Gear.Health > 0
+		{
+			actor.Target = -1; if !actor.Ambush or self.seesTarget(actor) { ret true }
+		}
+		ret self.lookForPlayer(actor,false)
+	}
+	fn missileRange(actor:Actor) bool
+	{
+		if !self.seesTarget(actor) { ret false }
+		if (actor.Flags & 64) != 0 { actor.Flags = actor.Flags & ~64; ret true }
+		if actor.Reaction != 0 { ret false }
+		kind = self.Catalog.Types[actor.Type]; target = self.targetInfo(actor.Target)
+		distance = Fixed(approxDistance(Fixed(actor.X - target.X),Fixed(actor.Y - target.Y)) - 64 * FracUnit)
+		if kind.Melee == 0 { distance = Fixed(distance - 128 * FracUnit) }; distance = distance >> 16
+		if kind.Name == "MT_VILE" and distance > 896 { ret false }
+		if kind.Name == "MT_UNDEAD" { if distance < 196 { ret false }; distance = distance >> 1 }
+		if kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER" or kind.Name == "MT_SKULL" { distance = distance >> 1 }
+		if distance > 200 { distance = 200 }; if kind.Name == "MT_CYBORG" and distance > 160 { distance = 160 }
+		ret self.random.Play() >= distance
+	}
+}

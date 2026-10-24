@@ -66,6 +66,7 @@ fn testBlockTargetOrderAndSaves(t:test.Tester)
 	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = blockRestore(data,s); if e != nil { t.fail(e.str()); ret }
 	again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
 	t.expect(e == nil and binary.Equal(data,again) and blockTarget(loaded.Session) == first.ID,"save/load preserves block order and the exact tied target")
+	data,e = testsupport.WithoutActorSearch(data,s.level,"fixture"); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
 	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); start = r.at; candidate.loadBlockLinks(r)
 	legacy = binary.Concat(data[0:start],data[r.at:len(data) - 4]); legacy[8] = 8; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()

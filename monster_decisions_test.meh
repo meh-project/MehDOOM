@@ -1,0 +1,70 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn decisionSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	for i = 0; i < len(level.Vertices); i += 1 { point = level.Vertices[i]; point.X *= 32; point.Y *= 32; level.Vertices[i] = point }; level.Reject = bytes(1)
+	ret new engine.Session(level,new engine.Tables)
+}
+
+fn decisionBool(value:bool) int64 { if value { ret 1 }; ret 0 }
+
+fn testMonsterDecisionReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MONSTER_REFERENCE"); if !ok { t.skip("run bash tools/check-monster-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete monster reference samples"); ret }
+	s = decisionSession(t); if s == nil { ret }; actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); decoy = s.spawnActor(actor.Type,64 * engine.FracUnit,64 * engine.FracUnit,0)
+	names = ["MT_TROOP","MT_VILE","MT_UNDEAD","MT_CYBORG","MT_SPIDER","MT_SKULL","MT_POSSESSED"]
+	distances = [0,1,10,63,64,65,127,128,195,196,197,259,260,511,512,896,897,959,960,961,2048,4096]; sides = [0,10,64,128,256]; reactions = [0,1,8]; targets = [0,-1,2]
+	for n = 0; n < 8192; n += 1
+	{
+		s.Player.X = distances[n / 7 % 22] * engine.FracUnit; s.Player.Y = sides[n / 11 % 5] * engine.FracUnit; if (n & 1) != 0 { s.Player.X = 0 - s.Player.X }; if (n & 2) != 0 { s.Player.Y = 0 - s.Player.Y }
+		actor.Type = s.Catalog.TypeNames[names[n % 7]]; actor.Target = -1; actor.Reaction = reactions[n / 13 % 3]; actor.Flags = 0; if n / 19 % 2 != 0 { actor.Flags = 64 }
+		s.Gear.Health = 100; s.level.Reject[0] = 0; if n / 17 % 3 == 0 { s.level.Reject[0] = 1 }; _ = s.random.Restore(n / 7 % 256,0)
+		allowed = s.missileRange(actor); play,misc = s.random.State(); actual = [decisionBool(allowed),decisionBool((actor.Flags & 64) != 0),play]
+		s.Gear.Health = 0; if n / 29 % 4 != 0 { s.Gear.Health = 100 }; actor.Angle = (n / 23 % 16) * (engine.Angle90 / 4); actor.LastLook = n / 37 % 4; actor.Target = targets[n / 53 % 3]
+		found = s.lookForPlayer(actor,n / 47 % 2 != 0); for value = [decisionBool(found),actor.Target,actor.LastLook] { append(actual,value) }
+		actor.LastLook = n / 37 % 4; actor.Target = targets[n / 53 % 3]; actor.Threshold = 79; actor.Ambush = n / 43 % 2 != 0; actor.Heard = n / 41 % 2 != 0
+		awake = s.lookTarget(actor); play,misc = s.random.State(); for value = [decisionBool(awake),actor.Target,actor.LastLook,actor.Threshold,play] { append(actual,value) }
+		parts = strings.Split(rows[n]," "); for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("monster case {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"8192 pinned C cases match missile decisions, retaliation, ambush wake-up, player-search cursors and random draws")
+}
+
+fn testMonsterWakeAndRetarget(t:test.Tester)
+{
+	s = decisionSession(t); if s == nil { ret }; actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); s.Player.X = 256 * engine.FracUnit
+	actor.LastLook = 1; t.expect(!s.lookForPlayer(actor,false) and actor.LastLook == 0,"the original search cursor can defer its first single-player check")
+	t.expect(s.lookForPlayer(actor,false) and actor.Target == -1,"the next search finds the visible player")
+	s.Player.X = -256 * engine.FracUnit; actor.Target = 0; actor.LastLook = 0; actor.Ambush = true; actor.Heard = false; actor.Threshold = 79; s.actorAction(actor,"A_Look")
+	t.expect(!actor.Alert and actor.Target == 0 and actor.Threshold == 0,"an unwarned ambush monster ignores a distant player behind it and clears retaliation")
+	s.noiseAlert(); s.actorAction(actor,"A_Look"); t.expect(actor.Alert and actor.Target == -1,"hearing a sound lets an ambush monster acquire a visible player behind it")
+	dead = s.spawnActor(actor.Type,64 * engine.FracUnit,0,0); dead.Flags = 0; dead.Health = 0; actor.Target = dead.ID; actor.LastLook = 0; actor.State = s.Catalog.Types[actor.Type].See; s.chaseActor(actor)
+	t.expect(actor.Target == -1 and actor.State == s.Catalog.Types[actor.Type].See,"after infighting ends, a chasing monster reacquires the player in any direction")
+	for name = ["MT_CYBORG","MT_SPIDER"]
+	{
+		s = decisionSession(t); if s == nil { ret }; boss = s.spawnActor(s.Catalog.TypeNames[name],4096 * engine.FracUnit,0,0); boss.Heard = true; s.actorAction(boss,"A_Look"); sounds = s.TakeSounds()
+		t.expect(len(sounds) > 0 and sounds[0].Source == 0 and sounds[0].Name == s.Catalog.Types[boss.Type].SeeSound,"boss wake-up sounds use the original full-volume origin")
+	}
+}
+
+fn testSearchCursorSave(t:test.Tester)
+{
+	s = decisionSession(t); if s == nil { ret }; actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); actor.LastLook = 1; s.Player.X = 256 * engine.FracUnit
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Actors[0].LastLook == 1 and !loaded.Session.lookForPlayer(loaded.Session.Actors[0],false),"save/load retains the pending player-search delay")
+	t.expect(loaded.Session.lookForPlayer(loaded.Session.Actors[0],false),"the restored player-search cursor resumes at its next slot")
+	legacy,e = testsupport.WithoutActorSearch(data,s.level,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); migrated,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(migrated.Session.Actors[0].LastLook == 0,"older saves default their absent search cursor to the first player slot")
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); candidate.loadWorld(r); count = r.Count(65536)
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at + 28 * 8,4); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); invalid,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"saved player-search cursors outside the four original slots are rejected")
+}

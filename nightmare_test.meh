@@ -99,6 +99,7 @@ fn testLegacySpawnPointMigration(t:test.Tester)
 	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.X = -128 * engine.FracUnit
 	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 	// Version three predates player attacker, actor spawn and threshold fields.
+	data,e = testsupport.WithoutActorSearch(data,s.level,"fixture"); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
 	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); count = r.Count(65536)
 	actorsStart = r.at; r.at += count * 28 * 8; candidate.loadSchedule(r); candidate.loadBlockLinks(r); mapStart = r.at; r.at = actorsStart

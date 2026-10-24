@@ -14,6 +14,7 @@ class Actor
 	Target:int64; LastOwner:int64; Heard:bool
 	Floor:int64; SpawnIndex:int64 // One-based immutable map thing; zero for runtime spawns.
 	Threshold:int64
+	LastLook:int64
 }
 
 extend class Session
@@ -79,8 +80,8 @@ extend class Session
 		actor.X = x; actor.Y = y; actor.Flags = kind.Flags; actor.Radius = kind.Radius; actor.Height = kind.Height; actor.Health = kind.Health; actor.Reaction = kind.Reaction
 		if self.Skill == 5 { actor.Reaction = 0 }
 		actor.MoveDirection = 8
-		// Single-player still consumes the multiplayer lastlook draw.
-		_ = self.random.Play()
+		// Single-player retains vanilla's four-slot player-search cursor.
+		actor.LastLook = self.random.Play() & 3
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]; actor.Z = sector.Floor
 		actor.Floor = sector.Floor
 		if (kind.Flags & 256) != 0 { actor.Z = sector.Ceiling - kind.Height }; if z != 0 { actor.Z = z }

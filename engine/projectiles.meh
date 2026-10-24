@@ -50,8 +50,8 @@ extend class Session
 				target = self.targetInfo(id); if target.Health <= 0 { continue }
 				if absolute(target.X - x) >= actor.Radius + target.Radius or absolute(target.Y - y) >= actor.Radius + target.Radius or z > target.Z + target.Height or z + actor.Height < target.Z { continue }
 				damage = kind.Damage * (self.random.Play() % 8 + 1); owner = actor.Owner; if (actor.Flags & 0x1000000) != 0 { owner = actor.ID }
-				if id == -1 { self.damagePlayer(damage,owner) }
-				else if owner <= 0 or self.Actors[owner - 1].Type != self.Actors[id - 1].Type { self.damageActor(self.Actors[id - 1],damage,owner) }
+				if id == -1 { self.hurtPlayer(damage,owner,actor.ID) }
+				else if owner <= 0 or self.Actors[owner - 1].Type != self.Actors[id - 1].Type { self.hurtActor(self.Actors[id - 1],damage,owner,actor.ID) }
 				self.impactMissile(actor); ret
 			}
 			oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Z = z

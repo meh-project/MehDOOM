@@ -1,0 +1,85 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc checksum
+
+fn damageRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; ret new engine.Session(level,new engine.Tables)
+}
+
+fn testDamageOriginsAndProtection(t:test.Tester)
+{
+	s = damageRoom(t); if s == nil { ret }
+	owner = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,0,0); missile = s.spawnActor(s.Catalog.TypeNames["MT_TROOPSHOT"],128 * engine.FracUnit,0,32 * engine.FracUnit)
+	s.Gear.ArmorType = 2; s.Gear.Armor = 100; s.hurtPlayer(20,owner.ID,missile.ID)
+	t.expect(s.Player.MomX < 0 and s.Player.Attacker == owner.ID and s.Gear.Health == 90,"player knockback comes from the impact while attacker credit stays with the projectile owner")
+	s.Player.MomX = 0; s.Player.MomY = 0; s.Gear.Invulnerable = 35; s.hurtPlayer(20,owner.ID,missile.ID)
+	t.expect(s.Player.MomX < 0 and s.Gear.Health == 90 and s.Gear.Armor == 90,"invulnerability blocks damage after applying thrust without consuming armour")
+	s.Player.X = -224 * engine.FracUnit; s.Player.Y = -224 * engine.FracUnit
+	victim = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); victim.Health = 200; victim.State = s.Catalog.Types[victim.Type].See
+	s.hurtActor(victim,20,owner.ID,missile.ID); t.expect(victim.MomX < 0 and victim.Target == owner.ID and victim.LastOwner == owner.ID,"monster thrust and retaliation use their separate inflictor and owner links")
+	victim.MomX = 0; victim.MomY = 0; missile.LastOwner = owner.ID; s.radiusAttack(missile,160)
+	t.expect(victim.MomX < 0 and victim.Health < 180,"explosion thrust radiates from the explosion rather than the owner's position")
+	victim.MomX = 0; victim.MomY = 0; s.Gear.Weapon = 8; s.damageActor(victim,1,-1)
+	t.expect(victim.MomX == 0 and victim.MomY == 0,"chainsaw damage keeps enemies within melee reach")
+	s.damageActor(victim,1,owner.ID); t.expect(victim.MomX > 0,"holding a chainsaw does not suppress another creature's damage thrust")
+}
+
+fn testMonsterRetaliationThreshold(t:test.Tester)
+{
+	s = damageRoom(t); if s == nil { ret }; s.Player.X = -224 * engine.FracUnit; s.Player.Y = -224 * engine.FracUnit
+	typeID = s.Catalog.TypeNames["MT_TROOP"]; kind = s.Catalog.Types[typeID]; kind.PainChance = 0; kind.Speed = 0; kind.Missile = 0; kind.Melee = 0; kind.ActiveSound = ""
+	a = s.spawnActor(typeID,-128 * engine.FracUnit,128 * engine.FracUnit,0); b = s.spawnActor(typeID,128 * engine.FracUnit,128 * engine.FracUnit,0)
+	victim = s.spawnActor(typeID,0,0,0); victim.Health = 500; victim.State = kind.See
+	s.damageActor(victim,1,a.ID); t.expect(victim.Target == a.ID and victim.Threshold == 100,"same-species hitscan damage can start infighting and locks retaliation onto its source")
+	s.damageActor(victim,1,b.ID); t.expect(victim.Target == a.ID and victim.Threshold == 100,"a different attacker cannot immediately steal an active retaliation target")
+	s.chaseActor(victim); t.expect(victim.Threshold == 99,"retaliation threshold decays on chase actions")
+	victim.Threshold = 1; s.chaseActor(victim); s.damageActor(victim,1,b.ID); t.expect(victim.Target == b.ID and victim.Threshold == 100,"expired retaliation can switch to a new attacker")
+	vile = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],160 * engine.FracUnit,0,0); victim.Threshold = 0; s.damageActor(victim,1,vile.ID)
+	t.expect(victim.Target == b.ID,"monsters do not retaliate against arch-vile damage")
+	vile.Target = a.ID; vile.Threshold = 100; vile.State = s.Catalog.Types[vile.Type].See; s.damageActor(vile,1,b.ID)
+	t.expect(vile.Target == b.ID and vile.Threshold == 100,"arch-viles can change retaliation targets before their old threshold expires")
+	b.Health = 0; s.chaseActor(victim); t.expect(victim.Threshold == 0,"dead targets clear outstanding retaliation")
+}
+
+fn testSkullDamageAndDeathView(t:test.Tester)
+{
+	s = damageRoom(t); if s == nil { ret }; skull = s.spawnActor(s.Catalog.TypeNames["MT_SKULL"],128 * engine.FracUnit,0,64 * engine.FracUnit)
+	skull.Flags = skull.Flags | 0x1000000; skull.MomX = 10 * engine.FracUnit; skull.MomY = 5 * engine.FracUnit; skull.MomZ = engine.FracUnit; state = skull.State
+	s.damageActor(skull,1,0); t.expect(skull.MomX == 0 and skull.MomY == 0 and skull.MomZ == 0 and skull.State == state,"damaged charging skulls stop their momentum without entering a pain state")
+	s.damageActor(skull,1000,0); t.expect((skull.Flags & 512) != 0 and (skull.Flags & 0x400) != 0 and (skull.Flags & 4) == 0,"dead lost souls retain gravity immunity and receive corpse drop-off behaviour")
+	attacker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,0,0); s.damagePlayer(130,attacker.ID)
+	t.expect(s.Gear.Health == 0 and s.Player.MomX > 0 and s.Player.Attacker == attacker.ID,"fatal player hits retain knockback and their attacker link")
+	s.Player.MomX = 0; s.Player.MomY = 0; _ = s.Tick(new engine.TicInput)
+	t.expect(s.Player.Angle == engine.Angle90 / 18 and s.Player.ViewHeight == 40 * engine.FracUnit and s.Gear.Damage == 100,"death view lowers and turns five degrees towards the killer while retaining the damage flash")
+	for i = 0; i < 50; i += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(s.Player.Angle == s.tables.PointAngle(s.Player.X,s.Player.Y,attacker.X,attacker.Y) and s.Player.ViewHeight == 6 * engine.FracUnit and s.Gear.Damage < 100,"death view settles facing the killer and then fades the damage flash")
+}
+
+fn testDamageStateSaveContinuation(t:test.Tester)
+{
+	s = damageRoom(t); if s == nil { ret }; s.Gear.Invulnerable = 10000
+	owner = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); victim = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,128 * engine.FracUnit,0)
+	victim.State = s.Catalog.Types[victim.Type].See; s.damageActor(victim,1,owner.ID); s.Gear.Invulnerable = 0; s.damagePlayer(1,owner.ID); s.Gear.Invulnerable = 10000
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Player.Attacker == owner.ID and loaded.Session.Actors[victim.ID - 1].Threshold == 100,"damage attacker links and retaliation counters survive save/load")
+	for i = 0; i < 200; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"retaliation, knockback and subsequent combat continue identically after loading")
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r)
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at - 8,65536); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"save decoder rejects player attacker links beyond the actor collection")
+}
+
+fn testDeathViewSaveContinuation(t:test.Tester)
+{
+	s = damageRoom(t); if s == nil { ret }; attacker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,0,0); s.damagePlayer(130,attacker.ID); s.Gear.Invulnerable = 35
+	for i = 0; i < 5; i += 1 { _ = s.Tick(new engine.TicInput) }; map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 60; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second) and s.Gear.Invulnerable == 35,"death-camera turning, sliding, fading and frozen power-up counters survive save/load")
+}

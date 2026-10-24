@@ -85,6 +85,7 @@ extend class Session
 	{
 		kind = self.Catalog.Types[actor.Type]; target = self.targetInfo(actor.Target)
 		if actor.Reaction > 0 { actor.Reaction -= 1 }
+		if actor.Threshold > 0 { if target.Health <= 0 { actor.Threshold = 0 } else { actor.Threshold -= 1 } }
 		if actor.MoveDirection < 8
 		{
 			actor.Angle = actor.Angle & (7 << 29); delta = Fixed(actor.Angle - actor.MoveDirection * (Angle90 / 2))

@@ -1,0 +1,37 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testDamageReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_DAMAGE_REFERENCE"); if !ok { t.skip("run bash tools/check-damage-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 2016 { t.fail("incomplete damage reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables
+	positions = [[-128,0],[128,0],[0,128],[0,-128],[128,128],[-128,128],[128,-128],[-128,-128]]; damages = [0,1,10,30,120,1000,10000]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 14 { t.fail("malformed damage reference row"); ret }; values = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("malformed damage reference integer"); ret }; append(values,value) }
+		mode = values[0]; position = positions[values[1]]; damage = damages[values[2]]
+		s = new engine.Session(level.CopyWorld(),tables); p = s.Player; g = s.Gear; p.Reaction = 18
+		g.Health = 100; if mode == 5 { g.Health = 15 }; if mode == 8 { g.Health = 10; p.Z = 96 * engine.FracUnit }
+		if mode == 1 { s.Skill = 1 }; if mode == 2 or mode == 3 { g.ArmorType = mode - 1; g.Armor = 20 }; if mode == 4 { g.Invulnerable = 35 }
+		if mode == 5 { sector = s.level.Sectors[0]; sector.Special = 11; s.level.Sectors[0] = sector }
+		if mode == 6 { g.Weapon = 8 }
+		inflictor = s.spawnActor(s.Catalog.TypeNames["MT_TROOPSHOT"],position[0] * engine.FracUnit,position[1] * engine.FracUnit,0)
+		source = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],192 * engine.FracUnit,96 * engine.FracUnit,0); owner = source.ID; if mode == 6 { owner = -1 }
+		_ = s.random.Restore(values[3],0)
+		// Player noclip is not exposed yet; its C branch is tested directly
+		// against the shared actor/player thrust helper without health changes.
+		if mode == 7
+		{
+			dx,dy = s.damageThrust(p.X,p.Y,p.Z,g.Health,100,0x1000,damage,owner,inflictor.ID); t.expect(dx == values[4] and dy == values[5],"noclip suppresses incoming thrust"); continue
+		}
+		s.hurtPlayer(damage,owner,inflictor.ID); pain:int64 = 0; for sound = s.TakeSounds() { if sound.Name == "PLPAIN" { pain += 1 } }; play,misc = s.random.State()
+		actual = [p.MomX,p.MomY,g.Health,g.Armor,g.ArmorType,g.Damage,pain,p.Attacker,p.Reaction,play]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != values[i + 4] { t.fail(format("damage mode {}, direction {}, damage {}, seed {}, part {}: expected {}, got {}",mode,values[1],damage,values[3],i,values[i + 4],actual[i])); ret } }
+		t.expect(true,"player thrust, armour, invulnerability, exit-sector survival, pain, fatal hits and randomness match pinned C")
+	}
+}

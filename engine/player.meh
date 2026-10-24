@@ -17,6 +17,7 @@ class Player
 	ViewZ:int64; ViewHeight:int64; ViewDelta:int64
 	UseDown:bool
 	Reaction:int64
+	Attacker:int64
 	turnHeld:int64
 	tables:Tables
 	collision:Collision

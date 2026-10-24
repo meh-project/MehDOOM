@@ -98,15 +98,18 @@ fn testLegacySpawnPointMigration(t:test.Tester)
 {
 	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.X = -128 * engine.FracUnit
 	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
-	// Version three stored the same actor record without its final spawn index.
+	// Version three predates player attacker, actor spawn and threshold fields.
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
-	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); candidate.loadWorld(r); count = r.Count(65536)
-	legacy = binary.Clone(data[0:r.at]); legacy[8] = 3
-	for i = 0; i < count; i += 1 { legacy = binary.Concat(legacy,data[r.at:r.at + 26 * 8]); r.at += 27 * 8 }
-	legacy = binary.Concat(legacy,data[r.at:len(data) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
-	loaded,e = nightmareLoad(s,legacy); if e != nil { t.fail(e.str()); ret }
-	t.expect(loaded.Session.Actors[0].SpawnIndex == 2 and loaded.Session.Actors[0].X == corpse.X,"version-three saves recover original map spawn links while preserving the corpse position")
-	actor = loaded.Session.Actors[0]; t.expect(loaded.Session.nightmareRespawn(actor) and loaded.Session.Actors[len(loaded.Session.Actors) - 1].X == 128 * engine.FracUnit,"migrated corpse respawns at its original map location")
-	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at - 8,1); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); count = r.Count(65536)
+	for version = [3,4]
+	{
+		legacy = binary.Concat(data[0:playerEnd - 8],data[playerEnd:r.at]); legacy[8] = byte(version); at = r.at; fields:int64 = 26; if version == 4 { fields = 27 }
+		for i = 0; i < count; i += 1 { legacy = binary.Concat(legacy,data[at:at + fields * 8]); at += 28 * 8 }
+		legacy = binary.Concat(legacy,data[at:len(data) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+		loaded,e = nightmareLoad(s,legacy); if e != nil { t.fail(e.str()); ret }
+		t.expect(loaded.Session.Actors[0].SpawnIndex == 2 and loaded.Session.Actors[0].X == corpse.X and loaded.Session.Actors[0].Threshold == 0 and loaded.Session.Player.Attacker == 0,"older saves recover spawn links and default absent damage-state fields")
+		actor = loaded.Session.Actors[0]; t.expect(loaded.Session.nightmareRespawn(actor) and loaded.Session.Actors[len(loaded.Session.Actors) - 1].X == 128 * engine.FracUnit,"migrated corpse respawns at its original map location")
+	}
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at + count * 28 * 8 - 16,1); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 	loaded,e = nightmareLoad(s,bad); t.expect(e != nil,"save decoder rejects spawn links to a different map thing type")
 }

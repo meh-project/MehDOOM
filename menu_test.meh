@@ -145,7 +145,8 @@ fn testDeathRestart(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
 	game = new engine.Game; game.Episodes = 1; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
-	changed,e = preview.menuAction(app.ActionNewGame); preview.session.damagePlayer(1000,0)
+	changed,e = preview.menuAction(app.ActionNewGame); preview.automap.Active = true; preview.session.damagePlayer(1000,0)
+	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame); t.expect(e == nil and !preview.automap.Active,"dying closes automap to reveal the death view")
 	changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50 and preview.Menu.Screen == app.MenuClosed,"Enter after death restarts the current map with a fresh inventory")
 }

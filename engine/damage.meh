@@ -7,35 +7,45 @@ extend class Session
 {
 	fn playerDeathSound(health:int64) string { if self.Commercial and health < -50 { ret "PDIEHI" }; ret "PLDETH" }
 	fn damagePlayer(damage:int64, owner:int64)
+	{ self.hurtPlayer(damage,owner,owner) }
+	fn hurtPlayer(damage:int64, owner:int64, inflictor:int64)
 	{
 		gear = self.Gear; if gear.Health <= 0 { ret }
-		if self.Skill == 1 { damage /= 2 }; if damage <= 0 or (damage < 1000 and gear.Invulnerable > 0) { ret }
+		if damage < 0 { ret }; if self.Skill == 1 { damage /= 2 }
+		p = self.Player; dx,dy = self.damageThrust(p.X,p.Y,p.Z,gear.Health,100,0,damage,owner,inflictor)
+		p.MomX = Fixed(p.MomX + dx); p.MomY = Fixed(p.MomY + dy)
+		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(p.X,p.Y))]
+		if sector.Special == 11 and damage >= gear.Health { damage = gear.Health - 1 }
+		if damage < 1000 and gear.Invulnerable > 0 { ret }
 		if gear.ArmorType != 0
 		{
 			saved = damage / 3; if gear.ArmorType == 2 { saved = damage / 2 }; if saved > gear.Armor { saved = gear.Armor }
 			gear.Armor -= saved; damage -= saved; if gear.Armor == 0 { gear.ArmorType = 0 }
 		}
 		gear.Health -= damage; gear.Damage += damage; if gear.Damage > 100 { gear.Damage = 100 }
+		p.Attacker = owner
 		if gear.Health <= 0
 		{
-			sound = self.playerDeathSound(gear.Health); gear.Health = 0; self.Player.MomX = 0; self.Player.MomY = 0; self.Player.MomZ = 0; self.sound(sound,0,0,0)
+			// P_KillMobj randomises the first player death state's duration.
+			_ = self.random.Play()
+			sound = self.playerDeathSound(gear.Health); gear.Health = 0; self.sound(sound,0,0,0)
 			self.Message = "YOU DIED - ENTER TO RESTART"; self.messageTime = -1
 		}
-		else { self.sound("PLPAIN",0,0,0) }
+		else { if self.random.Play() < 255 { self.sound("PLPAIN",0,0,0) }; p.Reaction = 0 }
 	}
 	fn damageActor(actor:Actor, damage:int64, owner:int64)
+	{ self.hurtActor(actor,damage,owner,owner) }
+	fn hurtActor(actor:Actor, damage:int64, owner:int64, inflictor:int64)
 	{
-		if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 { ret }
-		kind = self.Catalog.Types[actor.Type]; actor.Health -= damage
-		if owner != 0
-		{
-			source = self.targetInfo(owner); angle = self.tables.PointAngle(source.X,source.Y,actor.X,actor.Y)
-			thrust = damage * (FracUnit / 8) * 100 / kind.Mass; actor.MomX += FixedMul(thrust,self.tables.Cos(angle)); actor.MomY += FixedMul(thrust,self.tables.Sin(angle))
-		}
+		if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 or damage < 0 { ret }
+		kind = self.Catalog.Types[actor.Type]
+		if (actor.Flags & 0x1000000) != 0 { actor.MomX = 0; actor.MomY = 0; actor.MomZ = 0 }
+		dx,dy = self.damageThrust(actor.X,actor.Y,actor.Z,actor.Health,kind.Mass,actor.Flags,damage,owner,inflictor)
+		actor.MomX = Fixed(actor.MomX + dx); actor.MomY = Fixed(actor.MomY + dy); actor.Health -= damage
 		actor.LastOwner = owner
 		if actor.Health <= 0
 		{
-			actor.Flags = (actor.Flags & ~(4 | 512 | 0x4000 | 0x1000000)) | 0x100000; actor.Height /= 4
+			actor.Flags = (actor.Flags & ~(4 | 0x4000 | 0x1000000)) | 0x100000 | 0x400; if kind.Name != "MT_SKULL" { actor.Flags = actor.Flags & ~512 }; actor.Height /= 4
 			// Single-player counts monster deaths caused by infighting too.
 			if (kind.Flags & 0x400000) != 0 { self.Gear.Kills += 1 }
 			state = kind.Death; if actor.Health < -kind.Health and kind.XDeath != 0 { state = kind.XDeath }
@@ -44,13 +54,13 @@ extend class Session
 			if drop > 0 { item = self.spawnActor(self.Catalog.Numbers[drop] - 1,actor.X,actor.Y,0); item.Flags = item.Flags | 0x20000 }
 			ret
 		}
+		if self.random.Play() < kind.PainChance and (actor.Flags & 0x1000000) == 0 and kind.Pain != 0 { actor.Flags = actor.Flags | 64; self.setActorState(actor,kind.Pain) }
 		actor.Reaction = 0
-		if owner != 0 and owner != actor.ID and (owner == -1 or self.Actors[owner - 1].Type != actor.Type)
+		if (actor.Threshold == 0 or kind.Name == "MT_VILE") and owner != 0 and owner != actor.ID and (owner == -1 or self.Catalog.Types[self.Actors[owner - 1].Type].Name != "MT_VILE")
 		{
-			actor.Target = owner; actor.Alert = true
+			actor.Target = owner; actor.Alert = true; actor.Threshold = 100
+			if actor.State == kind.Spawn and kind.See != 0 { self.setActorState(actor,kind.See) }
 		}
-		if self.random.Play() < kind.PainChance and kind.Pain != 0 { actor.Flags = actor.Flags | 64; self.setActorState(actor,kind.Pain) }
-		else if actor.Alert and actor.State == kind.Spawn and kind.See != 0 { self.setActorState(actor,kind.See) }
 	}
 	fn radiusAttack(source:Actor, damage:int64)
 	{
@@ -65,7 +75,7 @@ extend class Session
 			target = self.targetInfo(id); distance = absolute(target.X - source.X); dy = absolute(target.Y - source.Y); if dy > distance { distance = dy }
 			distance = (distance - target.Radius) >> 16; if distance < 0 { distance = 0 }; if distance >= damage { continue }
 			if !self.sight(source.X,source.Y,source.Z + 8 * FracUnit,target.X,target.Y,target.Z + target.Height / 2) { continue }
-			if id == -1 { self.damagePlayer(damage - distance,source.LastOwner) }; if id > 0 { self.damageActor(self.Actors[id - 1],damage - distance,source.LastOwner) }
+			if id == -1 { self.hurtPlayer(damage - distance,source.LastOwner,source.ID) }; if id > 0 { self.hurtActor(self.Actors[id - 1],damage - distance,source.LastOwner,source.ID) }
 		}
 	}
 }

@@ -12,6 +12,7 @@ extend class Session
 		w.Values([g.Invulnerable,g.Invisible,g.Suit,g.Infrared,g.Bonus,g.Damage,g.Kills,g.Items,g.Secrets])
 		w.Values([self.WeaponState,self.WeaponTics,self.WeaponY,self.FlashState,self.FlashTics,self.ExtraLight,self.refire])
 		w.Bool(self.firing); w.Bool(self.attackHeld)
+		w.Int(p.Attacker)
 	}
 	fn loadPlayer(r:SaveReader)
 	{
@@ -29,5 +30,6 @@ extend class Session
 		last = len(self.Catalog.States) - 1
 		self.WeaponState = r.Range(0,last); self.WeaponTics = r.Range(-1,2147483647); self.WeaponY = r.Int(); self.FlashState = r.Range(0,last); self.FlashTics = r.Range(-1,2147483647); self.ExtraLight = r.Range(0,2); self.refire = r.Range(0,2147483647)
 		self.firing = r.Bool(); self.attackHeld = r.Bool()
+		if r.Version >= 5 { p.Attacker = r.Range(-1,65536) }
 	}
 }

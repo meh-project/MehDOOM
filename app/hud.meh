@@ -11,7 +11,7 @@ fn drawHUD(frame:engine.Framebuffer, resources:engine.Resources, gear:engine.Inv
 	}
 	face = "STFDEAD0"
 	if gear.Health > 0 { pain = 4 - (gear.Health * 5 / 101); if pain < 0 { pain = 0 }; face = "STFST" + pain.str() + "0" }
-	if gear.Invulnerable > 0 { face = "STFGOD0" }
+	if gear.Health > 0 and gear.Invulnerable > 0 { face = "STFGOD0" }
 	patch,e = resources.Patch(face); if e != nil { ret e }; frame.DrawPatch(patch,143,168)
 	ammoTypes = [-1,-1,0,1,0,3,2,2,-1,1]; ammo = ammoTypes[gear.Weapon]
 	if ammo >= 0 { e = hudNumber(frame,resources,gear.Ammo[ammo],44,171,false); if e != nil { ret e } }

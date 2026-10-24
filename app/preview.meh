@@ -182,6 +182,7 @@ class Preview
 			if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; if self.hudNoticeTicks == 0 { changed = true } }
 			input = self.input.TakeMouse(self.input.Read(), self.Settings)
 			changed = self.session.Tick(input) or changed
+			if self.session.Gear.Health <= 0 and self.automap.Active { self.automap.Active = false; self.mapControls.Reset(); changed = true }
 			if self.automap.Active { changed = self.mapControls.Tick(self.automap) or changed }
 			for sound = self.session.TakeSounds() { append(self.Sounds,sound) }
 			if self.session.Exit != 0 { ret self.finishLevel() }

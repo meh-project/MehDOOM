@@ -40,7 +40,7 @@ extend class Session
 	fn collectPickups() bool
 	{
 		dirty = self.Gear.Bonus > 0 or self.Gear.Damage > 0 or self.Gear.Invulnerable > 0 or self.Gear.Infrared > 0 or self.Gear.Suit > 0
-		self.Gear.Tick(); if self.Gear.Health <= 0 { ret dirty }
+		if self.Gear.Health <= 0 { ret dirty }; self.Gear.Tick()
 		for actor = self.Actors
 		{
 			if actor.Removed or (actor.Flags & 1) == 0 { continue }

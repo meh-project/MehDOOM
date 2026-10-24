@@ -72,7 +72,7 @@ class Session
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
 		if self.Gear.Health > 0 { self.Player.Input(input, self.Time) }
-		else { input = new TicInput; if self.Player.ViewHeight > 6 * FracUnit { self.Player.ViewHeight -= FracUnit }; self.Player.ViewZ = self.Player.Z + self.Player.ViewHeight }
+		else { input = new TicInput; self.deathThink() }
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
 		if self.Exit != 0 { self.Time += 1; ret true }
 		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input); self.teleported = false

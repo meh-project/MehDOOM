@@ -147,7 +147,7 @@ class Session
 			if special == 28 or special == 33 or special == 135 or special == 134 { key = 2 }
 			if key >= 0 and !self.Gear.HasKey(key)
 			{
-				names = ["BLUE","YELLOW","RED"]; self.Message = names[key] + " KEY REQUIRED"; self.messageTime = 4 * 35; self.playerSound("OOF"); ret true
+				self.Message = doorKeyMessage(key,special >= 99); self.messageTime = 4 * 35; self.sound("OOF",0,0,0); ret true
 			}
 			if special == 1 or special == 31 or special == 117 or special == 118 or special == 26 or special == 27 or special == 28 or special == 32 or special == 33 or special == 34
 			{
@@ -172,10 +172,9 @@ class Session
 			{
 				door = self.doors[active - 1]
 				if door.Direction == -1 { door.Direction = 1 } else { door.Direction = -1 }
-				self.doorSound(door)
 				ret true
 			}
-			changed = self.startDoor(sector, kind, speed)
+			changed = self.startManualDoor(sector,kind,speed)
 		}
 		else
 		{
@@ -206,9 +205,18 @@ class Session
 		if top == 2147483647 { ret false }
 		door.Top = top - 4 * FracUnit; if kind == 3 { door.Top = self.level.Sectors[sector].Ceiling }
 		append(self.doors, door); self.sectorDoor[sector] = len(self.doors)
-		self.doorSound(door)
+		if kind != 0 and kind != 1 or door.Top != self.level.Sectors[sector].Ceiling { self.doorSound(door) }
 		self.addSectorThinker(0,len(self.doors) - 1)
 		ret true
+	}
+	fn startManualDoor(sector:int64, kind:int64, speed:int64) bool
+	{
+		// Open-only manual lines create a new thinker even over an active door.
+		previous = self.sectorDoor[sector]; if kind == 1 { self.sectorDoor[sector] = 0 }
+		if !self.startDoor(sector,kind,speed) { self.sectorDoor[sector] = previous; ret false }
+		// EV_VerticalDoor always sounds a new manual door, even at its top.
+		door = self.doors[self.sectorDoor[sector] - 1]
+		if door.Top == self.level.Sectors[sector].Ceiling { self.doorSound(door) }; ret true
 	}
 
 	fn tickDoor(index:int64) bool

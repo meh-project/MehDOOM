@@ -1,0 +1,10 @@
+@mod engine
+
+// Locked-door HUD messages translated from Chocolate Doom 3.1.1 d_englsh.h.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+fn doorKeyMessage(colour:int64, object:bool) string
+{
+	colours = ["BLUE","YELLOW","RED"]; action = "OPEN THIS DOOR"; if object { action = "ACTIVATE THIS OBJECT" }
+	ret "YOU NEED A " + colours[colour] + " KEY TO " + action
+}

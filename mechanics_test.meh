@@ -74,7 +74,7 @@ fn testManualDoors(t:test.Tester)
 	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
 	line = level.Lines[6]; line.Special = 26; level.Lines[6] = line
 	session = new engine.Session(level, session.tables); _ = session.Tick(use)
-	t.expect(level.Sectors[1].Ceiling == 0 and session.Message == "BLUE KEY REQUIRED", "locked doors report the missing key")
+	t.expect(level.Sectors[1].Ceiling == 0 and session.Message == "YOU NEED A BLUE KEY TO OPEN THIS DOOR", "locked doors display the original missing-key message")
 }
 
 fn testDoorSwitch(t:test.Tester)

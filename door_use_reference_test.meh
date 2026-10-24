@@ -1,0 +1,32 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testDoorUseReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_DOOR_USE_REFERENCE"); if !ok { t.skip("run bash tools/check-door-use-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete door use reference"); ret }
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; world = level.Sectors[0]; world.Tag = 7; level.Sectors[0] = world; world = level.Sectors[1]; world.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = world
+	specials = [1,26,27,28,31,32,33,34,117,118,99,133,134,135,136,137]; directions = [-1,0,1,2]; kinds = [0,3,2,1,4,0,1,2]; tables = new engine.Tables
+	for n = 0; n < len(rows); n += 1
+	{
+		sections = strings.Split(rows[n],"|"); if len(sections) != 3 { t.fail("invalid door use record"); ret }; parts = strings.Split(sections[0]," "); if len(parts) != 11 { t.fail("invalid door use columns"); ret }; expected = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid door use integer"); ret }; append(expected,value) }
+		world = level.Sectors[0]; world.Ceiling = 0; if n / 17 % 2 != 0 { world.Ceiling = 124 * engine.FracUnit }; level.Sectors[0] = world
+		line = level.Lines[6]; line.Special = specials[n % 16]; line.Tag = 7; level.Lines[6] = line; s = new engine.Session(level.CopyWorld(),tables)
+		mode = n / 257 % 5; kind = n / 37 % 8; if mode != 0
+		{
+			door = new engine.Door; door.Sector = 0; door.Kind = kinds[kind]; door.Direction = directions[mode - 1]; door.Speed = 2 * engine.FracUnit; if kind >= 5 { door.Speed = 8 * engine.FracUnit }; door.Top = 124 * engine.FracUnit; door.Timer = 73; append(s.doors,door); s.sectorDoor[0] = 1
+		}
+		before = len(s.doors); mask = n / 16 % 64; for i = 0; i < 6; i += 1 { s.Gear.Keys[i] = byte((mask >> i) & 1) }; _ = s.activate(6,false); sounds = s.TakeSounds()
+		hasDoor:int64 = 0; currentKind:int64 = 0; direction:int64 = 0; speed:int64 = 0; top:int64 = 0; timer:int64 = 0; if s.sectorDoor[0] != 0 { hasDoor = 1; door = s.doors[s.sectorDoor[0] - 1]; currentKind = door.Kind; direction = door.Direction; speed = door.Speed; top = door.Top; timer = door.Timer }
+		// Tagged line consumption belongs to P_UseSpecialLine, outside this oracle.
+		special:int64 = -1; if n % 16 < 10 { special = s.level.Lines[6].Special }; origin:int64 = 0; soundName = "-"; if len(sounds) > 0 { origin = sounds[0].Origin; soundName = sounds[0].Name }
+		actual = [n,hasDoor,currentKind,direction,speed,top,timer,len(s.doors) - before,special,len(sounds),origin]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("door use case {} field {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+		message = s.Message; if message == "" { message = "-" }; if soundName != strings.ToUpper(sections[1]) or message != strings.ToUpper(sections[2]) { t.fail(format("door use case {} sound/message differs: {} / {}",n,soundName,message)); ret }
+	}
+	t.expect(true,"8192 C cases match manual/tagged locked doors, all card/skull combinations, active-door directions/types, open-only thinker replacement, speed, timer preservation, line consumption, original messages and sound origins")
+}

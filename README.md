@@ -37,7 +37,7 @@ Finales use the original text, backgrounds, sprite states, music and sound effec
 Normal and fast lifts, cycling platforms, platform stop/restart triggers,
 raised/lowered floors and stair builders are implemented. Grounded players ride
 moving floors; obstructed lifts reverse. Door and floor thinkers share their
-original activation order and prevent competing actions on the same sector.
+original activation order; tagged actions skip occupied sectors.
 Platform movement and rider clipping match 2,000 samples from the pinned C routines.
 Moving ceilings, fast/slow/silent crushers, crushing floors and crusher
 stop/restart triggers are implemented. Crushing handles players, monsters,
@@ -51,6 +51,11 @@ Lighting intensity, timing and random-state progression match 2,400 pinned C
 samples; all effect timers and scrolling offsets survive save/load.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
 facing and apply the original 18-tick arrival pause, with animated teleport fog.
+Door use matches 8,192 C cases across manual/tagged locks, card/skull combinations,
+active door states, open-only thinker replacement and timer preservation. Locked
+doors show the original door/object messages and use the global failure-sound
+origin. Manual reversals remain silent; tagged opening sounds are suppressed when
+the ceiling is already at its destination, while new manual doors still sound.
 Gun-triggered doors and floor switches respond to hitscan impacts. Monsters open
 ordinary doors and use permitted crossing triggers and teleporters. Players can
 telefrag occupied destinations; monsters can do so in the Icon of Sin arena.
@@ -455,6 +460,7 @@ bash tools/check-player-state-reference.sh
 bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
 bash tools/check-door-reference.sh
+bash tools/check-door-use-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh

@@ -77,6 +77,13 @@ void doomAudioLoad(meh_list *pcm,meh_ret_doomAudioLoad *out) {
 		[doomAudioBuffers addObject:buffer]; [buffer release]; out->f0=doomAudioBuffers.count;
 	}
 }
+char *doomAudioUpdateVoice(int64_t slot,double gain,double pan) {
+	if (!doomAudioEngine) { return "sound: output is closed"; }
+	if (slot<0 || slot>=16) { return "sound: invalid voice index"; }
+	if (!isfinite(gain) || !isfinite(pan) || gain<0 || gain>1 || pan< -1 || pan>1) { return "sound: invalid volume or pan"; }
+	if (doomAudioVoicePlaying(slot)) { doomAudioVoices[slot].volume=(float)gain; doomAudioVoices[slot].pan=(float)pan; }
+	return NULL;
+}
 char *doomAudioPlayVoice(uint64_t buffer,int64_t slot,double gain,double pan) {
 	@autoreleasepool {
 		if (!doomAudioEngine || !buffer || buffer>doomAudioBuffers.count) { return "sound: invalid sound buffer or closed output"; }

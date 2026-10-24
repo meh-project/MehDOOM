@@ -1,9 +1,10 @@
 @inc test
 @testinc audio
-@inc engine
+@testinc engine
 @inc testsupport
 @inc binary
 @inc os
+@inc strings
 @link darwin framework Foundation
 @link darwin framework CoreFoundation
 @link darwin framework AVFAudio
@@ -13,6 +14,7 @@ extern fn NativeOutputActive() error
 extern fn NativeDrainVoice(slot:int64) error
 extern fn NativeCheckReusedVoice(buffer:uint64) error
 extern fn NativeCheckVoiceParams(slot:int64, gain:float64, pan:float64) error
+extern fn NativeVoiceTicket(slot:int64) uint64
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
 
 fn testAudioFailureIsolation(t:test.Tester)
@@ -58,6 +60,52 @@ fn channelEvent(name:string, origin:int64) engine.SoundEvent
 {
 	event = new engine.SoundEvent; event.Name = name; event.Origin = origin; ret event
 }
+fn testSoundUpdatesReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SOUND_UPDATES_REFERENCE"); if !ok { t.skip("run bash tools/check-sound-updates-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete sound update reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	buffer,e = audio.doomAudioLoad(bytes(44100 * 2)); if e != nil { output.Close(); t.fail(e.str()); ret }
+	actors = new([]engine.Actor); for id = 1; id <= 4; id += 1 { actor = new engine.Actor; actor.ID = id; append(actors,actor) }
+	tickets = new([]uint64); sources = [0,0,10001,10002,1,10003,10004,2]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 44 { output.Close(); t.fail("invalid sound update columns"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { output.Close(); t.fail("invalid sound update integer"); ret }; append(v,value) }
+		if v[1] == 0
+		{
+			output.Stop(); tickets = new([]uint64)
+			for actor = actors { actor.Removed = false }
+			for slot = 0; slot < 8; slot += 1
+			{
+				origin = sources[slot]; if slot == 1 { origin = -1 }; event = channelEvent("PISTOL",origin); event.Source = sources[slot]; event.MapEight = v[2] == 8
+				if slot == 4 { event.X = 200 * engine.FracUnit; event.Y = 500 * engine.FracUnit }
+				if slot == 7 { event.X = 100 * engine.FracUnit; event.Y = -100 * engine.FracUnit }
+				at = output.channels.Allocate(origin,64); if at != slot { output.Close(); t.fail("sound update fixture allocation order changed"); ret }; output.channels.Voices[slot].Event = event
+				e = audio.doomAudioPlayVoice(buffer,slot,64.0 / 127.0,0.25); if e != nil { output.Close(); t.fail(e.str()); ret }; append(tickets,NativeVoiceTicket(slot))
+			}
+		}
+		listener = new engine.Camera; listener.X = v[4]; listener.Y = v[5]; listener.Angle = v[6]
+		for slot = 0; slot < 8; slot += 1 { if (v[7] & (1 << slot)) != 0 { audio.doomAudioStopVoice(slot) } }
+		for i = 0; i < 4; i += 1 { actors[i].X = v[8 + i * 3]; actors[i].Y = v[9 + i * 3]; actors[i].Removed = v[10 + i * 3] == 1 }
+		e = output.Update(actors,listener,v[3]); if e != nil { output.Close(); t.fail(e.str()); ret }
+		for slot = 0; slot < 8; slot += 1
+		{
+			active = v[20 + slot * 3] == 1
+			if (output.channels.Voices[slot] != nil) != active or audio.doomAudioVoicePlaying(slot) != active
+			{
+				output.Close(); t.fail(format("sound update group {} tick {} slot {} active state differs",v[0],v[1],slot)); ret
+			}
+			if !active { continue }
+			e = NativeCheckVoiceParams(slot,float64(v[21 + slot * 3]) / 127.0,float64(v[22 + slot * 3] - 128) / 128.0)
+			if e != nil or NativeVoiceTicket(slot) != tickets[slot]
+			{
+				output.Close(); t.fail(format("sound update group {} tick {} slot {} changed parameters incorrectly or restarted playback",v[0],v[1],slot)); ret
+			}
+		}
+	}
+	output.Close(); t.expect(true,"4096 native channel states match C update traces for listener turning/movement, moving actors, fixed sector origins, volume changes, map eight, removals, completion and unchanged local/global voices; updates retain playback tickets")
+}
 fn testNativeSoundPosition(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
@@ -75,6 +123,28 @@ fn testNativeSoundPosition(t:test.Tester)
 		if expected == 0 { t.expect(!audio.doomAudioVoicePlaying(0),"ordinary distant sounds are culled before native allocation") }
 		else { t.expect(true,"native playback retains original rounded volume, separation, map-eight distance floor and co-located centring") }
 	}
+	output.Close()
+}
+fn testNativeMovingSource(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	buffer,e = audio.doomAudioLoad(bytes(44100 * 2)); if e != nil { output.Close(); t.fail(e.str()); ret }; output.buffers["PISTOL"] = buffer
+	actor = new engine.Actor; actor.ID = len(s.Actors) + 1; actor.Y = 100 * engine.FracUnit; append(s.Actors,actor)
+	listener = new engine.Camera; s.actorSound(actor,"PISTOL"); e = output.Play(s.TakeAudioEvents(),listener,8)
+	if e == nil { e = NativeCheckVoiceParams(0,101.0 / 127.0,-95.0 / 128.0) }; if e != nil { output.Close(); t.fail(e.str()); ret }
+	ticket = NativeVoiceTicket(0); t.expect(ticket != 0,"an engine actor event starts a positional native voice")
+	actor.Y = -100 * engine.FracUnit; e = output.Update(s.Actors,listener,8)
+	if e == nil { e = NativeCheckVoiceParams(0,101.0 / 127.0,0.75) }; if e != nil { output.Close(); t.fail(e.str()); ret }
+	t.expect(NativeVoiceTicket(0) == ticket,"a playing effect follows the actor across the listener without restarting")
+	listener.Angle = engine.Angle180; e = output.Update(s.Actors,listener,8)
+	if e == nil { e = NativeCheckVoiceParams(0,101.0 / 127.0,-95.0 / 128.0) }; if e != nil { output.Close(); t.fail(e.str()); ret }
+	t.expect(NativeVoiceTicket(0) == ticket,"listener turning updates the same voice's stereo placement")
+	actor.X = 2000 * engine.FracUnit; e = output.Update(s.Actors,listener,8)
+	t.expect(e == nil and !audio.doomAudioVoicePlaying(0) and output.channels.Voices[0] == nil,"an existing effect stops when its moving origin leaves audible range")
+	actor.X = 0; s.actorSound(actor,"PISTOL"); e = output.Play(s.TakeAudioEvents(),listener,8); if e != nil { output.Close(); t.fail(e.str()); ret }
+	s.removeActor(actor); e = output.Play(s.TakeAudioEvents(),listener,8)
+	t.expect(e == nil and !audio.doomAudioVoicePlaying(0) and output.channels.Voices[0] == nil,"removing the actual actor stops its playing effect through the ordered command stream")
 	output.Close()
 }
 fn testNativeChannelPolicy(t:test.Tester)

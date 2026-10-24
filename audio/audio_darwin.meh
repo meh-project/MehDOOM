@@ -6,6 +6,7 @@ extern fn doomAudioOpen(manual:bool) error
 extern fn doomAudioLoad(pcm:[]byte) uint64,error
 extern fn doomAudioPlay(buffer:uint64, source:int64, gain:float64, pan:float64) error
 extern fn doomAudioPlayVoice(buffer:uint64, slot:int64, gain:float64, pan:float64) error
+extern fn doomAudioUpdateVoice(slot:int64, gain:float64, pan:float64) error
 extern fn doomAudioVoicePlaying(slot:int64) bool
 extern fn doomAudioStopVoice(slot:int64)
 extern fn doomAudioStop()
@@ -70,7 +71,33 @@ class Output
 			sample,e = self.resources.Sound(event.Name); if e != nil { self.channels.Voices[slot] = nil; ret e }
 			buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { self.channels.Voices[slot] = nil; ret e }; self.buffers[event.Name] = buffer
 		}
-		e = doomAudioPlayVoice(buffer,slot,gain,pan); if e != nil { self.channels.Voices[slot] = nil }; ret e
+		e = doomAudioPlayVoice(buffer,slot,gain,pan); if e != nil { self.channels.Voices[slot] = nil } else { self.channels.Voices[slot].Event = event }; ret e
+	}
+	// Update keeps active positional voices attached to stable actor IDs. Sector
+	// sound origins keep their map midpoint; local/global voices stay centred.
+	fn Update(actors:[]engine.Actor, listener:engine.Camera, volume:int64) error
+	{
+		if !self.open { ret nil }
+		for slot = 0; slot < len(self.channels.Voices); slot += 1
+		{
+			voice = self.channels.Voices[slot]; if voice == nil { continue }
+			if !doomAudioVoicePlaying(slot) { self.channels.Voices[slot] = nil; continue }
+			event = voice.Event; if event.Source == 0 { continue }
+			if event.Source >= 10000
+			{
+				id = event.Source - 10000
+				// Actors retain their one-based ID and collection slot after removal.
+				if id < 1 or id > len(actors) or actors[id - 1] == nil or actors[id - 1].Removed
+				{
+					doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; continue
+				}
+				event.X = actors[id - 1].X; event.Y = actors[id - 1].Y
+			}
+			level,separation,audible = engine.SoundParameters(event,listener,self.tables,volume * 127 / 10)
+			if !audible { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; continue }
+			e = doomAudioUpdateVoice(slot,float64(level) / 127.0,float64(separation - 128) / 128.0); if e != nil { ret e }
+		}
+		ret nil
 	}
 	fn Stop() { if self.open { doomAudioStop(); self.channels.Clear() } }
 	fn musicFailure(e:error) error { self.MusicError = true; _ = doomMusicControl(0,false); ret e }

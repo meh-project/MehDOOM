@@ -3,7 +3,7 @@
 // Channel selection follows S_StopSound/S_GetChannel in Chocolate Doom s_sound.c.
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
-class SoundChannel { Origin:int64; Priority:int64 }
+class SoundChannel { Origin:int64; Priority:int64; Event:SoundEvent }
 class SoundChannels
 {
 	Voices:[]SoundChannel

@@ -1,4 +1,5 @@
 #include "../audio/audio.m"
+uint64_t NativeVoiceTicket(int64_t slot) { return slot>=0 && slot<16?atomic_load(&doomAudioVoiceTokens[slot]):0; }
 char *NativeCheckVoiceParams(int64_t slot,double gain,double pan) {
 	if (slot<0 || slot>=16 || !doomAudioVoicePlaying(slot)) { return "expected active sound voice"; }
 	if (fabs(doomAudioVoices[slot].volume-gain)>0.000001) { return "native gain differs from integer sound volume"; }

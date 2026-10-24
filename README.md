@@ -222,6 +222,11 @@ priority replacement, completion, rapid reuse and independent music playback.
 Spatial parameters match 8,192 further C samples, retaining the 200-unit close
 range, integer volume rounding, original stereo separation and the map-eight
 distance exception. Native checks verify these values reach the playback voices.
+Playing effects follow moving actors and listener movement/turning without
+restarting their buffers. Update traces match 4,096 native channel states against
+the original C routine, including fixed sector origins, volume changes, natural
+completion and actor removal. Local/player and global effects retain their
+original parameters until completion or replacement.
 Audio stops on focus loss and shutdown. Audio-device failures are reported while
 allowing the game to continue.
 Title and level music now plays through the macOS General MIDI synthesiser,
@@ -440,6 +445,7 @@ bash tools/check-vile-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh
 bash tools/check-sound-position-reference.sh
+bash tools/check-sound-updates-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh
 bash tools/check-use-reference.sh

@@ -77,6 +77,7 @@ class Preview
 		self.Menu.StartMap = ""; self.Menu.Skill = self.skill; changed,e = self.menuAction(ActionNewGame); ret e
 	}
 	fn Listener() engine.Camera { ret self.session.Player.Camera() }
+	fn AudioActors() []engine.Actor { ret self.session.Actors }
 	fn MusicTrack() string
 	{
 		if self.finale != nil { ret self.finale.MusicTrack() }

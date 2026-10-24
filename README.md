@@ -99,7 +99,10 @@ mehc build
 the application opens the title and main menu in a resizable 960 × 720 window,
 using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
 to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
-Select New Game to enter the selected map from the player start. Use WASD to walk
+Select New Game, choose an episode (DOOM) and a skill level to start a campaign.
+Nightmare asks for confirmation. Cancelling these choices keeps the current game.
+An explicit `-warp` launches the requested map directly, using `-skill` when supplied.
+Use WASD to walk
 and strafe, the mouse to look around, Left/Right to turn, Shift to run, and E to
 use doors and door switches. Up/Down also walk forwards/backwards. Vertical
 free look shifts the horizon within the classic renderer; it can be disabled.

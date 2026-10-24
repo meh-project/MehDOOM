@@ -9,6 +9,9 @@ const MenuQuit:int64 = 3
 const MenuRestart:int64 = 4
 const MenuSave:int64 = 5
 const MenuLoad:int64 = 6
+const MenuEpisode:int64 = 7
+const MenuSkill:int64 = 8
+const MenuNightmare:int64 = 9
 const ActionNone:int64 = 0
 const ActionResume:int64 = 1
 const ActionNewGame:int64 = 2
@@ -32,13 +35,16 @@ class Menu
 	CanSave:bool
 	Slots:[]string
 	Slot:int64
+	Episodes:int64; Commercial:bool; Episode:int64; Skill:int64; StartMap:string
 	animation:float64
 	skull:int64
-	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Slots = ["EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT"]; self.Open() }
+	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Slots = ["EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT"]; self.Episode = 1; self.Skill = 3; self.Open() }
 	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = "" }
 	fn count() int64
 	{
 		if self.Screen == MenuSettings { ret 9 }
+		if self.Screen == MenuEpisode { ret self.Episodes }
+		if self.Screen == MenuSkill { ret 5 }
 		if self.Screen == MenuSave or self.Screen == MenuLoad { ret 7 }
 		if self.HasGame { ret 6 }; ret 4
 	}
@@ -58,15 +64,16 @@ class Menu
 		if event.Kind == window.MouseMoved or event.Kind == window.MouseDown
 		{
 			x = event.X * 320.0; y = event.Y * 320.0
-			if self.Screen == MenuQuit or self.Screen == MenuRestart
+			if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare
 			{
 				if event.Kind != window.MouseDown or event.Code != 0 or y < 104.0 or y >= 120.0 { ret ActionNone, false }
-				if x >= 38.0 and x < 158.0 { if self.Screen == MenuQuit { ret ActionQuit, true }; ret ActionNewGame, true }
-				if x >= 174.0 and x < 310.0 { self.Open(); ret ActionNone, true }; ret ActionNone, false
+				if x >= 38.0 and x < 158.0 { ret self.confirmGame(), true }
+				if x >= 174.0 and x < 310.0 { self.cancelConfirm(); ret ActionNone, true }; ret ActionNone, false
 			}
 			top:float64 = 64.0; left:float64 = 65.0
 			if self.Screen == MenuSettings { top = 50.0; left = 8.0 }
 			if self.Screen == MenuSave or self.Screen == MenuLoad { top = 50.0; left = 30.0 }
+			if self.Screen == MenuEpisode or self.Screen == MenuSkill { left = 16.0 }
 			visible = self.count(); if self.Screen == MenuSettings { visible = 8 }
 			if x < left or x >= 310.0 or y < top or y >= top + float64(visible * 16) { ret ActionNone, false }
 			row = int((y - top) / 16.0); if self.Screen == MenuSettings { row += self.Scroll }; changed = row != self.Selected; self.Selected = row
@@ -76,16 +83,18 @@ class Menu
 		if event.Kind != window.KeyDown { ret ActionNone, false }
 		key = event.Code
 		if event.Repeat and (key == 36 or key == 76) { ret ActionNone,false }
-		if self.Screen == MenuQuit or self.Screen == MenuRestart
+		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare
 		{
 			if key == 16 or key == 36 or key == 76
 			{
-				if self.Screen == MenuQuit { ret ActionQuit, true }; ret ActionNewGame, true
+				ret self.confirmGame(), true
 			}
-			if key == 45 or key == 53 { self.Open(); ret ActionNone, true }; ret ActionNone, false
+			if key == 45 or key == 53 { self.cancelConfirm(); ret ActionNone, true }; ret ActionNone, false
 		}
 		if key == 53
 		{
+			if self.Screen == MenuSkill and self.Episodes > 1 and !self.Commercial { self.Screen = MenuEpisode; self.Selected = self.Episode - 1; ret ActionNone,true }
+			if self.Screen == MenuSkill or self.Screen == MenuEpisode { self.Open(); ret ActionNone,true }
 			if self.Screen == MenuSettings or self.Screen == MenuSave or self.Screen == MenuLoad { self.Open(); ret ActionNone, true }
 			if self.HasGame { ret ActionResume, true }; self.Screen = MenuClosed; ret ActionNone, true
 		}
@@ -102,8 +111,49 @@ class Menu
 		self.Selected = (self.Selected + direction + self.count()) % self.count()
 		if self.Screen == MenuSettings { if self.Selected < self.Scroll { self.Scroll = self.Selected }; if self.Selected >= self.Scroll + 8 { self.Scroll = self.Selected - 7 } }
 	}
+	fn beginGame()
+	{
+		self.Status = ""; self.StartMap = "MAP01"
+		if !self.Commercial { self.StartMap = "E" + self.Episode.str() + "M1" }
+		self.Screen = MenuSkill; self.Selected = self.Skill - 1
+		if !self.Commercial and self.Episodes > 1 { self.Screen = MenuEpisode; self.Selected = self.Episode - 1 }
+	}
+	fn confirmGame() int64
+	{
+		if self.Screen == MenuQuit { ret ActionQuit }
+		if self.Screen == MenuNightmare { self.Skill = 5; ret ActionNewGame }
+		self.beginGame(); ret ActionNone
+	}
+	fn cancelConfirm()
+	{
+		if self.Screen == MenuNightmare { self.Screen = MenuSkill; self.Selected = 4; ret }; self.Open()
+	}
+	fn drawGameChoices(resources:engine.Resources) error
+	{
+		if self.Screen == MenuSkill { e = self.choicePatch(resources,"M_NEWG","NEW GAME",96,14); if e != nil { ret e } }
+		title = "M_EPISOD"; text = "WHICH EPISODE?"
+		if self.Screen == MenuSkill { title = "M_SKILL"; text = "CHOOSE SKILL LEVEL" }
+		e = self.choicePatch(resources,title,text,54,38); if e != nil { ret e }
+		names = ["M_EPI1","M_EPI2","M_EPI3","M_EPI4"]; labels = ["KNEE-DEEP IN THE DEAD","THE SHORES OF HELL","INFERNO","THY FLESH CONSUMED"]
+		if self.Screen == MenuSkill { names = ["M_JKILL","M_ROUGH","M_HURT","M_ULTRA","M_NMARE"]; labels = ["I'M TOO YOUNG TO DIE.","HEY, NOT TOO ROUGH.","HURT ME PLENTY.","ULTRA-VIOLENCE.","NIGHTMARE!"] }
+		for i = 0; i < self.count(); i += 1 { e = self.choicePatch(resources,names[i],labels[i],48,63 + 16 * i); if e != nil { ret e } }
+		ret self.drawSkull(resources,16,60 + 16 * self.Selected)
+	}
+	fn choicePatch(resources:engine.Resources, name:string, text:string, x:int64, y:int64) error
+	{
+		if !resources.HasLump(name) { ret DrawText(self.Frame,resources,text,x,y) }
+		patch,e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch,x,y); ret nil
+	}
 	fn choose(direction:int64) int64
 	{
+		if self.Screen == MenuEpisode
+		{
+			self.Episode = self.Selected + 1; self.StartMap = "E" + self.Episode.str() + "M1"; self.Screen = MenuSkill; self.Selected = self.Skill - 1; ret ActionNone
+		}
+		if self.Screen == MenuSkill
+		{
+			if self.Selected == 4 { self.Screen = MenuNightmare; ret ActionNone }; self.Skill = self.Selected + 1; ret ActionNewGame
+		}
 		if self.Screen == MenuSave or self.Screen == MenuLoad
 		{
 			if self.Selected == 6 { self.Open(); ret ActionNone }; self.Slot = self.Selected
@@ -132,7 +182,7 @@ class Menu
 		}
 		if (self.HasGame and row == 5) or (!self.HasGame and row == 3) { self.Screen = MenuLoad; self.Selected = 0; ret ActionStorage }
 		if self.HasGame { if row == 0 { ret ActionResume }; row -= 1 }
-		if row == 0 { if self.HasGame { self.Screen = MenuRestart; ret ActionNone }; ret ActionNewGame }
+		if row == 0 { if self.HasGame { self.Screen = MenuRestart; ret ActionNone }; self.beginGame(); ret ActionNone }
 		if row == 1 { self.Screen = MenuSettings; self.Selected = 0; self.Status = ""; ret ActionNone }
 		self.Screen = MenuQuit; ret ActionNone
 	}
@@ -144,9 +194,15 @@ class Menu
 			shade:int64 = 0; if self.HasGame { shade = 8 }; if self.Screen != MenuMain { shade = 16 }
 			if shade != 0 { pixel = resources.Colormap[shade * 256 + int(pixel)] }; self.Frame.Pixels[i] = pixel
 		}
-		if self.Screen == MenuQuit or self.Screen == MenuRestart
+		if self.Screen == MenuEpisode or self.Screen == MenuSkill { ret self.drawGameChoices(resources) }
+		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare
 		{
 			text = "QUIT DOOM?"; if self.Screen == MenuRestart { text = "START A NEW GAME?" }
+			if self.Screen == MenuNightmare
+			{
+				text = "START NIGHTMARE?"
+				e = DrawText(self.Frame,resources,"THIS SKILL ISN'T REMOTELY FAIR!",20,60); if e != nil { ret e }
+			}
 			e = DrawText(self.Frame, resources, text, 60, 80); if e != nil { ret e }
 			e = DrawText(self.Frame, resources, "Y/ENTER: YES", 38, 104); if e != nil { ret e }
 			ret DrawText(self.Frame, resources, "N/ESC: NO", 174, 104)

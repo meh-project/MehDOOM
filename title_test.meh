@@ -39,6 +39,15 @@ fn testTitlePresentation(t:test.Tester)
 		if e != nil { break }
 		event = new Event; event.Kind = KeyDown; event.Code = uint64(key)
 		changed, handleError = preview.Handle(event); e = handleError
+		if key == 36
+		{
+			for preview.Menu.Screen == app.MenuEpisode or preview.Menu.Screen == app.MenuSkill
+			{
+				if e != nil { break }; e = preview.Draw(canvas,texture)
+				if e == nil { e = NativeIndexedFrame(application.handle,preview.Frame.RGBA) }
+				if e == nil { changed,e = preview.Handle(event) }
+			}
+		}
 		if e == nil and (key == 123 or key == 124)
 		{
 			frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0

@@ -38,7 +38,7 @@ fn testMenuPauseAndRestart(t:test.Tester)
 {
 	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
 	game = new engine.Game; preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret }
-	changed, e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
+	changed, e = preview.menuAction(app.ActionNewGame); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(), "new game closes the menu and requests capture")
 	preview.session.Player.X = 100 * engine.FracUnit
 	sector = preview.world.level.Sectors[0]; sector.Ceiling = 100 * engine.FracUnit; preview.world.level.Sectors[0] = sector
@@ -47,6 +47,8 @@ fn testMenuPauseAndRestart(t:test.Tester)
 	t.expect(preview.session.Time == time and !preview.WantsCapture(), "menu pauses the world and releases capture")
 	preview.Menu.Selected = 1; changed, e = preview.Handle(menuKey(36)); t.expect(preview.Menu.Screen == app.MenuRestart, "restart confirmation")
 	changed, e = preview.Handle(menuKey(16)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.Menu.Screen == app.MenuSkill,"confirmed new game opens skill selection before discarding the old world")
+	changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.session.Player.X == 0 and preview.world.level.Sectors[0].Ceiling == 128 * engine.FracUnit, "restart restores the initial player and world records")
 	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(), "restart resumes capture")
 	preview.session.Player.Pitch = 30 * engine.FracUnit
@@ -59,7 +61,7 @@ fn testAutomapControls(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
 	preview,e = new app.Preview(level,resources,new engine.Game); if e != nil { t.fail(e.str()); ret }
-	changed,e = preview.Handle(menuKey(36)); changed,e = preview.Handle(menuKey(48)); if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.menuAction(app.ActionNewGame); changed,e = preview.Handle(menuKey(48)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.automap.Active and preview.WantsCapture(),"Tab opens automap during gameplay")
 	changed,e = preview.Handle(menuKey(3)); changed,e = preview.Handle(menuKey(124))
 	x = preview.automap.X; angle = preview.session.Player.Angle; frame = new Event; frame.Kind = Frame; frame.Delta = 0.1
@@ -80,7 +82,7 @@ fn testCampaignExitTransition(t:test.Tester)
 	level, e = engine.LoadMap(wad, name); if e != nil { t.fail(e.str()); ret }
 	resources, e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret }
-	changed, e = preview.Handle(menuKey(36)); found = false
+	changed, e = preview.menuAction(app.ActionNewGame); found = false
 	for i = 0; i < len(level.Lines); i += 1
 	{
 		line = level.Lines[i]; if line.Special != 11 { continue }
@@ -114,12 +116,12 @@ fn testEpisodeCompletion(t:test.Tester)
 	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M8"
 	game = new engine.Game; game.Episodes = 4
 	preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret }
-	changed, e = preview.Handle(menuKey(36)); preview.session.Exit = 1
+	changed, e = preview.menuAction(app.ActionNewGame); preview.session.Exit = 1
 	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.finale != nil and preview.intermission == nil and !preview.WantsCapture(),"episode boss exit starts its story and releases capture")
 	for advance = 0; advance < 3; advance += 1 { changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret } }
 	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuMain and preview.Menu.Status == "EPISODE COMPLETE" and !preview.WantsCapture(), "episode ending returns to the menu and releases capture")
-	changed, e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
+	changed, e = preview.menuAction(app.ActionNewGame); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.current == "E1M8" and preview.session.Exit == 0 and preview.WantsCapture(), "new game after completion restarts the launch map")
 }
 
@@ -128,7 +130,7 @@ fn testIWADStoryTransition(t:test.Tester)
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign story transition"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if !game.Commercial { t.skip("DOOM II mid-campaign story transition"); ret }
 	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; level,e = engine.LoadMap(wad,"MAP06"); if e != nil { t.fail(e.str()); ret }
-	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; changed,e = preview.Handle(menuKey(36))
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; changed,e = preview.menuAction(app.ActionNewGame)
 	preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 23; preview.session.Gear.Keys[0] = 1; preview.session.Exit = 1
 	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame)
 	for advance = 0; advance < 3; advance += 1 { if e == nil { changed,e = preview.Handle(menuKey(36)) } }; if e != nil { t.fail(e.str()); ret }
@@ -143,7 +145,7 @@ fn testDeathRestart(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
 	game = new engine.Game; game.Episodes = 1; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
-	changed,e = preview.Handle(menuKey(36)); preview.session.damagePlayer(1000,0)
+	changed,e = preview.menuAction(app.ActionNewGame); preview.session.damagePlayer(1000,0)
 	changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50 and preview.Menu.Screen == app.MenuClosed,"Enter after death restarts the current map with a fresh inventory")
 }
@@ -155,4 +157,60 @@ fn testMusicOptionsScroll(t:test.Tester)
 	action,changed = menu.Handle(menuKey(124)); t.expect(menu.Selected == 7 and settings.MusicVolume == 6,"music volume is adjustable separately from effects")
 	action,changed = menu.Handle(menuKey(125)); t.expect(menu.Scroll == 1 and menu.Selected == 8,"settings scroll to keep Back above the footer")
 	action,changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuMain and menu.Scroll == 0,"Back returns to the main menu and resets scrolling")
+}
+
+fn testEpisodeAndSkillSelection(t:test.Tester)
+{
+	menu = new app.Menu(new app.Settings); menu.Episodes = 4
+	action,changed = menu.Handle(menuKey(36)); t.expect(action == app.ActionNone and menu.Screen == app.MenuEpisode,"DOOM new game opens its episode choices")
+	for i = 0; i < 3; i += 1 { action,changed = menu.Handle(menuKey(125)) }; action,changed = menu.Handle(menuKey(36))
+	t.expect(menu.Screen == app.MenuSkill and menu.StartMap == "E4M1" and menu.Selected == 2,"episode selection opens the default skill without starting play")
+	action,changed = menu.Handle(menuKey(53)); t.expect(menu.Screen == app.MenuEpisode and menu.Selected == 3,"Escape returns to the selected episode")
+	action,changed = menu.Handle(menuKey(36)); menu.Selected = 4; action,changed = menu.Handle(menuKey(36))
+	t.expect(menu.Screen == app.MenuNightmare and action == app.ActionNone and menu.Skill == 3,"Nightmare requires confirmation without changing the active skill")
+	action,changed = menu.Handle(menuKey(45)); t.expect(menu.Screen == app.MenuSkill and menu.Selected == 4,"declining Nightmare returns to its skill row")
+	action,changed = menu.Handle(menuKey(36)); repeat = menuKey(36); repeat.Repeat = true; action,changed = menu.Handle(repeat)
+	t.expect(action == app.ActionNone and !changed,"held Enter cannot accidentally confirm Nightmare")
+	action,changed = menu.Handle(menuKey(16)); t.expect(action == app.ActionNewGame and menu.Skill == 5 and menu.StartMap == "E4M1","confirming Nightmare launches the selected episode at skill five")
+	menu.Open(); menu.Commercial = true; action,changed = menu.Handle(menuKey(36))
+	t.expect(menu.Screen == app.MenuSkill and menu.StartMap == "MAP01","DOOM II skips episode selection and begins at MAP01")
+	menu.Selected = 0; action,changed = menu.Handle(menuKey(36)); t.expect(action == app.ActionNewGame and menu.Skill == 1,"each non-Nightmare skill starts directly")
+	menu.Open(); menu.Commercial = false; menu.Episodes = 1; action,changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuSkill,"single-episode IWADs go straight to skill selection")
+	menu.Open(); menu.Episodes = 4; action,changed = menu.Handle(menuKey(36))
+	pointer = new Event; pointer.Kind = MouseDown; pointer.X = 80.0 / 320.0; pointer.Y = 85.0 / 320.0
+	action,changed = menu.Handle(pointer); t.expect(menu.Screen == app.MenuSkill and menu.StartMap == "E2M1","pointer hitboxes select the same episode rows as the original artwork")
+	pointer.Y = 133.0 / 320.0; action,changed = menu.Handle(pointer); pointer.X = 220.0 / 320.0; pointer.Y = 110.0 / 320.0; action,changed = menu.Handle(pointer)
+	t.expect(menu.Screen == app.MenuSkill and menu.Selected == 4,"pointer can cancel Nightmare confirmation")
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; frame = new engine.Framebuffer
+	for screen = [app.MenuEpisode,app.MenuSkill,app.MenuNightmare] { menu.Screen = screen; menu.Selected = 0; e = menu.Draw(frame,resources); t.expect(e == nil,"new-game screens draw with checked fallback text when artwork is absent") }
+}
+
+fn testIWADNewGameSelection(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign selection"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.Handle(menuKey(36)); expected = "MAP01"
+	if !game.Commercial
+	{
+		preview.Menu.Selected = game.Episodes - 1; expected = "E" + game.Episodes.str() + "M1"; changed,e = preview.Handle(menuKey(36))
+	}
+	if e != nil { t.fail(e.str()); ret }; t.expect(!preview.Menu.HasGame and !preview.WantsCapture(),"choosing a campaign leaves the title world paused and pointer released")
+	preview.Menu.Selected = 4; changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }; changed,e = preview.Handle(menuKey(16)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.current == expected and preview.session.Skill == 5 and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"episode and Nightmare choices create the requested campaign and capture gameplay")
+	t.expect(preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50 and preview.session.Time == 0,"new campaign starts with fresh inventory and simulation")
+	changed,e = preview.Handle(menuKey(53)); preview.Menu.Selected = 1; changed,e = preview.Handle(menuKey(36)); changed,e = preview.Handle(menuKey(16)); if e != nil { t.fail(e.str()); ret }
+	before = preview.session; frame = new Event; frame.Kind = Frame; frame.Delta = 0.2; changed,e = preview.Handle(frame)
+	t.expect(preview.session == before and preview.session.Time == 0 and !preview.WantsCapture(),"new-game selection preserves the existing session until a skill is confirmed")
+	changed,e = preview.Handle(menuKey(53)); if preview.Menu.Screen == app.MenuEpisode { changed,e = preview.Handle(menuKey(53)) }; changed,e = preview.Handle(menuKey(53)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session == before and preview.WantsCapture(),"cancelling campaign selection resumes the existing game")
+}
+
+fn testDirectWarpLaunch(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M8"
+	game = new engine.Game; game.Episodes = 4; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	preview.ConfigureGame(2); e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.current == "E1M8" and preview.session.Skill == 2 and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"explicit warp launches its requested map and skill without new-game selectors")
 }

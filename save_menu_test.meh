@@ -50,7 +50,7 @@ fn testIWADSaveMenu(t:test.Tester)
 	level,e = engine.LoadMap(wad,name); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
 	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
-	changed,e = preview.Handle(saveKey(36)); preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
+	changed,e = preview.menuAction(app.ActionNewGame); preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
 	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
 	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")
 	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }

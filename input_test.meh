@@ -45,7 +45,7 @@ fn makeInputPreview(t:test.Tester) app.Preview
 	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }
 	level.Name = "E1M1"; game = new engine.Game; game.Episodes = 1
 	preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret nil }
-	changed, e = preview.Handle(inputKey(36, KeyDown, false))
+	changed, e = preview.menuAction(app.ActionNewGame)
 	if e != nil or !changed { t.fail("open movement preview"); ret nil }; ret preview
 }
 

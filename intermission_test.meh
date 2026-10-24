@@ -1,0 +1,64 @@
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc image
+@inc canvaspng
+
+fn testLevelStatistics(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	sector = level.Sectors[0]; sector.Special = 9; level.Sectors[0] = sector
+	for number = [3004,3001,2014,2015]
+	{
+		thing = new engine.Thing; thing.Type = number; thing.Flags = 7; thing.X = 128 * engine.FracUnit; append(level.Things,thing)
+	}
+	session = new engine.Session(level,new engine.Tables); stats = session.Statistics()
+	t.expect(stats.TotalKills == 2 and stats.TotalItems == 2 and stats.TotalSecrets == 1,"map totals count only spawned monsters, countable items and original secrets")
+	for actor = session.Actors { if session.Catalog.Types[actor.Type].Number == 3004 { session.damageActor(actor,1000,0); session.damageActor(actor,1000,-1); break } }
+	_ = session.sectorEffects(); stats = session.Statistics(); totals = stats.Percentages()
+	t.expect(stats.Kills == 1 and stats.Secrets == 1 and stats.TotalSecrets == 1,"environment kills count once and finding a secret preserves its original total")
+	t.expect(totals[0] == 50 and totals[1] == 0 and totals[2] == 100,"intermission percentages use the original map totals")
+	stats.TotalKills = 0; stats.Kills = 0; totals = stats.Percentages(); t.expect(totals[0] == 0,"zero-monster maps cannot divide by zero")
+}
+
+fn testIntermissionCounting(t:test.Tester)
+{
+	stats = new engine.LevelStats; stats.Kills = 3; stats.TotalKills = 4; stats.Items = 5; stats.TotalItems = 10; stats.Secrets = 1; stats.TotalSecrets = 1; stats.Ticks = 123 * 35
+	game = new engine.Game; screen = new app.Intermission(stats,game,"E1M1","E1M2")
+	for i = 0; i < 34; i += 1 { _ = screen.Tick() }; t.expect(screen.Values[0] == -1,"count-up starts after the original one-second pause")
+	for i = 0; i < 1000; i += 1 { _ = screen.Tick() }
+	t.expect(screen.state == 10 and screen.Values[0] == 75 and screen.Values[1] == 50 and screen.Values[2] == 100 and screen.Values[3] == 123 and screen.Values[4] == 30,"all statistics count to their exact final values")
+	_ = screen.Advance(); for i = 0; i < 139; i += 1 { _ = screen.Tick() }; t.expect(!screen.Done,"episode location screen lasts four seconds"); _ = screen.Tick(); t.expect(screen.Done,"location screen automatically proceeds")
+	screen = new app.Intermission(stats,game,"E1M1","E1M2"); sound = screen.Advance(); t.expect(screen.state == 10 and screen.Values[0] == 75 and sound == "BAREXP","first press finishes count-up without skipping the next map screen")
+	_ = screen.Advance(); _ = screen.Advance(); t.expect(screen.Done,"another press skips the location-screen wait")
+	game.Commercial = true; screen = new app.Intermission(stats,game,"MAP01","MAP02"); _ = screen.Advance(); _ = screen.Advance(); for i = 0; i < 10; i += 1 { _ = screen.Tick() }; t.expect(screen.Done and screen.Targets[4] == 30,"DOOM II uses its original par time and ten-tick transition")
+}
+
+fn testIWADIntermissions(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for intermission artwork"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E1M1","E2M9","E3M8","E4M1"]; if game.Commercial { names = ["MAP01","MAP15","MAP30","MAP31"] }
+	for name = names
+	{
+		next,e = engine.NextMap(game,name,false); if e != nil { t.fail(e.str()); ret }
+		stats = new engine.LevelStats; stats.Kills = 9; stats.TotalKills = 12; stats.Items = 3; stats.TotalItems = 10; stats.TotalSecrets = 1; stats.Ticks = 123 * 35
+		screen = new app.Intermission(stats,game,name,next)
+		for stage = 0; stage < 3; stage += 1
+		{
+			for tick = 0; tick < 12; tick += 1 { _ = screen.Tick() }
+			e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }
+			path,dump = os.Getenv("MEHDOOM_INTERMISSION_DUMP")
+			if dump and stage == 1 and (name == "E1M1" or name == "MAP01")
+			{
+				e = screen.Frame.Convert(resources.Palettes,0); img,e = image.New(320,200); pixels = img.Pixels()
+				for i = 0; i < len(pixels); i += 1 { pixels[i] = screen.Frame.RGBA[i] }; data,e = canvaspng.Encode(img)
+				if e == nil { e = os.Writefile(path,str(data)) }; if e != nil { t.fail(e.str()); ret }
+			}
+			_ = screen.Advance()
+		}
+		t.expect(true,name + " statistics, counts and entering screen use valid IWAD artwork")
+	}
+}

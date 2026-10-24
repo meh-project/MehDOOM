@@ -1,0 +1,34 @@
+@mod engine
+
+// Statistics and par times adapted from Chocolate Doom g_game.c and p_setup.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+class LevelStats
+{
+	Kills:int64; Items:int64; Secrets:int64; Ticks:int64
+	TotalKills:int64; TotalItems:int64; TotalSecrets:int64
+	fn Percentages() []int64 { ret [self.Kills * 100 / clamp(self.TotalKills,1,1000000),self.Items * 100 / clamp(self.TotalItems,1,1000000),self.Secrets * 100 / clamp(self.TotalSecrets,1,1000000)] }
+}
+
+extend class Session
+{
+	fn Statistics() LevelStats
+	{
+		out = new LevelStats; out.Kills = self.Gear.Kills; out.Items = self.Gear.Items; out.Secrets = self.Gear.Secrets; out.Ticks = self.Time
+		out.TotalKills = self.totalKills; out.TotalItems = self.totalItems; out.TotalSecrets = self.totalSecrets; ret out
+	}
+}
+
+// Par times from Chocolate Doom g_game.c; episode four has no displayed par.
+fn ParSeconds(game:Game, name:string) int64
+{
+	if game.Commercial
+	{
+		times = [30,90,120,120,90,150,120,120,270,90,210,150,150,150,210,150,420,150,210,150,240,150,180,150,150,300,330,420,300,180,120,30]
+		number,_ = parseInt(name[3:5]); ret times[number - 1]
+	}
+	episode = int(name[1]) - 49; number = int(name[3]) - 49; if episode == 3 { ret 0 }
+	times = [[30,75,120,90,165,180,180,30,165],[90,90,90,120,90,360,240,30,170],[90,45,90,150,90,90,165,30,135]]
+	ret times[episode][number]
+}

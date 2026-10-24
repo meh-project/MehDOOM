@@ -96,7 +96,11 @@ fn testCampaignExitTransition(t:test.Tester)
 			p = preview.session.Player; p.X = x; p.Y = y; p.Z = sector.Floor; p.Floor = sector.Floor; p.Ceiling = sector.Ceiling; p.ViewZ = p.Z + 41 * engine.FracUnit; p.Angle = facing
 			changed, e = preview.Handle(menuKey(14)); frame = new Event; frame.Kind = Frame; frame.Delta = 0.2
 			if e == nil { changed, e = preview.Handle(frame) }; if e != nil { t.fail(e.str()); ret }
-			t.expect(changed and preview.current == expected and preview.session.Time == 0, "using the real exit switch loads the next map and discards catch-up ticks")
+			t.expect(changed and preview.intermission != nil and preview.current == name and !preview.WantsCapture(), "using the real exit switch starts intermission and releases capture")
+			time = preview.session.Time; changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+			t.expect(preview.session.Time == time,"intermission does not advance the completed world")
+			for advance = 0; advance < 3; advance += 1 { changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret } }
+			t.expect(preview.current == expected and preview.session.Time == 0 and preview.intermission == nil,"intermission proceeds to the routed next map")
 			t.expect(preview.WantsCapture() and preview.Menu.Screen == app.MenuClosed and !preview.input.Read().Use, "transition keeps capture and clears held controls")
 			found = true; break
 		}
@@ -112,6 +116,8 @@ fn testEpisodeCompletion(t:test.Tester)
 	preview, e = new app.Preview(level, resources, game); if e != nil { t.fail(e.str()); ret }
 	changed, e = preview.Handle(menuKey(36)); preview.session.Exit = 1
 	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.intermission != nil and preview.intermission.Next == "" and !preview.WantsCapture(),"episode ending first shows level statistics")
+	for advance = 0; advance < 3; advance += 1 { changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret } }
 	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuMain and preview.Menu.Status == "EPISODE COMPLETE" and !preview.WantsCapture(), "episode ending returns to the menu and releases capture")
 	changed, e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.current == "E1M8" and preview.session.Exit == 0 and preview.WantsCapture(), "new game after completion restarts the launch map")

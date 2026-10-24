@@ -22,9 +22,12 @@ Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Manual doors, tagged door switches and crossing-triggered doors update the
 world through stable sector thinker indices. Mouse turning and optional vertical
 free look, a DOOM-style main menu and persistent settings are available.
-Normal and secret exit switches and walkover exits load the next map using the
+Normal and secret exit switches and walkover exits advance using the
 original campaign routes, including returns from secret levels. Episode and
 campaign endings return to the main menu with a completion message.
+Intermissions show the original map backgrounds, animated statistics, elapsed
+time, par times and episode location screens, with their music and sound effects.
+Single-player kill totals include monster infighting.
 Normal and fast lifts, cycling platforms, platform stop/restart triggers,
 raised/lowered floors and stair builders are implemented. Grounded players ride
 moving floors; obstructed lifts reverse. Door and floor thinkers share their
@@ -46,8 +49,8 @@ Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
 This is not yet a complete game. Advanced monster/boss behaviour (including
-arch-viles and the Icon of Sin), remaining map specials, original
-intermissions and finales, save/load and full acceptance checks remain.
+arch-viles and the Icon of Sin), remaining map specials, finales, save/load
+and full acceptance checks remain.
 Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
@@ -84,7 +87,9 @@ Controls use held key state and fixed
 35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
 pauses the world and clears held controls. Walk over items to collect them;
 locked doors report the required key. New Game restarts the map selected at launch.
-Use E on an exit switch to advance; transitions currently load the next map directly.
+Use E on an exit switch to finish the map. During intermission, press Enter,
+E, Space or left-click to finish the statistics count-up; press again to proceed
+to the next-map screen. It advances automatically, or another press skips the wait.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,
@@ -156,6 +161,7 @@ mehc test floors_test.meh
 mehc test teleport_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
+mehc test intermission_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh

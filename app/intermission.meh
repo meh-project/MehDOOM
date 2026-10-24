@@ -1,0 +1,138 @@
+@mod app
+@inc engine
+
+// Single-player count-up and layouts adapted from Chocolate Doom wi_stuff.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class Intermission
+{
+	Frame:engine.Framebuffer
+	Current:string; Next:string; Done:bool
+	SecretVisited:bool
+	Values:[]int64; Targets:[]int64
+	game:engine.Game
+	state:int64; pause:int64; ticks:int64; entering:int64
+	animFrames:[]int64; animNext:[]int64
+	fn init(stats:engine.LevelStats, game:engine.Game, current:string, next:string)
+	{
+		self.Frame = new engine.Framebuffer; self.game = game; self.Current = current; self.Next = next
+		self.Targets = stats.Percentages(); append(self.Targets,stats.Ticks / 35); append(self.Targets,engine.ParSeconds(game,current))
+		self.Values = [-1,-1,-1,-1,-1]; self.state = 1; self.pause = 35
+		self.animFrames = new([]int64); self.animNext = new([]int64)
+		if !game.Commercial and current[1] < 52
+		{
+			counts = [10,9,6]; random = new engine.Random; episode = int(current[1]) - 49
+			for i = 0; i < counts[episode]; i += 1 { append(self.animFrames,-1); delay:int64 = 1; period:int64 = 11; if episode == 2 and i == 5 { period = 8 }; if episode != 1 { delay += random.Misc() % period }; append(self.animNext,delay) }
+		}
+	}
+	fn Advance() string
+	{
+		if self.entering > 0 { self.Done = true; ret "" }
+		if self.state != 10 { for i = 0; i < 5; i += 1 { self.Values[i] = self.Targets[i] }; self.state = 10; ret "BAREXP" }
+		self.entering = 4 * 35; if self.game.Commercial or self.Next == "" { self.entering = 10 }
+		for i = 0; i < len(self.animFrames); i += 1 { self.animFrames[i] = -1; self.animNext[i] = self.ticks + 1 }; ret "SGCOCK"
+	}
+	fn Tick() string
+	{
+		self.ticks += 1
+		self.animate()
+		if self.entering > 0 { self.entering -= 1; if self.entering == 0 { self.Done = true }; ret "" }
+		if (self.state & 1) != 0 { self.pause -= 1; if self.pause == 0 { self.state += 1; self.pause = 35 }; ret "" }
+		if self.state == 10 { ret "" }
+		index = self.state / 2 - 1; step:int64 = 2; last = index
+		if self.state == 8 { step = 3; last = 4 }
+		complete = true
+		for i = index; i <= last; i += 1 { self.Values[i] += step; if self.Values[i] >= self.Targets[i] { self.Values[i] = self.Targets[i] } else { complete = false } }
+		if complete { self.state += 1; ret "BAREXP" }; if (self.ticks & 3) == 0 { ret "PISTOL" }; ret ""
+	}
+	fn levelPatch(name:string) string
+	{
+		if self.game.Commercial { number,_ = parseInt(name[3:5]); number -= 1; prefix = "CWILV"; if number < 10 { prefix += "0" }; ret prefix + number.str() }
+		ret "WILV" + (int(name[1]) - 49).str() + (int(name[3]) - 49).str()
+	}
+	fn patch(resources:engine.Resources, name:string, x:int64, y:int64) error
+	{
+		patch,e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch,x,y); ret nil
+	}
+	fn centred(resources:engine.Resources, name:string, y:int64) error
+	{
+		patch,e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch,(320 - patch.Width) / 2,y); ret nil
+	}
+	fn number(resources:engine.Resources, value:int64, right:int64, y:int64, digits:int64) int64,error
+	{
+		for
+		{
+			patch,e = resources.Patch("WINUM" + (value % 10).str()); if e != nil { ret right,e }; right -= patch.Width; self.Frame.DrawPatch(patch,right,y)
+			value /= 10; digits -= 1; if value == 0 and digits <= 0 { break }
+		}
+		ret right,nil
+	}
+	fn percent(resources:engine.Resources, value:int64, right:int64, y:int64) error
+	{
+		if value < 0 { ret nil }; e = self.patch(resources,"WIPCNT",right,y); if e != nil { ret e }; _,e = self.number(resources,value,right,y,1); ret e
+	}
+	fn time(resources:engine.Resources, value:int64, right:int64, y:int64) error
+	{
+		if value < 0 { ret nil }; if value > 3599 { patch,e = resources.Patch("WISUCKS"); if e != nil { ret e }; self.Frame.DrawPatch(patch,right - patch.Width,y); ret nil }
+		colon,e = resources.Patch("WICOLON"); if e != nil { ret e }
+		right,e = self.number(resources,value % 60,right,y,2); if e != nil { ret e }; right -= colon.Width; self.Frame.DrawPatch(colon,right,y)
+		_,e = self.number(resources,value / 60,right,y,1); ret e
+	}
+	fn Draw(resources:engine.Resources) error
+	{
+		self.Frame.Clear(0); background = "INTERPIC"; episode:int64 = 0
+		if !self.game.Commercial { episode = int(self.Current[1]) - 49; if episode < 3 { background = "WIMAP" + episode.str() } }
+		patch,e = resources.Patch(background); if e != nil { ret e }; self.Frame.DrawPatch(patch,(320 - patch.Width) / 2 + patch.Left,patch.Top)
+		if !self.game.Commercial and episode < 3 { e = self.drawAnimations(resources,episode); if e != nil { ret e } }
+		if self.entering > 0 and self.Next != ""
+		{
+			if !self.game.Commercial and episode < 3 { e = self.worldMap(resources,episode); if e != nil { ret e } }
+			e = self.centred(resources,"WIENTER",2); if e != nil { ret e }; ret self.centred(resources,self.levelPatch(self.Next),20)
+		}
+		name,e = resources.Patch(self.levelPatch(self.Current)); if e != nil { ret e }; self.Frame.DrawPatch(name,(320 - name.Width) / 2,2)
+		e = self.centred(resources,"WIF",2 + name.Height * 5 / 4); if e != nil { ret e }
+		digit,e = resources.Patch("WINUM0"); if e != nil { ret e }; height = digit.Height * 3 / 2
+		for i = 0; i < 3; i += 1
+		{
+			labels = ["WIOSTK","WIOSTI","WISCRT2"]; e = self.patch(resources,labels[i],50,50 + i * height); if e != nil { ret e }
+			e = self.percent(resources,self.Values[i],270,50 + i * height); if e != nil { ret e }
+		}
+		e = self.patch(resources,"WITIME",16,168); if e != nil { ret e }; e = self.time(resources,self.Values[3],144,168); if e != nil { ret e }
+		if episode < 3 { e = self.patch(resources,"WIPAR",176,168); if e != nil { ret e }; e = self.time(resources,self.Values[4],304,168) }; ret e
+	}
+	fn worldMap(resources:engine.Resources, episode:int64) error
+	{
+		nodes = [[[185,164],[148,143],[69,122],[209,102],[116,89],[166,55],[71,56],[135,29],[71,24]],[[254,25],[97,50],[188,64],[128,78],[214,92],[133,130],[208,136],[148,140],[235,158]],[[156,168],[48,154],[174,95],[265,75],[130,48],[279,23],[198,48],[140,25],[281,136]]]
+		last = int(self.Current[3]) - 49; if last == 8 { last = int(self.Next[3]) - 50 }
+		for i = 0; i <= last; i += 1 { e = self.patch(resources,"WISPLAT",nodes[episode][i][0],nodes[episode][i][1]); if e != nil { ret e } }
+		if self.SecretVisited { e = self.patch(resources,"WISPLAT",nodes[episode][8][0],nodes[episode][8][1]); if e != nil { ret e } }
+		if (self.ticks & 31) < 20 { next = int(self.Next[3]) - 49; e = self.patch(resources,"WIURH0",nodes[episode][next][0],nodes[episode][next][1]); if e != nil { ret e } }; ret nil
+	}
+	fn animate()
+	{
+		if len(self.animFrames) == 0 { ret }; episode = int(self.Current[1]) - 49
+		for i = 0; i < len(self.animFrames); i += 1
+		{
+			if self.ticks != self.animNext[i] { continue }; period:int64 = 11; if episode == 2 and i == 5 { period = 8 }
+			if episode == 1
+			{
+				level = i + 1; if i == 8 { level = 8 }
+				if self.Next == "" or int(self.Next[3]) - 49 != level or (i == 7 and self.entering == 0) { continue }
+				limit:int64 = 0; if i == 7 { limit = 2 }; self.animFrames[i] += 1; if self.animFrames[i] > limit { self.animFrames[i] = limit }
+			}
+			else { self.animFrames[i] = (self.animFrames[i] + 1) % 3 }
+			self.animNext[i] = self.ticks + period
+		}
+	}
+	fn drawAnimations(resources:engine.Resources, episode:int64) error
+	{
+		positions = [[[224,104],[184,160],[112,136],[72,112],[88,96],[64,48],[192,40],[136,16],[80,16],[64,24]],[[128,136],[128,136],[128,136],[128,136],[128,136],[128,136],[128,136],[192,144],[128,136]],[[104,168],[40,136],[160,96],[104,80],[120,32],[40,0]]]
+		for i = 0; i < len(self.animFrames); i += 1
+		{
+			if self.animFrames[i] < 0 { continue }; number = i; if episode == 1 and i == 8 { number = 4 }
+			name = "WIA" + episode.str() + "0" + number.str() + "0" + self.animFrames[i].str()
+			e = self.patch(resources,name,positions[episode][i][0],positions[episode][i][1]); if e != nil { ret e }
+		}
+		ret nil
+	}
+}

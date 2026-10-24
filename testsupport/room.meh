@@ -60,6 +60,10 @@ fn Room() engine.Map, engine.Resources, error
 		for y = 0; y < 5; y += 1 { menuPatch[at + 3 + y] = 200 }
 	}
 	for name = ["M_DOOM", "M_NGAME", "M_OPTION", "M_QUITG", "M_SKULL1", "M_SKULL2", "M_OPTTTL"] { append(lumpNames, name); append(payloads, menuPatch) }
+	for name = ["WIMAP0","INTERPIC","WIF","WIENTER","WIOSTK","WIOSTI","WISCRT2","WITIME","WIPAR","WIPCNT","WICOLON","WISUCKS","WISPLAT","WIURH0"] { append(lumpNames,name); append(payloads,menuPatch) }
+	for i = 0; i < 10; i += 1 { append(lumpNames,"WINUM" + i.str()); append(payloads,menuPatch) }
+	for i = 0; i < 9; i += 1 { append(lumpNames,"WILV0" + i.str()); append(payloads,menuPatch) }
+	for i = 0; i < 10; i += 1 { for j = 0; j < 3; j += 1 { append(lumpNames,"WIA00" + i.str() + "0" + j.str()); append(payloads,menuPatch) } }
 	for code = 33; code <= 95; code += 1 { append(lumpNames, "STCFN0" + code.str()); append(payloads, menuPatch) }
 	data = Archive(lumpNames, payloads)
 	wad, e = engine.ParseWAD(data, "synthetic-room.wad"); if e != nil { ret level, nil, e }

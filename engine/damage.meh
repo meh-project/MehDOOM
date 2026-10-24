@@ -35,7 +35,8 @@ extend class Session
 		if actor.Health <= 0
 		{
 			actor.Flags = (actor.Flags & ~(4 | 512 | 0x4000 | 0x1000000)) | 0x100000; actor.Height /= 4
-			if (kind.Flags & 0x400000) != 0 and owner == -1 { self.Gear.Kills += 1 }
+			// Single-player counts monster deaths caused by infighting too.
+			if (kind.Flags & 0x400000) != 0 { self.Gear.Kills += 1 }
 			state = kind.Death; if actor.Health < -kind.Health and kind.XDeath != 0 { state = kind.XDeath }
 			self.setActorState(actor,state); if actor.Tics > 0 { actor.Tics -= self.random.Play() & 3; if actor.Tics < 1 { actor.Tics = 1 } }
 			drop:int64 = 0; if kind.Name == "MT_POSSESSED" or kind.Name == "MT_WOLFSS" { drop = 2007 }; if kind.Name == "MT_SHOTGUY" { drop = 2001 }; if kind.Name == "MT_CHAINGUY" { drop = 2002 }

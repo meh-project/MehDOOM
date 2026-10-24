@@ -1,0 +1,108 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testCrossingReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_CROSSING_REFERENCE"); if !ok { t.skip("run bash tools/check-crossing-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete crossing reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Vertices = new([]engine.Vertex); level.Lines = new([]engine.Line)
+	points = [[0,-128,0,128],[-128,0,128,0],[-128,-128,128,128],[-128,128,128,-128],[32,128,32,-128],[128,-32,-128,-32],[-128,-64,128,64],[-64,-128,64,128]]
+	for p = points
+	{
+		a = new engine.Vertex; a.X = p[0] * engine.FracUnit; a.Y = p[1] * engine.FracUnit; b = new engine.Vertex; b.X = p[2] * engine.FracUnit; b.Y = p[3] * engine.FracUnit
+		line = new engine.Line; line.V1 = len(level.Vertices); line.V2 = line.V1 + 1; line.Back = -1; append(level.Vertices,a); append(level.Vertices,b); append(level.Lines,line)
+	}
+	collision = new engine.Collision(level); offsets = [-96,-32,-1,0,1,32,96]; flags = [0,0x4000,0x1000,0x8000]
+	for n = 0; n < 8192; n += 1
+	{
+		for i = 0; i < 8; i += 1 { line = level.Lines[i]; line.Special = 1; if (n / 11 + i) % 4 == 0 { line.Special = 0 }; level.Lines[i] = line }
+		contacts = new([]int64); for i = 0; i < n % 9; i += 1 { append(contacts,(i * 3 + n / 19) % 8) }
+		x = offsets[n / 7 % 7] * engine.FracUnit; y = offsets[n / 5 % 7] * engine.FracUnit; count:int64 = 0; codes = engine.integers(16,-1); changed = false
+		if (flags[n / 13 % 4] & (0x8000 | 0x1000)) == 0
+		{
+			cursor = new engine.CrossingCursor(collision,offsets[n % 7] * engine.FracUnit,offsets[n / 3 % 7] * engine.FracUnit,contacts)
+			for
+			{
+				index,side = cursor.Next(x,y); if index < 0 { break }; codes[count] = index * 2 + side; count += 1
+				if index == n / 17 % 8 { x = offsets[n / 23 % 7] * engine.FracUnit; y = offsets[n / 29 % 7] * engine.FracUnit }
+				if index == n / 31 % 8 { next = (index + 3) % 8; line = level.Lines[next]; line.Special = 0; level.Lines[next] = line }
+				if !changed and index == n / 37 % 8
+				{
+					changed = true; collision.contacts.Clear(); if n / 41 % 2 != 0 { collision.contacts.Set([(index + 1) % 8,(index + 5) % 8]) }
+				}
+			}
+		}
+		actual = [count]; for code = codes { append(actual,code) }; append(actual,x); append(actual,y); parts = strings.Split(rows[n]," ")
+		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("crossing case {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"8192 pinned P_TryMove cases match reverse contact order, sides, live relocation, cleared/replaced contact queues and pending-special changes")
+}
+
+fn crossingRoom(t:test.Tester, first:int64, second:int64, offset:int64, destination:bool) engine.Session
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 128 * engine.FracUnit; back.Tag = 42; level.Sectors[1] = back
+	line = level.Lines[6]; line.Special = first; line.Tag = 42; level.Lines[6] = line
+	a = new engine.Vertex; a.X = offset * engine.FracUnit; a.Y = 256 * engine.FracUnit; b = a; b.Y = -256 * engine.FracUnit
+	line.V1 = len(level.Vertices); append(level.Vertices,a); line.V2 = len(level.Vertices); append(level.Vertices,b); line.Special = second; append(level.Lines,line)
+	level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+	for i = 0; i < 16; i += 1 { append(level.Blocks,[7,6]) }
+	if destination { thing = new engine.Thing; thing.Type = 14; thing.Flags = 7; thing.X = 128 * engine.FracUnit; thing.Y = 64 * engine.FracUnit; thing.Angle = 90; append(level.Things,thing) }
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -8 * engine.FracUnit; s.Player.Y = 32 * engine.FracUnit; s.Player.Angle = 0; ret s
+}
+
+fn testPlayerCrossingSteps(t:test.Tester)
+{
+	s = crossingRoom(t,52,124,0,false); if s == nil { ret }
+	t.expect(s.Player.tryMoveInSession(8 * engine.FracUnit,32 * engine.FracUnit,s) and s.Exit == 2,"reverse block contact order dispatches all crossings in a step, including after an exit request")
+	t.expect(s.crossingDepth == 0 and !s.activate(6,true),"completed sessions refuse later trigger calls after the current crossing batch finishes")
+	s = crossingRoom(t,52,0,8,false); if s == nil { ret }; line = s.level.Lines[6]; line.Flags = line.Flags | 1; s.level.Lines[6] = line
+	t.expect(!s.Player.tryMoveInSession(8 * engine.FracUnit,32 * engine.FracUnit,s) and s.Exit == 0,"a failed movement cannot cross a trigger")
+	s = crossingRoom(t,0,52,8,false); if s == nil { ret }
+	t.expect(s.Player.tryMoveInSession(4 * engine.FracUnit,32 * engine.FracUnit,s) and s.Exit == 0,"touching a special with the body box does not trigger it until the origin changes sides")
+	s = crossingRoom(t,97,0,8,true); if s == nil { ret }; s.Player.MomX = 30 * engine.FracUnit; _ = s.tickPlayerBody(new engine.TicInput)
+	t.expect(s.Player.X == 143 * engine.FracUnit and s.Player.Y == 64 * engine.FracUnit and s.Player.Reaction == 18,"a split movement teleports during its first substep and applies the remaining substep at the destination")
+	s = crossingRoom(t,97,52,8,true); if s == nil { ret }
+	_ = s.Player.tryMoveInSession(4 * engine.FracUnit,32 * engine.FracUnit,s)
+	t.expect(s.Player.X == 128 * engine.FracUnit and s.Exit == 0,"teleportation clears remaining source contacts before they could fire at the destination")
+}
+
+fn testActorCrossingRules(t:test.Tester)
+{
+	for name = ["MT_ROCKET","MT_PLASMA","MT_BFG","MT_TROOPSHOT","MT_HEADSHOT","MT_BRUISERSHOT","MT_TRACER","MT_FATSHOT","MT_ARACHPLAZ"]
+	{
+		s = crossingRoom(t,4,0,8,false); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
+		a = s.spawnActor(s.Catalog.TypeNames[name],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 12 * engine.FracUnit
+		s.tickMissile(a); allowed = name == "MT_TRACER" or name == "MT_FATSHOT" or name == "MT_ARACHPLAZ"
+		t.expect((len(s.doors) == 1) == allowed and (s.level.Lines[6].Special == 0) == allowed,"projectile crossing dispatch preserves the original type exceptions for " + name)
+	}
+	s = crossingRoom(t,39,0,8,true); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
+	a = s.spawnActor(s.Catalog.TypeNames["MT_ARACHPLAZ"],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 12 * engine.FracUnit; s.tickMissile(a)
+	t.expect(s.level.Lines[6].Special == 0 and a.X < 32 * engine.FracUnit,"an allowed missile consumes a one-shot teleport trigger without teleporting")
+	s = crossingRoom(t,97,0,8,true); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
+	for i = 0; i < 16; i += 1 { s.level.Blocks[i] = [7] }
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-8 * engine.FracUnit,32 * engine.FracUnit,0)
+	t.expect(s.moveActor(a,8 * engine.FracUnit,32 * engine.FracUnit) and a.X == 8 * engine.FracUnit,"actor crossings use the actual block contacts rather than every map line")
+	s = crossingRoom(t,97,4,8,true); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-8 * engine.FracUnit,32 * engine.FracUnit,0)
+	blocker = s.spawnActor(s.Catalog.TypeNames["MT_SERGEANT"],128 * engine.FracUnit,64 * engine.FracUnit,0)
+	t.expect(s.moveActor(a,4 * engine.FracUnit,32 * engine.FracUnit) and a.X == 4 * engine.FracUnit and len(s.doors) == 0,"even a blocked teleport attempt clears remaining contacts before they can open a door")
+}
+
+fn testCrossingSaveContinuation(t:test.Tester)
+{
+	s = crossingRoom(t,97,0,8,true); if s == nil { ret }; s.Player.MomX = 30 * engine.FracUnit; map = new engine.Automap(s.level,s.tables)
+	data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for tick = 0; tick < 100; tick += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		left,e = s.SaveGame("fixture",false,map); right,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+		if e != nil or !binary.Equal(left,right) { t.fail("substep crossing diverged after save/load"); ret }
+	}
+	t.expect(s.Player.X == 143 * engine.FracUnit and s.crossingDepth == 0,"100 ticks continue identically across a substep teleport after save/load")
+}

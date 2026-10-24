@@ -25,6 +25,7 @@ class Collision
 	generation:int64
 	projectile:bool; monster:bool
 	walking:bool
+	contacts:CrossingContacts
 	Actors:[]Actor
 	blocks:BlockLinks
 	radius:int64
@@ -33,6 +34,7 @@ class Collision
 	{
 		self.level = level; self.lines = new([]CollisionLine); self.seen = integers(len(level.Lines), 0)
 		self.blocks = new BlockLinks(level)
+		self.contacts = new CrossingContacts
 		self.Actors = new([]Actor); self.radius = PlayerRadius
 		for line = level.Lines
 		{
@@ -91,7 +93,7 @@ class Collision
 		if opening.Top < result.Ceiling { result.Ceiling = opening.Top }
 		if opening.Bottom > result.Floor { result.Floor = opening.Bottom }
 		if opening.Low < result.Dropoff { result.Dropoff = opening.Low }
-		if self.walking and line.Special != 0 { append(result.Specials,index) }
+		if line.Special != 0 { self.contacts.Add(index) }
 		ret result
 	}
 
@@ -99,8 +101,11 @@ class Collision
 	{ ret self.CheckBody(x,y,z,PlayerRadius,PlayerHeight,0) }
 
 	fn CheckWalk(actor:Actor, x:int64, y:int64) MoveCheck
+	{ ret self.CheckMove(x,y,actor.Z,actor.Radius,actor.Height,actor.ID) }
+	fn CheckMove(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64) MoveCheck
 	{
-		self.walking = true; result = self.CheckBody(x,y,actor.Z,actor.Radius,actor.Height,actor.ID); self.walking = false; ret result
+		self.walking = true; result = self.CheckBody(x,y,z,radius,height,ignore); self.walking = false
+		result.Specials = self.contacts.Lines[0:self.contacts.Count]; ret result
 	}
 	fn actorBlocks(x:int64, y:int64, radius:int64, ignore:int64) bool
 	{
@@ -115,13 +120,13 @@ class Collision
 
 	fn CheckBody(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64) MoveCheck
 	{
+		self.contacts.Clear()
 		self.monster = ignore != 0
 		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
 		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
 		if self.walking
 		{
-			result.Specials = new([]int64)
 			// P_CheckPosition checks things before collecting touched specials.
 			if self.actorBlocks(x,y,radius,ignore) { result.Fits = false; ret result }
 		}
@@ -158,7 +163,7 @@ class Collision
 	}
 	fn CheckProjectile(x:int64, y:int64, z:int64, radius:int64, height:int64, missile:bool) MoveCheck
 	{
-		self.projectile = missile; result = self.CheckBody(x,y,z,radius,height,-2); self.projectile = false; ret result
+		self.projectile = missile; result = self.CheckMove(x,y,z,radius,height,-2); self.projectile = false; ret result
 	}
 
 	// Intercept uses bounded 24.8 cross products for short movement/use traces.

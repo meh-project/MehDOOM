@@ -1,0 +1,49 @@
+@mod engine
+
+// Live special-line traversal translated from p_map.c P_TryMove.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class CrossingContacts
+{
+	Lines:[]int64; Count:int64
+	fn init() { self.Lines = new([]int64) }
+	fn Clear() { self.Count = 0 }
+	fn Set(lines:[]int64) { self.Lines = lines; self.Count = len(lines) }
+	fn Add(index:int64)
+	{
+		if self.Count < len(self.Lines) { self.Lines[self.Count] = index } else { append(self.Lines,index) }; self.Count += 1
+	}
+}
+
+class CrossingCursor
+{
+	collision:Collision; oldX:int64; oldY:int64
+	fn init(collision:Collision, x:int64, y:int64, contacts:[]int64)
+	{ self.collision = collision; self.oldX = x; self.oldY = y; collision.contacts.Set(contacts) }
+	fn Next(x:int64, y:int64) int64,int64
+	{
+		for self.collision.contacts.Count > 0
+		{
+			self.collision.contacts.Count -= 1; index = self.collision.contacts.Lines[self.collision.contacts.Count]
+			if self.collision.level.Lines[index].Special == 0 { continue }
+			side = self.collision.LineSide(index,self.oldX,self.oldY)
+			if side != self.collision.LineSide(index,x,y) { ret index,side }
+		}
+		ret -1,0
+	}
+}
+
+extend class Session
+{
+	fn playerCrossTriggers(oldx:int64, oldy:int64, contacts:[]int64)
+	{
+		if len(contacts) == 0 { ret }
+		cursor = new CrossingCursor(self.collision,oldx,oldy,contacts); self.crossingDepth += 1
+		for
+		{
+			index,side = cursor.Next(self.Player.X,self.Player.Y); if index < 0 { break }
+			self.crossingChanged = self.crossLine(index,side) or self.crossingChanged
+		}
+		self.crossingDepth -= 1
+	}
+}

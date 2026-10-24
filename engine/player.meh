@@ -62,13 +62,17 @@ class Player
 	}
 
 	fn TryMove(x:int64, y:int64) bool
+	{ ret self.tryMoveInSession(x,y,nil) }
+	fn tryMoveInSession(x:int64, y:int64, session:Session) bool
 	{
-		check = self.collision.Check(x, y, self.Z); if !check.Fits { ret false }
+		check = self.collision.CheckMove(x,y,self.Z,PlayerRadius,PlayerHeight,0); if !check.Fits { ret false }
+		oldx = self.X; oldy = self.Y
 		self.X = x; self.Y = y; self.Floor = check.Floor; self.Ceiling = check.Ceiling
-		self.collision.blocks.Link(-1,x,y,0); ret true
+		self.collision.blocks.Link(-1,x,y,0)
+		if session != nil { session.playerCrossTriggers(oldx,oldy,check.Specials) }; ret true
 	}
 
-	fn Move(input:TicInput)
+	fn Move(input:TicInput, session:Session)
 	{
 		self.MomX = clamp(self.MomX, -30 * FracUnit, 30 * FracUnit)
 		self.MomY = clamp(self.MomY, -30 * FracUnit, 30 * FracUnit)
@@ -81,7 +85,7 @@ class Player
 				dx = xmove / 2; dy = ymove / 2; xmove = xmove >> 1; ymove = ymove >> 1
 			}
 			else { xmove = 0; ymove = 0 }
-			if !self.TryMove(Fixed(self.X + dx), Fixed(self.Y + dy)) { self.slide() }
+			if !self.tryMoveInSession(Fixed(self.X + dx),Fixed(self.Y + dy),session) { self.slide(session) }
 		}
 		if self.Z <= self.Floor
 		{
@@ -91,7 +95,7 @@ class Player
 		self.moveZ()
 	}
 
-	fn slide()
+	fn slide(session:Session)
 	{
 		for retry = 0; retry < 2; retry += 1
 		{
@@ -106,7 +110,7 @@ class Player
 			if amount < fraction { line = second; fraction = amount }
 			if line < 0 { break }
 			near = fraction - 0x800
-			if near > 0 and !self.TryMove(self.X + FixedMul(self.MomX, near), self.Y + FixedMul(self.MomY, near)) { break }
+			if near > 0 and !self.tryMoveInSession(self.X + FixedMul(self.MomX,near),self.Y + FixedMul(self.MomY,near),session) { break }
 			remaining = clamp(FracUnit - fraction, 0, FracUnit); if remaining == 0 { ret }
 			dx = FixedMul(self.MomX, remaining); dy = FixedMul(self.MomY, remaining)
 			wall = self.collision.lines[line]; n = wall.Partition
@@ -123,9 +127,9 @@ class Player
 				dx = FixedMul(length, self.tables.Cos(angle)); dy = FixedMul(length, self.tables.Sin(angle))
 			}
 			self.MomX = dx; self.MomY = dy
-			if self.TryMove(self.X + dx, self.Y + dy) { ret }
+			if self.tryMoveInSession(self.X + dx,self.Y + dy,session) { ret }
 		}
-		if !self.TryMove(self.X, self.Y + self.MomY) { _ = self.TryMove(self.X + self.MomX, self.Y) }
+		if !self.tryMoveInSession(self.X,self.Y + self.MomY,session) { _ = self.tryMoveInSession(self.X + self.MomX,self.Y,session) }
 	}
 
 	fn moveZ()

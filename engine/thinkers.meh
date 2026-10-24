@@ -52,16 +52,7 @@ extend class Session
 	fn tickPlayerBody(input:TicInput) bool
 	{
 		check = self.collision.Check(self.Player.X,self.Player.Y,self.Player.Z); self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
-		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input); self.teleported = false; dirty = false
-		if oldx != self.Player.X or oldy != self.Player.Y
-		{
-			for i = 0; i < len(self.level.Lines); i += 1
-			{
-				if self.level.Lines[i].Special == 0 or self.collision.LineSide(i,oldx,oldy) == self.collision.LineSide(i,self.Player.X,self.Player.Y) { continue }
-				if self.collision.Intercept(i,oldx,oldy,self.Player.X - oldx,self.Player.Y - oldy) >= 0 { dirty = self.crossLine(i,self.collision.LineSide(i,oldx,oldy)) or dirty }
-				if self.Exit != 0 or self.teleported { break }
-			}
-		}
-		ret self.collectPickups() or dirty
+		self.teleported = false; self.crossingChanged = false; self.Player.Move(input,self)
+		ret self.collectPickups() or self.crossingChanged
 	}
 }

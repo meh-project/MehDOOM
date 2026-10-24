@@ -39,6 +39,9 @@ class Session
 	lights:[]LightMotion; specialsReady:bool
 	random:Random
 	teleported:bool
+	// Scratch state for the current movement batch; never retained across ticks.
+	crossingChanged:bool
+	crossingDepth:int64
 	buttons:[]Button
 	messageTime:int64
 
@@ -111,7 +114,7 @@ class Session
 	fn activate(index:int64, crossed:bool) bool
 	{
 		line = self.level.Lines[index]; special = line.Special
-		if self.Exit != 0 { ret false }
+		if self.Exit != 0 and self.crossingDepth == 0 { ret false }
 		handled, changedFloor = self.activateFloors(index, crossed); if handled { ret changedFloor }
 		handled, changedCeiling = self.activateCeilings(index,crossed); if handled { ret changedCeiling }
 		handled, changedLight = self.activateLights(index,crossed); if handled { ret changedLight }

@@ -5,23 +5,27 @@
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 extend class Session
 {
-	fn actorCrossTriggers(actor:Actor, oldx:int64, oldy:int64) bool
+	fn actorCrossTriggers(actor:Actor, oldx:int64, oldy:int64, contacts:[]int64) bool
 	{
-		if actor.Removed or (actor.Flags & 0x10000) != 0 { ret false }
-		for i = 0; i < len(self.level.Lines); i += 1
+		if len(contacts) == 0 or actor.Removed or (actor.Flags & (0x8000 | 0x1000)) != 0 { ret false }
+		name = self.Catalog.Types[actor.Type].Name
+		if name == "MT_ROCKET" or name == "MT_PLASMA" or name == "MT_BFG" or name == "MT_TROOPSHOT" or name == "MT_HEADSHOT" or name == "MT_BRUISERSHOT" { ret false }
+		cursor = new CrossingCursor(self.collision,oldx,oldy,contacts); teleported = false; self.crossingDepth += 1
+		for
 		{
+			i,side = cursor.Next(actor.X,actor.Y); if i < 0 { break }
 			line = self.level.Lines[i]; special = line.Special
 			if special != 39 and special != 97 and special != 125 and special != 126 and special != 4 and special != 10 and special != 88 { continue }
-			side = self.collision.LineSide(i,oldx,oldy); if side == self.collision.LineSide(i,actor.X,actor.Y) { continue }
-			if self.collision.Intercept(i,oldx,oldy,actor.X - oldx,actor.Y - oldy) < 0 { continue }
 			if special == 4 or special == 10 or special == 88 { _ = self.activate(i,true); continue }
-			moved = false; if side == 0 { moved = self.teleportActor(actor,line.Tag) }
-			if special == 39 or special == 125 { line.Special = 0; self.level.Lines[i] = line }; if moved { ret true }
+			if side == 0 { teleported = self.teleportActor(actor,line.Tag) or teleported }
+			if special == 39 or special == 125 { line.Special = 0; self.level.Lines[i] = line }
 		}
-		ret false
+		self.crossingDepth -= 1; ret teleported
 	}
 	fn teleportSpot(x:int64, y:int64, radius:int64, owner:int64) bool
 	{
+		// P_TeleportMove clears numspechit before checking or telefragging things.
+		self.collision.contacts.Clear()
 		stomp = owner == -1 or self.level.Name == "MAP30"
 		for other = self.Actors
 		{

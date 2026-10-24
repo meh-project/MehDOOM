@@ -29,10 +29,10 @@ extend class Session
 		for step = 0; step < steps; step += 1
 		{
 			x = actor.X + dx; y = actor.Y + dy; z = actor.Z + dz
-			if self.missileBlocked(actor,x,y,z,false) { ret }
+			check = self.checkMissileMove(actor,x,y,z,false); if !check.Fits { ret }
 			oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Z = z
 			self.linkActor(actor)
-			if (actor.Flags & 0x1000000) != 0 and self.actorCrossTriggers(actor,oldx,oldy) { ret }
+			if self.actorCrossTriggers(actor,oldx,oldy,check.Specials) { ret }
 		}
 	}
 	fn homeMissile(actor:Actor)

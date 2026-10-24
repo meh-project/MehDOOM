@@ -41,7 +41,7 @@ extend class Session
 		missile.Tics -= self.random.Play() & 3; if missile.Tics < 1 { missile.Tics = 1 }
 		missile.X = Fixed(missile.X + (missile.MomX >> 1)); missile.Y = Fixed(missile.Y + (missile.MomY >> 1)); missile.Z = Fixed(missile.Z + (missile.MomZ >> 1))
 		self.linkActor(missile)
-		_ = self.missileBlocked(missile,missile.X,missile.Y,missile.Z,true)
+		_ = self.checkMissileMove(missile,missile.X,missile.Y,missile.Z,true)
 	}
 	fn missileSpecies(owner:int64, other:Actor) bool
 	{
@@ -49,9 +49,10 @@ extend class Session
 		a = self.Catalog.Types[source.Type].Name; b = self.Catalog.Types[other.Type].Name
 		ret (a == "MT_KNIGHT" and b == "MT_BRUISER") or (a == "MT_BRUISER" and b == "MT_KNIGHT")
 	}
-	fn missileBlocked(actor:Actor, x:int64, y:int64, z:int64, initial:bool) bool
+	fn checkMissileMove(actor:Actor, x:int64, y:int64, z:int64, initial:bool) MoveCheck
 	{
-		if (actor.Flags & 0x1000) != 0 { ret false }; skull = (actor.Flags & 0x1000000) != 0
+		blocked = new MoveCheck
+		if (actor.Flags & 0x1000) != 0 { blocked.Fits = true; ret blocked }; skull = (actor.Flags & 0x1000000) != 0
 		for id = -1; id <= len(self.Actors); id += 1
 		{
 			if id == 0 or id == actor.ID or id == actor.Owner { continue }; other:Actor
@@ -61,13 +62,13 @@ extend class Session
 			if !skull and (z > target.Z + target.Height or z + actor.Height < target.Z) { continue }
 			if !skull and id > 0
 			{
-				if self.missileSpecies(actor.Owner,other) { self.impactMissile(actor); ret true }
-				if (other.Flags & 4) == 0 { if (other.Flags & 2) == 0 { continue }; self.impactMissile(actor); ret true }
+				if self.missileSpecies(actor.Owner,other) { self.impactMissile(actor); ret blocked }
+				if (other.Flags & 4) == 0 { if (other.Flags & 2) == 0 { continue }; self.impactMissile(actor); ret blocked }
 			}
 			damage = self.Catalog.Types[actor.Type].Damage * (self.random.Play() % 8 + 1); owner = actor.Owner; if skull { owner = actor.ID }
-			if id == -1 { self.hurtPlayer(damage,owner,actor.ID) } else { self.hurtActor(other,damage,owner,actor.ID) }; self.impactMissile(actor); ret true
+			if id == -1 { self.hurtPlayer(damage,owner,actor.ID) } else { self.hurtActor(other,damage,owner,actor.ID) }; self.impactMissile(actor); ret blocked
 		}
 		check = self.collision.CheckProjectile(x,y,z,actor.Radius,actor.Height,!skull)
-		if !check.Fits or (!initial and (z < check.Floor or z + actor.Height > check.Ceiling)) { self.impactMissile(actor); ret true }; actor.Floor = check.Floor; ret false
+		if !check.Fits or (!initial and (z < check.Floor or z + actor.Height > check.Ceiling)) { self.impactMissile(actor); check.Fits = false; ret check }; actor.Floor = check.Floor; ret check
 	}
 }

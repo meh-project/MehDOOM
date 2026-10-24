@@ -1,0 +1,51 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc strings
+@inc os
+@inc binary
+
+fn testBrainReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_BRAIN_REFERENCE"); if !ok { t.skip("run bash tools/check-brain-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete brain reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "MAP30"; level.Reject = bytes(1); world = level.Sectors[0]; world.Floor = -64 * engine.FracUnit; world.Ceiling = 1024 * engine.FracUnit; level.Sectors[0] = world
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -192 * engine.FracUnit; s.Player.Y = -192 * engine.FracUnit
+	// Match the oracle's state-entry boundary without running a spawned chase.
+	for kind = s.Catalog.Types { if kind.See != 0 { state = s.Catalog.States[kind.See]; state.Action = ""; s.Catalog.States[kind.See] = state } }
+	counters = [-1,0,1,2,16]; ys = [96,-128,128]; actions = ["A_SpawnFly","A_SpawnSound","A_BrainExplode","A_BrainScream","A_BrainSpit"]; easy:int64 = 0
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) < 6 { t.fail("invalid brain columns"); ret }; head = new([]int64)
+		for i = 0; i < 6; i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid brain header integer"); ret }; append(head,value) }
+		if head[0] != n or len(parts) != 6 + head[4] * 14 + head[5] * 2 { t.fail("invalid brain reference record"); ret }
+		s.Actors = new([]engine.Actor); s.Sounds = new([]engine.SoundEvent); s.Skill = n / 37 % 5 + 1; s.Catalog.SetFast(s.Skill == 5); mode = n % 5
+		name = "MT_BOSSSPIT"; if mode < 2 { name = "MT_SPAWNSHOT" }; actor = s.spawnActor(s.Catalog.TypeNames[name],-64 * engine.FracUnit,96 * engine.FracUnit,16 * engine.FracUnit); actor.Reaction = 0; if mode < 2 { actor.Reaction = counters[n / 11 % 5] }; if mode == 4 { actor.Reaction = easy }
+		target = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],128 * engine.FracUnit,ys[n / 7 % 3] * engine.FracUnit,0); target.Z = 0; if n / 17 % 2 != 0 { target.Z = 80 * engine.FracUnit }; actor.Target = 0; if n / 13 % 2 != 0 { actor.Target = target.ID }
+		s.Gear.Health = 0; if n / 19 % 2 != 0 { s.Gear.Health = 100 }; s.level.Reject[0] = 1; if n / 23 % 2 != 0 { s.level.Reject[0] = 0 }
+		_ = s.random.Restore((n * 37 + n / 7) % 256,0); s.actorAction(actor,actions[mode]); if mode == 4 { easy = actor.Reaction }; play,misc = s.random.State(); sounds = s.TakeSounds()
+		removed:int64 = 0; if actor.Removed { removed = 1 }; actual = [actor.Reaction,removed,play,len(s.Actors) - 2,len(sounds)]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != head[i + 1] { t.fail(format("brain case {} header {}: expected {}, got {}",n,i,head[i + 1],actual[i])); ret } }
+		for i = 2; i < len(s.Actors); i += 1
+		{
+			m = s.Actors[i]; actual = [m.Type,m.X,m.Y,m.Z,m.MomX,m.MomY,m.MomZ,m.Angle,m.Flags,m.State,m.Tics,m.Reaction,m.LastLook,m.Target]
+			for j = 0; j < len(actual); j += 1 { expected,ok = parseInt(parts[6 + (i - 2) * 14 + j]); if !ok or actual[j] != expected { t.fail(format("brain case {} actor {} field {}: expected {}, got {}",n,i,j,expected,actual[j])); ret } }
+		}
+		at = 6 + head[4] * 14
+		for i = 0; i < len(sounds); i += 1 { origin,ok = parseInt(parts[at + i * 2]); if !ok or sounds[i].Source != origin or sounds[i].Name != strings.ToUpper(parts[at + i * 2 + 1]) { t.fail(format("brain case {} sound {} differs",n,i)); ret } }
+	}
+	t.expect(true,"4096 C cases match cube countdowns/arrival, spawn distribution, player-search cursors, null destinations, fast states, explosion flags/clocks, sounds, spit timing and random progression")
+}
+
+fn testNegativeCubeSave(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "MAP30"; s = new engine.Session(level,new engine.Tables); s.Commercial = true
+	cube = s.spawnActor(s.Catalog.TypeNames["MT_SPAWNSHOT"],0,128 * engine.FracUnit,0); cube.Reaction = 0; s.spawnFly(cube)
+	t.expect(cube.Reaction == -1 and !cube.Removed,"a zero countdown decrements below zero without arriving")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for tick = 0; tick < 100; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second) and !s.Actors[0].Removed,"negative cube countdowns retain deterministic save/load continuation")
+	bad = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); bad.Reaction = -1; data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); invalid,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e != nil,"negative reaction times remain invalid for ordinary monsters")
+}

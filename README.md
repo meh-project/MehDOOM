@@ -223,6 +223,11 @@ samples. Simulation pauses during transitions; menus remain usable over them.
 This is not yet a complete game. Remaining map specials, monster refinements,
 menu completeness and full acceptance checks remain.
 Complete campaign playthroughs are not yet verified.
+Icon of Sin cube launch/countdowns, arrival, player-search delays, distribution and
+brain explosions match 4,096 C cases. Cube flight retains zero/negative counters
+and null-destination behaviour; explosions retain their original missile flags.
+Save/load preserves negative cube countdowns while rejecting them for ordinary
+monsters. Existing MAP30 simulation and spawn-cube continuation checks pass.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
 with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
@@ -455,6 +460,7 @@ bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-monster-actions-reference.sh
 bash tools/check-projectile-actions-reference.sh
+bash tools/check-brain-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh

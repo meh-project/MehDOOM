@@ -35,7 +35,8 @@ extend class Session
 			a.Type = r.Range(0,len(self.Catalog.Types) - 1); a.X = r.Int(); a.Y = r.Int(); a.Z = r.Int(); a.Angle = r.Range(0,0xffffffff)
 			a.Radius = r.Range(0,2048 * FracUnit); a.Height = r.Range(0,2048 * FracUnit); a.Health = r.Int(); a.Flags = r.Range(0,0xffffffff)
 			a.State = r.Range(0,len(self.Catalog.States) - 1); a.Tics = r.Range(-1,2147483647); a.Removed = r.Bool(); a.Ambush = r.Bool(); a.Alert = r.Bool()
-			a.Reaction = r.Range(0,2147483647); a.MoveDirection = r.Range(0,8); a.MoveCount = r.Int(); a.MomX = r.Int(); a.MomY = r.Int(); a.MomZ = r.Int()
+			a.Reaction = r.Range(-2147483648,2147483647); if a.Reaction < 0 and self.Catalog.Types[a.Type].Name != "MT_SPAWNSHOT" { r.Reject("negative actor reaction time") }
+			a.MoveDirection = r.Range(0,8); a.MoveCount = r.Int(); a.MomX = r.Int(); a.MomY = r.Int(); a.MomZ = r.Int()
 			a.Owner = r.Range(-1,count); a.Target = r.Range(-1,count); a.LastOwner = r.Range(-1,count); heard = r.Bool(); a.Floor = r.Int()
 			if r.Version < 11 and heard and !a.Removed { sector = self.level.SubsectorSector(self.level.SubsectorAt(a.X,a.Y)); self.soundTargets[sector] = -1 }
 			if r.Version >= 4 { a.SpawnIndex = r.Range(0,len(self.level.Things)) }

@@ -1,0 +1,35 @@
+@testinc app
+@testinc engine
+@inc test
+@inc testsupport
+@inc os
+@inc strings
+
+fn testFinaleTextReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_FINALE_TEXT_REFERENCE"); if !ok { t.skip("run bash tools/check-finale-text-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete finale text reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = level
+	flat = bytes(4096); for i = 0; i < len(flat); i += 1 { flat[i] = byte((i * 17 + 19) & 255) }; resources.flats["FLOOR"] = flat
+	for code = 33; code <= 95; code += 1
+	{
+		patch = new engine.Patch; patch.Width = 1 + code % 7; patch.Height = 1; patch.Pixels = bytes(patch.Width); patch.Mask = bytes(patch.Width)
+		for i = 0; i < patch.Width; i += 1 { patch.Pixels[i] = byte(code); patch.Mask[i] = 1 }; resources.patches["STCFN0" + code.str()] = patch
+	}
+	edge = ""; for i = 0; i < 110; i += 1 { edge += "A" }; edge += "\nSHOULD NOT APPEAR"
+	exact = ""; for i = 0; i < 102; i += 1 { exact += "A" }; exact += "B\nEXACT EDGE"
+	lines = ""; for i = 0; i < 30; i += 1 { lines += "B\n" }
+	texts = ["","Lowercase and UPPERCASE.\nNEXT LINE","A\tB `~" + engine.charstr(1) + " C\nEND",edge,exact,lines,"A\n\nB\n\nC","EARLY" + engine.charstr(0) + "INVISIBLE"]
+	catalog = new engine.ActorCatalog
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 3 { t.fail("invalid finale text reference"); ret }
+		group,validGroup = parseInt(parts[0]); ticks,validTicks = parseInt(parts[1]); expected,validHash = parseInt(parts[2])
+		if !validGroup or !validTicks or !validHash or group < 0 or group >= len(texts) { t.fail("invalid finale text reference values"); ret }
+		script = new engine.FinaleScript; script.Text = texts[group]; script.Flat = "FLOOR"; screen = new app.Finale(script,catalog); screen.ticks = ticks
+		e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }
+		hash:int64 = 0; for pixel = screen.Frame.Pixels { hash = (hash * 33 + int(pixel)) % 2147483647 }
+		if hash != expected { t.fail(format("finale text case {} tick {}: expected pixel hash {}, got {}",group,ticks,expected,hash)); ret }
+	}
+	t.expect(true,"512 pinned C images match finale text reveal timing, glyph widths, unsupported characters, newlines, embedded terminators, right-edge stopping and background tiling")
+}

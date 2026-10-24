@@ -275,6 +275,9 @@ Full feature parity is not yet established. Complete campaign playthroughs and
 sustained native 35 Hz simulation with Metal and audio remain unverified.
 Original DOOM II finale skip-button timing is still incomplete. Exhaustive
 map-special and menu acceptance checks also remain.
+Finale text matches 512 images from the pinned C renderer with a synthetic font
+and tiled background, including reveal timing, variable glyph widths, blank
+character spacing, newlines and stopping the entire text at the right edge.
 Icon of Sin cube launch/countdowns, arrival, player-search delays, distribution and
 brain explosions match 4,096 C cases. Cube flight retains zero/negative counters
 and null-destination behaviour; explosions retain their original missile flags.
@@ -525,6 +528,7 @@ bash tools/check-intermission-animation-reference.sh
 bash tools/check-intermission-count-reference.sh
 bash tools/check-intermission-marker-reference.sh
 bash tools/check-cast-reference.sh
+bash tools/check-finale-text-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh

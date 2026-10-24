@@ -53,8 +53,16 @@ class Finale
 		flat,e = resources.Flat(self.Script.Flat); if e != nil { ret e }
 		for y = 0; y < 200; y += 1 { for x = 0; x < 320; x += 1 { self.Frame.Pixels[y * 320 + x] = flat[(y & 63) * 64 + (x & 63)] } }
 		count = (self.ticks - 10) / 3; if count < 0 { ret nil }; if count > len(self.text) { count = len(self.text) }
-		row:int64 = 10
-		for line = strings.Split(self.text[0:count],"\n") { e = DrawText(self.Frame,resources,line,10,row); if e != nil { ret e }; row += 11; if row >= 200 { break } }; ret nil
+		cx:int64 = 10; cy:int64 = 10
+		for i = 0; i < count; i += 1
+		{
+			code = int(self.text[i]); if code == 0 { break }
+			if code == 10 { cx = 10; cy += 11; continue }
+			if code < 33 or code > 95 { cx += 4; continue }
+			patch,e = resources.Patch("STCFN0" + code.str()); if e != nil { ret e }
+			if cx + patch.Width > 320 { break }; self.Frame.DrawPatch(patch,cx,cy); cx += patch.Width
+		}
+		ret nil
 	}
 	fn bunny(resources:engine.Resources) error
 	{

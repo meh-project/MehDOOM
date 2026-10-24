@@ -3,7 +3,7 @@
 // Fixed-point combat traces adapted from Chocolate Doom p_map.c and p_sight.c.
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
-struct ShotHit { Actor:int64; Distance:int64; X:int64; Y:int64; Z:int64; Slope:int64; Wall:bool }
+struct ShotHit { Actor:int64; Distance:int64; X:int64; Y:int64; Z:int64; Slope:int64; Wall:bool; Line:int64 }
 struct TargetInfo { ID:int64; X:int64; Y:int64; Z:int64; Height:int64; Radius:int64; Health:int64; Shadow:bool }
 fn approxDistance(dx:int64, dy:int64) int64 { ax = absolute(dx); ay = absolute(dy); if ax < ay { ret ax + ay - ax / 2 }; ret ax + ay - ay / 2 }
 
@@ -33,7 +33,7 @@ extend class Session
 	}
 	fn shotTarget(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, owner:int64, autoaim:bool) ShotHit
 	{
-		out = new ShotHit; out.Distance = range; out.Slope = slope
+		out = new ShotHit; out.Distance = range; out.Slope = slope; out.Line = -1
 		cosine = self.tables.Cos(angle); sine = self.tables.Sin(angle)
 		// Actor IDs are stable and break equal-distance ties in thinker order.
 		for index = -1; index < len(self.Actors); index += 1
@@ -62,15 +62,16 @@ extend class Session
 			{
 				at = self.collision.Intercept(index,x,y,out.X - x,out.Y - y); if at <= 0 or at >= fraction { continue }
 				line = self.level.Lines[index]; height = z + FixedMul(out.Z - z,at); opening = self.collision.Opening(index)
-				if line.Back < 0 or (line.Flags & 4) == 0 or height <= opening.Bottom or height >= opening.Top { fraction = at; out.Wall = true }
+				if line.Back < 0 or (line.Flags & 4) == 0 or height <= opening.Bottom or height >= opening.Top { fraction = at; out.Wall = true; out.Line = index }
 			}
-			if out.Wall { fraction -= 512; if fraction < 0 { fraction = 0 }; out.X = x + FixedMul(out.X - x,fraction); out.Y = y + FixedMul(out.Y - y,fraction); out.Z = z + FixedMul(out.Z - z,fraction) }
+			if out.Wall { out.Distance = FixedMul(out.Distance,fraction); fraction -= 512; if fraction < 0 { fraction = 0 }; out.X = x + FixedMul(out.X - x,fraction); out.Y = y + FixedMul(out.Y - y,fraction); out.Z = z + FixedMul(out.Z - z,fraction) }
 		}
 		ret out
 	}
 	fn lineAttack(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, damage:int64, owner:int64) int64
 	{
 		hit = self.shotTarget(x,y,z,angle,range,slope,owner,false)
+		self.shootSpecials(x,y,angle,range,hit,owner)
 		if hit.Actor == -1 { self.damagePlayer(damage,owner) }
 		else if hit.Actor > 0 { self.damageActor(self.Actors[hit.Actor - 1],damage,owner) }
 		if hit.Actor != 0 or hit.Wall

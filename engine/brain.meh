@@ -14,8 +14,7 @@ extend class Session
 		// those from the immutable map without changing existing entity IDs.
 		if len(targets) == 0
 		{
-			bit:int64 = 2; if self.Skill <= 2 { bit = 1 }; if self.Skill >= 4 { bit = 4 }
-			for thing = self.level.Things { if thing.Type == 87 and (thing.Flags & 16) == 0 and (thing.Flags & bit) != 0 { append(targets,self.spawnActor(targetType,thing.X,thing.Y,0)) } }
+			for thing = self.level.Things { if thing.Type == 87 and self.thingAllowed(thing) { append(targets,self.spawnActor(targetType,thing.X,thing.Y,0)) } }
 		}
 		if len(targets) == 0
 		{

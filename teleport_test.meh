@@ -59,6 +59,25 @@ fn testWalkingIntoTeleport(t:test.Tester)
 	t.expect(session.Exit == 0,"teleport arrival does not cross triggers between source and destination")
 }
 
+fn testMonsterTeleports(t:test.Tester)
+{
+	for special = [39,97,125,126]
+	{
+		level,s = teleportRoom(t,special); if s == nil { ret }; line = level.Lines[6]; line.V1 = 2; line.V2 = 5; level.Lines[6] = line; s = new engine.Session(level,s.tables)
+		actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-8 * engine.FracUnit,0,0); actor.Reaction = 3
+		moved = s.moveActor(actor,8 * engine.FracUnit,0)
+		t.expect(moved and actor.X == 128 * engine.FracUnit and actor.Y == 64 * engine.FracUnit and actor.Angle == engine.Angle90,"monsters cross ordinary and monster-only teleport triggers")
+		t.expect(actor.Reaction == 3,"monster teleports do not apply the player's arrival pause")
+		t.expect((level.Lines[6].Special == 0) == (special == 39 or special == 125),"monster teleport triggers preserve one-shot/repeatable rules")
+	}
+	level,s = teleportRoom(t,97); if s == nil { ret }
+	actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-64 * engine.FracUnit,0,0); blocker = s.spawnActor(s.Catalog.TypeNames["MT_SERGEANT"],128 * engine.FracUnit,64 * engine.FracUnit,0)
+	t.expect(!s.teleportActor(actor,42) and blocker.Health > 0,"occupied destinations block monster teleports outside MAP30")
+	t.expect(s.teleport(42) and blocker.Health <= 0,"player teleports telefrag occupied destinations")
+	actor.X = -64 * engine.FracUnit; level.Name = "MAP30"; s.Gear.Invulnerable = 10000
+	t.expect(s.teleportActor(actor,42) and s.Gear.Health == 0,"MAP30 monster teleports can telefrag an invulnerable player")
+}
+
 fn testCampaignTeleports(t:test.Tester)
 {
 	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign teleports"); ret }

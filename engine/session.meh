@@ -102,7 +102,7 @@ class Session
 		for i = 0; i < len(self.buttons); i += 1
 		{
 			button = self.buttons[i]; if button.Timer == 0 { continue }; button.Timer -= 1
-			if button.Timer == 0 { self.setSideTexture(button.Side, button.Part, button.Texture); dirty = true }
+			if button.Timer == 0 { self.setSideTexture(button.Side, button.Part, button.Texture); self.sectorSound("SWTCHN",self.level.Sides[button.Side].Sector); dirty = true }
 			self.buttons[i] = button
 		}
 		after = self.Player.Camera()
@@ -160,7 +160,7 @@ class Session
 				if special == 31 or special == 118 or special == 32 or special == 33 or special == 34 { kind = 1 }; if special >= 117 { speed *= 4 }
 			}
 			else if special == 29 or special == 63 { kind = 0; repeat = special == 63 }
-			else if special == 103 { kind = 1 }
+			else if special == 103 or special == 61 { kind = 1; repeat = special == 61 }
 			else if special == 42 or special == 50 { kind = 2; repeat = special == 42 }
 			else if special == 111 or special == 114 { kind = 0; speed *= 4; repeat = special == 114 }
 			else if special == 112 or special == 115 { kind = 1; speed *= 4; repeat = special == 115 }
@@ -258,18 +258,20 @@ class Session
 
 	fn switchTexture(index:int64, repeat:bool)
 	{
-		self.sectorSound("SWTCHN",self.level.Sides[index].Sector)
 		side = self.level.Sides[index]; names = [side.Top, side.Middle, side.Bottom]
 		for part = 0; part < 3; part += 1
 		{
 			name = names[part]; if len(name) < 3 { continue }
 			if name[0:3] != "SW1" and name[0:3] != "SW2" { continue }
 			other = "SW2" + name[3:len(name)]; if name[2] == 50 { other = "SW1" + name[3:len(name)] }
+			if len(self.level.TextureHeights) > 0 and self.level.TextureHeights[other] == 0 { continue }
+			self.sectorSound("SWTCHN",self.level.Sides[index].Sector)
 			self.setSideTexture(index, part, other)
 			if repeat
 			{
-				for button = self.buttons { if button.Side == index and button.Timer > 0 { ret } }
-				button = new Button; button.Side = index; button.Part = part; button.Texture = name; button.Timer = 35; append(self.buttons, button)
+				for active = self.buttons { if active.Timer != 0 and active.Side == index { ret } }
+				button = new Button; button.Side = index; button.Part = part; button.Texture = name; button.Timer = 35
+				for i = 0; i < len(self.buttons); i += 1 { if self.buttons[i].Timer == 0 { self.buttons[i] = button; ret } }; append(self.buttons, button)
 			}
 			ret
 		}

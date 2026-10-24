@@ -17,6 +17,10 @@ class Actor
 
 extend class Session
 {
+	fn thingAllowed(thing:Thing) bool
+	{
+		bit:int64 = 2; if self.Skill <= 2 { bit = 1 }; if self.Skill >= 4 { bit = 4 }; ret (thing.Flags & 16) == 0 and (thing.Flags & bit) != 0
+	}
 	fn ConfigureGame(skill:int64, commercial:bool)
 	{
 		self.Skill = skill; self.Commercial = commercial; self.random.Clear(); self.spawnThings(); self.initSpecials()
@@ -26,10 +30,9 @@ extend class Session
 		self.Actors = new([]Actor)
 		self.totalKills = 0; self.totalItems = 0; self.totalSecrets = 0
 		for sector = self.level.Sectors { if sector.Special == 9 { self.totalSecrets += 1 } }
-		bit:int64 = 2; if self.Skill <= 2 { bit = 1 }; if self.Skill >= 4 { bit = 4 }
 		for thing = self.level.Things
 		{
-			if (thing.Flags & 16) != 0 or (thing.Flags & bit) == 0 { continue }
+			if !self.thingAllowed(thing) { continue }
 			typeID = self.Catalog.Numbers[thing.Type]; if typeID == 0 { continue }
 			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 and kind.Name != "MT_BOSSTARGET" { continue }
 			actor = self.spawnActor(typeID - 1,thing.X,thing.Y,0)

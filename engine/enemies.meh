@@ -36,13 +36,14 @@ extend class Session
 	}
 	fn moveActor(actor:Actor, x:int64, y:int64) bool
 	{
+		oldx = actor.X; oldy = actor.Y
 		if self.Gear.Health > 0 and absolute(x - self.Player.X) < actor.Radius + PlayerRadius and absolute(y - self.Player.Y) < actor.Radius + PlayerRadius { ret false }
 		check = self.collision.CheckBody(x,y,actor.Z,actor.Radius,actor.Height,actor.ID)
 		if !check.Fits { ret false }
 		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { ret false }
 		actor.X = x; actor.Y = y
 		actor.Floor = check.Floor
-		if (actor.Flags & 0x4000) == 0 { actor.Z = check.Floor }; ret true
+		if (actor.Flags & 0x4000) == 0 { actor.Z = check.Floor }; _ = self.actorCrossTriggers(actor,oldx,oldy); ret true
 	}
 	fn walkActor(actor:Actor) bool
 	{
@@ -52,7 +53,11 @@ extend class Session
 		if self.moveActor(actor,actor.X + dx,actor.Y + dy) { ret true }
 		// Monsters can use ordinary manual doors, without borrowing player keys.
 		index = self.collision.UseTarget(actor.X,actor.Y,dx * 8,dy * 8)
-		if index >= 0 and self.level.Lines[index].Special == 1 { ret self.activate(index,false) }
+		if index >= 0 and self.level.Lines[index].Special == 1
+		{
+			line = self.level.Lines[index]; if line.Back < 0 { ret false }; active = self.sectorDoor[self.level.Sides[line.Back].Sector]
+			if active > 0 and self.doors[active - 1].Direction >= 0 { ret true }; ret self.activate(index,false)
+		}
 		ret false
 	}
 	fn tryWalk(actor:Actor, direction:int64) bool

@@ -54,7 +54,8 @@ extend class Session
 				else if owner <= 0 or self.Actors[owner - 1].Type != self.Actors[id - 1].Type { self.damageActor(self.Actors[id - 1],damage,owner) }
 				self.impactMissile(actor); ret
 			}
-			actor.X = x; actor.Y = y; actor.Z = z
+			oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Z = z
+			if (actor.Flags & 0x1000000) != 0 and self.actorCrossTriggers(actor,oldx,oldy) { ret }
 		}
 	}
 	fn homeMissile(actor:Actor)

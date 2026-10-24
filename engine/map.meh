@@ -51,6 +51,7 @@ class Map
 	BlockX:int64; BlockY:int64; BlockWidth:int64; BlockHeight:int64
 	Blocks:[][]int64
 	TextureHeights:map[string]int64 // Immutable fixed-point resource metadata.
+	fn init() { self.TextureHeights = new(map[string]int64) }
 
 	// CopyWorld copies mutable world records while sharing immutable geometry.
 	fn CopyWorld() Map

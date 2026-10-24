@@ -1,0 +1,56 @@
+@testinc engine
+@inc testsupport
+@inc test
+
+fn gunDoorRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil }
+	sector = level.Sectors[1]; sector.Tag = 42; level.Sectors[1] = sector
+	line = level.Lines[6]; line.Special = 46; line.Tag = 42; level.Lines[6] = line
+	side = level.Sides[line.Front]; side.Top = "SW1TEST"; level.Sides[line.Front] = side
+	e = resources.ValidateMap(level); if e != nil { t.fail(e.str()); ret nil }; ret new engine.Session(level,new engine.Tables)
+}
+
+fn testGunDoorSwitch(t:test.Tester)
+{
+	s = gunDoorRoom(t); if s == nil { ret }; p = s.Player
+	_ = s.lineAttack(p.X,p.Y,p.Z + 36 * engine.FracUnit,0,2048 * engine.FracUnit,0,5,-1)
+	t.expect(len(s.doors) == 1 and s.doors[0].Kind == 1 and s.level.Lines[6].Special == 46,"hitscan impact opens a repeatable gun-triggered door")
+	side = s.level.Lines[6].Front; t.expect(s.level.Sides[side].Top == "SW2TEST" and len(s.buttons) == 1,"gun door switches animate their reusable button")
+	s.shootLine(6,-1); t.expect(len(s.buttons) == 1 and s.buttons[0].Timer == 35,"repeated shots do not allocate competing button timers")
+	_ = s.TakeSounds(); for tick = 0; tick < 35; tick += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(s.level.Sides[side].Top == "SW1TEST" and s.buttons[0].Timer == 0,"button returns to its original texture after one second")
+	found = false; for sound = s.TakeSounds() { if sound.Name == "SWTCHN" { found = true } }; t.expect(found,"button restoration emits its original switch sound")
+	monster = s.spawnActor(s.Catalog.TypeNames["MT_POSSESSED"],-128 * engine.FracUnit,128 * engine.FracUnit,0)
+	_ = s.lineAttack(monster.X,monster.Y,monster.Z + 36 * engine.FracUnit,0,2048 * engine.FracUnit,0,3,monster.ID)
+	t.expect(s.buttons[0].Timer == 35 and len(s.buttons) == 1,"monster hitscans activate gun doors and reuse inactive button slots")
+}
+
+fn testGunFloorAndOcclusion(t:test.Tester)
+{
+	for special = [24,47]
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+		front = level.Sectors[0]; front.Floor = 32 * engine.FracUnit; level.Sectors[0] = front; back = level.Sectors[1]; back.Floor = 0; back.Tag = 42; level.Sectors[1] = back
+		line = level.Lines[0]; line.Special = special; line.Tag = 42; level.Lines[0] = line; side = level.Sides[0]; side.Middle = "SW1TEST"; level.Sides[0] = side
+		s = new engine.Session(level,new engine.Tables); p = s.Player
+		monster = s.spawnActor(s.Catalog.TypeNames["MT_POSSESSED"],-128 * engine.FracUnit,128 * engine.FracUnit,0); s.shootLine(0,monster.ID)
+		t.expect(len(s.floors) == 0 and level.Lines[0].Special == special,"monster fire cannot activate player-only gun floors")
+		_ = s.lineAttack(p.X,p.Y,p.Z + 36 * engine.FracUnit,engine.Angle180,2048 * engine.FracUnit,0,5,-1)
+		t.expect(len(s.floors) == 1 and level.Lines[0].Special == 0 and level.Sides[0].Middle == "SW2TEST","player fire activates and consumes gun floor switches")
+		if special == 47 { t.expect(s.floors[0].Kind == engine.MotionRaisePlat and s.floors[0].High == 32 * engine.FracUnit,"gun platform raises to the nearest neighbour and changes texture") }
+	}
+	s = gunDoorRoom(t); if s == nil { ret }; line = s.level.Lines[6]; line.Special = 0; s.level.Lines[6] = line
+	line = s.level.Lines[3]; line.Special = 24; line.Tag = 42; s.level.Lines[3] = line; p = s.Player
+	_ = s.lineAttack(p.X,p.Y,p.Z + 36 * engine.FracUnit,0,2048 * engine.FracUnit,0,5,-1)
+	t.expect(len(s.floors) == 0 and s.level.Lines[3].Special == 24,"closed walls block gun switches farther along the ray")
+}
+
+fn testMonsterDoorOpening(t:test.Tester)
+{
+	s = gunDoorRoom(t); if s == nil { ret }; line = s.level.Lines[6]; line.Special = 1; s.level.Lines[6] = line
+	monster = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-24 * engine.FracUnit,0,0); monster.MoveDirection = 0
+	_ = s.walkActor(monster); t.expect(len(s.doors) == 1 and s.doors[0].Direction == 1,"blocked monsters can open an ordinary door")
+	_ = s.walkActor(monster); t.expect(s.doors[0].Direction == 1,"monsters do not close a door while waiting for it to open")
+	s.doors[0].Direction = -1; _ = s.walkActor(monster); t.expect(s.doors[0].Direction == 1,"monsters reopen closing doors")
+}

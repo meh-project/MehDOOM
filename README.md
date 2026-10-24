@@ -47,6 +47,9 @@ Lighting intensity, timing and random-state progression match 2,400 pinned C
 samples; all effect timers and scrolling offsets survive save/load.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
 facing and apply the original 18-tick arrival pause, with animated teleport fog.
+Gun-triggered doors and floor switches respond to hitscan impacts. Monsters open
+ordinary doors and use permitted crossing triggers and teleporters. Players can
+telefrag occupied destinations; monsters can do so in the Icon of Sin arena.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 World sprites, solid decorations, original object animations, pickups, keys and

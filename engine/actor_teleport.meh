@@ -1,0 +1,56 @@
+@mod engine
+
+// Monster crossing and teleport occupancy rules follow p_spec.c/p_telept.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn actorCrossTriggers(actor:Actor, oldx:int64, oldy:int64) bool
+	{
+		if actor.Removed or (actor.Flags & 0x10000) != 0 { ret false }
+		for i = 0; i < len(self.level.Lines); i += 1
+		{
+			line = self.level.Lines[i]; special = line.Special
+			if special != 39 and special != 97 and special != 125 and special != 126 and special != 4 and special != 10 and special != 88 { continue }
+			side = self.collision.LineSide(i,oldx,oldy); if side == self.collision.LineSide(i,actor.X,actor.Y) { continue }
+			if self.collision.Intercept(i,oldx,oldy,actor.X - oldx,actor.Y - oldy) < 0 { continue }
+			if special == 4 or special == 10 or special == 88 { _ = self.activate(i,true); continue }
+			moved = false; if side == 0 { moved = self.teleportActor(actor,line.Tag) }
+			if special == 39 or special == 125 { line.Special = 0; self.level.Lines[i] = line }; if moved { ret true }
+		}
+		ret false
+	}
+	fn teleportSpot(x:int64, y:int64, radius:int64, owner:int64) bool
+	{
+		stomp = owner == -1 or self.level.Name == "MAP30"
+		for other = self.Actors
+		{
+			if other.ID == owner or other.Removed or other.Health <= 0 or (other.Flags & 4) == 0 { continue }
+			if absolute(x - other.X) >= radius + other.Radius or absolute(y - other.Y) >= radius + other.Radius { continue }
+			if !stomp { ret false }; self.damageActor(other,10000,owner)
+		}
+		if owner != -1 and self.Gear.Health > 0 and absolute(x - self.Player.X) < radius + PlayerRadius and absolute(y - self.Player.Y) < radius + PlayerRadius
+		{
+			if !stomp { ret false }; self.damagePlayer(10000,owner)
+		}
+		ret true
+	}
+	fn teleportActor(actor:Actor, tag:int64) bool
+	{
+		if (actor.Flags & 0x10000) != 0 { ret false }
+		for sector = 0; sector < len(self.level.Sectors); sector += 1
+		{
+			if self.level.Sectors[sector].Tag != tag { continue }
+			for thing = self.level.Things
+			{
+				if thing.Type != 14 or !self.thingAllowed(thing) or self.level.SubsectorSector(self.level.SubsectorAt(thing.X,thing.Y)) != sector { continue }
+				if !self.teleportSpot(thing.X,thing.Y,actor.Radius,actor.ID) { ret false }
+				fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],actor.X,actor.Y,actor.Z); self.actorSound(fog,"TELEPT")
+				actor.X = thing.X; actor.Y = thing.Y; actor.Floor = self.level.Sectors[sector].Floor; actor.Z = actor.Floor
+				actor.Angle = Angle((thing.Angle / 45) * (Angle90 / 2)); actor.MomX = 0; actor.MomY = 0; actor.MomZ = 0
+				fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],actor.X + 20 * self.tables.Cos(actor.Angle),actor.Y + 20 * self.tables.Sin(actor.Angle),actor.Z); self.actorSound(fog,"TELEPT"); ret true
+			}
+		}
+		ret false
+	}
+}

@@ -1,0 +1,91 @@
+@testinc engine
+@inc testsupport
+@inc test
+
+fn missileRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; ret new engine.Session(level,new engine.Tables)
+}
+
+fn testMapSpawnRandomOrder(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	for number = [3001,14,2035]
+	{
+		thing = new engine.Thing; thing.Type = number; thing.Flags = 7; thing.X = 128 * engine.FracUnit; append(level.Things,thing)
+	}
+	ignored = new engine.Thing; ignored.Type = 3001; ignored.Flags = 23; append(level.Things,ignored)
+	s = new engine.Session(level,new engine.Tables); play,misc = s.random.State()
+	t.expect(len(s.Actors) == 2 and s.Actors[0].Tics == 1 and s.Actors[1].Tics == 6 and play == 6 and misc == 0,"player, imp, teleport destination and barrel consume the pinned spawn draws in THINGS order while multiplayer-only things are skipped")
+	_ = s.spawnActor(s.Catalog.TypeNames["MT_TFOG"],0,128 * engine.FracUnit,0); play,misc = s.random.State(); t.expect(play == 7 and misc == 0,"runtime effects consume the original single lastlook draw at allocation")
+}
+
+fn testInitialMissileCollision(t:test.Tester)
+{
+	s = missileRoom(t); if s == nil { ret }; missile = s.launchMissile("MT_ROCKET",0,0,32 * engine.FracUnit,0,0,-1)
+	t.expect(missile.X == missile.MomX >> 1 and missile.Y == missile.MomY >> 1 and (missile.Flags & 0x10000) != 0,"launch advances by the original half momentum before the first game tick")
+	wall = s.launchMissile("MT_TROOPSHOT",250 * engine.FracUnit,128 * engine.FracUnit,32 * engine.FracUnit,0,0,-1)
+	t.expect((wall.Flags & 0x10000) == 0 and wall.MomX == 0,"a missile spawned against a wall explodes immediately")
+	s = missileRoom(t); if s == nil { ret }; lamp = s.spawnActor(s.Catalog.Numbers[2028] - 1,16 * engine.FracUnit,0,0); _ = s.random.Restore(0,0)
+	blocked = s.launchMissile("MT_TROOPSHOT",0,0,8 * engine.FracUnit,0,0,-1); play,misc = s.random.State()
+	t.expect((blocked.Flags & 0x10000) == 0 and lamp.Health == 1000 and play == 3,"solid non-shootable scenery blocks missiles without rolling direct damage")
+}
+
+fn testMissileSpeciesImmunity(t:test.Tester)
+{
+	for pair = [["MT_KNIGHT","MT_BRUISER"],["MT_BRUISER","MT_KNIGHT"],["MT_TROOP","MT_TROOP"],["MT_KNIGHT","MT_TROOP"]]
+	{
+		s = missileRoom(t); if s == nil { ret }; s.Player.X = -224 * engine.FracUnit; s.Player.Y = -224 * engine.FracUnit
+		owner = s.spawnActor(s.Catalog.TypeNames[pair[0]],-64 * engine.FracUnit,0,0); victim = s.spawnActor(s.Catalog.TypeNames[pair[1]],0,0,0); health = victim.Health; _ = s.random.Restore(0,0)
+		missile = s.launchMissile("MT_BRUISERSHOT",-24 * engine.FracUnit,0,32 * engine.FracUnit,0,0,owner.ID); play,misc = s.random.State()
+		immune = pair[1] != "MT_TROOP" or pair[0] == "MT_TROOP"
+		if immune { t.expect(victim.Health == health and play == 3 and (missile.Flags & 0x10000) == 0,"same-species and baron/knight collisions explode without damage or a damage random draw") }
+		else { t.expect(victim.Health < health and (missile.Flags & 0x10000) == 0,"other species take direct projectile damage") }
+	}
+	s = missileRoom(t); if s == nil { ret }; s.Player.X = -224 * engine.FracUnit; s.Player.Y = -224 * engine.FracUnit
+	owner = s.spawnActor(s.Catalog.TypeNames["MT_BRUISER"],0,0,0); missile = s.launchMissile("MT_BRUISERSHOT",owner.X,owner.Y,32 * engine.FracUnit,0,0,owner.ID)
+	t.expect((missile.Flags & 0x10000) != 0 and owner.Health == 1000,"projectiles pass through their own originator's body")
+}
+
+fn testMissileAndMonsterLineFlags(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; world = level.Sectors[1]; world.Floor = 0; world.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = world
+	line = level.Lines[6]; line.Flags = 7; level.Lines[6] = line; s = new engine.Session(level,new engine.Tables)
+	check = s.collision.CheckProjectile(0,0,32 * engine.FracUnit,6 * engine.FracUnit,8 * engine.FracUnit,true); t.expect(check.Fits,"missiles cross two-sided impassable and monster-blocking lines when the opening fits")
+	check = s.collision.Check(0,0,0); t.expect(!check.Fits,"projectile collision mode does not leak into later player movement")
+	line.Flags = 6; level.Lines[6] = line; check = s.collision.Check(0,0,0); t.expect(check.Fits,"monster-only blocking lines permit players")
+	check = s.collision.CheckBody(0,0,0,20 * engine.FracUnit,56 * engine.FracUnit,-2); t.expect(!check.Fits,"monster-only blocking lines stop creatures")
+}
+
+fn testPlayerMissileAutoaim(t:test.Tester)
+{
+	for direction = [-1,1]
+	{
+		s = missileRoom(t); if s == nil { ret }; target = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],200 * engine.FracUnit,direction * 25 * engine.FracUnit,0)
+		missile = s.playerMissile("MT_ROCKET"); t.expect(missile.Angle == engine.Angle(direction * 67108864),"player missiles search both sides of the crosshair for a nearby target")
+	}
+	s = missileRoom(t); if s == nil { ret }; s.Player.Pitch = 20 * engine.FracUnit; missile = s.playerMissile("MT_PLASMA")
+	t.expect(missile.Angle == s.Player.Angle and missile.MomZ == engine.FixedMul(s.Catalog.Types[missile.Type].Speed,engine.FracUnit / 8),"missed autoaim retains the requested free-look pitch")
+	s = missileRoom(t); if s == nil { ret }; world = s.level.Sectors[0]; world.Floor = -32 * engine.FracUnit; s.level.Sectors[0] = world; s.Player.Z = world.Floor; s.Player.Floor = world.Floor
+	missile = s.playerMissile("MT_PLASMA"); t.expect(missile.Z == 0 and (missile.Flags & 0x10000) != 0,"an explicit zero-height muzzle remains above a negative floor rather than snapping onto it")
+}
+
+fn testRevenantAndMancubusLaunches(t:test.Tester)
+{
+	s = missileRoom(t); if s == nil { ret }; revenant = s.spawnActor(s.Catalog.TypeNames["MT_UNDEAD"],-128 * engine.FracUnit,0,0); revenant.Target = -1; x = revenant.X
+	s.actorAction(revenant,"A_SkelMissile"); missile = s.Actors[len(s.Actors) - 1]
+	t.expect(revenant.Z == 0 and missile.X == x + (missile.MomX >> 1) + missile.MomX and missile.Z == 48 * engine.FracUnit + (missile.MomZ >> 1) and missile.MomZ == (0 - 16 * engine.FracUnit) / 12,"revenant missiles launch from the raised muzzle and receive the extra forward step with original integer vertical aim")
+	s = missileRoom(t); if s == nil { ret }; fatso = s.spawnActor(s.Catalog.TypeNames["MT_FATSO"],-128 * engine.FracUnit,0,0); fatso.Target = -1
+	actions = ["A_FatAttack1","A_FatAttack2","A_FatAttack3"]; first = [0,0,0 - engine.Angle90 / 16]; second = [engine.Angle90 / 8,0 - engine.Angle90 / 4,engine.Angle90 / 16]
+	for i = 0; i < 3; i += 1
+	{
+		s.actorAction(fatso,actions[i]); a = s.Actors[len(s.Actors) - 2]; b = s.Actors[len(s.Actors) - 1]
+		t.expect(a.Angle == engine.Angle(first[i]) and b.Angle == engine.Angle(second[i]) and a.X == b.X and a.Y == b.Y,"mancubus spread changes momentum after both missiles have taken their aimed spawn half-step")
+	}
+	for i = 0; i < 3; i += 1
+	{
+		s = missileRoom(t); if s == nil { ret }; names = ["MT_TROOP","MT_HEAD","MT_BRUISER"]; attacks = ["A_TroopAttack","A_HeadAttack","A_BruisAttack"]
+		actor = s.spawnActor(s.Catalog.TypeNames[names[i]],-128 * engine.FracUnit,0,0); actor.Target = -1; actor.Ambush = true; _ = s.random.Restore(0,0); s.actorAction(actor,attacks[i]); play,misc = s.random.State()
+		t.expect(play == 2 and !actor.Ambush,"ranged monster attacks consume spawn and lifetime draws without an unused melee damage roll and clear ambush status")
+	}
+}

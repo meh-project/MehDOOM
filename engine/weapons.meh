@@ -110,9 +110,7 @@ extend class Session
 		if action == "A_FireMissile" or action == "A_FirePlasma" or action == "A_FireBFG"
 		{
 			name = "MT_ROCKET"; count:int64 = 1; if action == "A_FirePlasma" { name = "MT_PLASMA"; self.setFlash(info.Flash + (self.random.Play() & 1)) }; if action == "A_FireBFG" { name = "MT_BFG"; count = 40 }
-			gear.Ammo[info.Ammo] -= count; p = self.Player
-			hit = self.shotTarget(p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,1024 * FracUnit,FixedDiv(p.Pitch,160 * FracUnit),-1,true)
-			self.launchMissile(name,p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,hit.Slope,-1); ret
+			gear.Ammo[info.Ammo] -= count; _ = self.playerMissile(name); ret
 		}
 	}
 	fn fireHitscan(action:string)

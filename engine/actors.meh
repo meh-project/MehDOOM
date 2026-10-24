@@ -42,9 +42,14 @@ extend class Session
 		self.Actors = new([]Actor)
 		self.totalKills = 0; self.totalItems = 0; self.totalSecrets = 0
 		for sector = self.level.Sectors { if sector.Special == 9 { self.totalSecrets += 1 } }
-		for index = self.spawnIndices()
+		indices = self.spawnIndices(); next:int64 = 0
+		for index = 0; index < len(self.level.Things); index += 1
 		{
 			thing = self.level.Things[index]; typeID = self.Catalog.Numbers[thing.Type]
+			// Player bodies and immutable teleport destinations still consume
+			// their original P_SpawnMobj lastlook draw in map-thing order.
+			if thing.Type == 1 or (thing.Type == 14 and self.thingAllowed(thing)) { _ = self.random.Play(); continue }
+			if next >= len(indices) or indices[next] != index { continue }; next += 1
 			actor = self.spawnActor(typeID - 1,thing.X,thing.Y,0)
 			actor.SpawnIndex = index + 1
 			if (actor.Flags & 0x400000) != 0 { self.totalKills += 1 }; if (actor.Flags & 0x800000) != 0 { self.totalItems += 1 }
@@ -59,6 +64,8 @@ extend class Session
 		actor.X = x; actor.Y = y; actor.Flags = kind.Flags; actor.Radius = kind.Radius; actor.Height = kind.Height; actor.Health = kind.Health; actor.Reaction = kind.Reaction
 		if self.Skill == 5 { actor.Reaction = 0 }
 		actor.MoveDirection = 8
+		// Single-player still consumes the multiplayer lastlook draw.
+		_ = self.random.Play()
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]; actor.Z = sector.Floor
 		actor.Floor = sector.Floor
 		if (kind.Flags & 256) != 0 { actor.Z = sector.Ceiling - kind.Height }; if z != 0 { actor.Z = z }

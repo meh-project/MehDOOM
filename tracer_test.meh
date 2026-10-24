@@ -21,7 +21,7 @@ fn testTracerHomingAndTrail(t:test.Tester)
 	puff = s.Actors[1]; smoke = s.Actors[2]; play,misc = s.random.State()
 	t.expect(puff.Type == s.Catalog.TypeNames["MT_PUFF"] and puff.MomZ == engine.FracUnit and puff.Tics >= 1 and puff.Tics <= 4,"homing action emits a rising puff with bounded random lifetime")
 	t.expect(smoke.Type == s.Catalog.TypeNames["MT_SMOKE"] and smoke.X == x and smoke.Y == y and smoke.Z == missile.Z and smoke.MomZ == engine.FracUnit,"smoke appears behind the missile using its previous momentum")
-	t.expect(play == 4 and misc == 0,"trail uses the gameplay stream for vertical scatter and both effect lifetimes")
+	t.expect(play == 6 and misc == 0,"trail uses the gameplay stream for scatter, spawn lastlook and both effect lifetimes")
 	s.Gear.Health = 0; angle = missile.Angle; s.Time = 8; s.homeMissile(missile)
 	t.expect(len(s.Actors) == 5 and missile.Angle == angle,"missile continues leaving a trail after its target dies without steering")
 }

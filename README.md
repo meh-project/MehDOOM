@@ -69,6 +69,12 @@ Monster retaliation delays, same-species hitscan infighting, arch-vile retaliati
 rules and lost-soul damage reactions are implemented. Death retains momentum,
 lowers the viewpoint, turns towards the killer and closes automap; damage links
 and retaliation counters survive save/load with migration of older saves.
+Projectile launch angles, integer vertical aim, spawn half-steps, initial impacts,
+timing and random draws match 960 pinned C samples. Player missiles autoaim to
+either side of the crosshair; revenants use the raised muzzle and mancubi use the
+original spreads. Solid scenery stops projectiles, barons and hell knights share
+projectile immunity, and missiles cross monster-blocking lines. Map and effect
+spawning consume the original lastlook random draws in object order.
 Arch-vile fire attacks and corpse resurrection, and the Icon of Sin's spawn cubes,
 monster creation, telefragging and death sequence are implemented. Their stable
 entity links and timers survive save/load. Invisible boss destinations stay hidden.
@@ -225,6 +231,7 @@ mehc test transitions_test.meh
 mehc test shortcuts_test.meh
 mehc test gamma_test.meh
 mehc test damage_mechanics_test.meh
+mehc test missile_mechanics_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh
@@ -261,6 +268,7 @@ bash tools/check-ceiling-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
+bash tools/check-missile-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

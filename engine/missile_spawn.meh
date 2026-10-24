@@ -1,0 +1,77 @@
+@mod engine
+
+// Launch and collision rules translated from p_mobj.c and p_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn makeMissile(name:string, x:int64, y:int64, z:int64, angle:int64, owner:int64) Actor
+	{
+		missile = self.spawnActor(self.Catalog.TypeNames[name],x,y,z); missile.Z = z; missile.Owner = owner; missile.LastOwner = owner
+		self.turnMissile(missile,angle); self.actorSound(missile,self.Catalog.Types[missile.Type].SeeSound); ret missile
+	}
+	fn turnMissile(missile:Actor, angle:int64)
+	{
+		missile.Angle = Angle(angle); speed = self.Catalog.Types[missile.Type].Speed
+		missile.MomX = FixedMul(speed,self.tables.Cos(angle)); missile.MomY = FixedMul(speed,self.tables.Sin(angle))
+	}
+	fn launchMissile(name:string, x:int64, y:int64, z:int64, angle:int64, slope:int64, owner:int64) Actor
+	{
+		missile = self.makeMissile(name,x,y,z,angle,owner); missile.MomZ = FixedMul(self.Catalog.Types[missile.Type].Speed,slope); self.checkMissileSpawn(missile); ret missile
+	}
+	fn aimedMissile(actor:Actor, targetID:int64, name:string) Actor
+	{
+		target = self.targetInfo(targetID); if target.Health <= 0 { ret nil }
+		missile = self.makeMissile(name,actor.X,actor.Y,actor.Z + 32 * FracUnit,0,actor.ID); missile.Target = targetID
+		angle = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y); if target.Shadow { angle = Angle(angle + (self.random.Sub() << 20)) }; self.turnMissile(missile,angle)
+		travel = approxDistance(target.X - actor.X,target.Y - actor.Y) / self.Catalog.Types[missile.Type].Speed; if travel < 1 { travel = 1 }
+		missile.MomZ = (target.Z - actor.Z) / travel; self.checkMissileSpawn(missile); ret missile
+	}
+	fn enemyMissile(actor:Actor, name:string, offset:int64) Actor
+	{
+		missile = self.aimedMissile(actor,actor.Target,name); if missile != nil and offset != 0 { self.turnMissile(missile,missile.Angle + offset) }; ret missile
+	}
+	fn playerMissile(name:string) Actor
+	{
+		p = self.Player; slope = FixedDiv(p.Pitch,160 * FracUnit); angle = p.Angle
+		for offset = [0,67108864,-67108864]
+		{
+			hit = self.shotTarget(p.X,p.Y,p.Z + PlayerHeight / 2 + 8 * FracUnit,Angle(p.Angle + offset),1024 * FracUnit,slope,-1,true)
+			if hit.Actor != 0 { angle = Angle(p.Angle + offset); slope = hit.Slope; break }
+		}
+		ret self.launchMissile(name,p.X,p.Y,p.Z + 32 * FracUnit,angle,slope,-1)
+	}
+	fn checkMissileSpawn(missile:Actor)
+	{
+		missile.Tics -= self.random.Play() & 3; if missile.Tics < 1 { missile.Tics = 1 }
+		missile.X = Fixed(missile.X + (missile.MomX >> 1)); missile.Y = Fixed(missile.Y + (missile.MomY >> 1)); missile.Z = Fixed(missile.Z + (missile.MomZ >> 1))
+		_ = self.missileBlocked(missile,missile.X,missile.Y,missile.Z,true)
+	}
+	fn missileSpecies(owner:int64, other:Actor) bool
+	{
+		if owner <= 0 { ret false }; source = self.Actors[owner - 1]; if source.Type == other.Type { ret true }
+		a = self.Catalog.Types[source.Type].Name; b = self.Catalog.Types[other.Type].Name
+		ret (a == "MT_KNIGHT" and b == "MT_BRUISER") or (a == "MT_BRUISER" and b == "MT_KNIGHT")
+	}
+	fn missileBlocked(actor:Actor, x:int64, y:int64, z:int64, initial:bool) bool
+	{
+		if (actor.Flags & 0x1000) != 0 { ret false }; skull = (actor.Flags & 0x1000000) != 0
+		for id = -1; id <= len(self.Actors); id += 1
+		{
+			if id == 0 or id == actor.ID or id == actor.Owner { continue }; other:Actor
+			if id > 0 { other = self.Actors[id - 1]; if other.Removed or (other.Flags & 7) == 0 { continue } }
+			else if self.Gear.Health <= 0 { continue }
+			target = self.targetInfo(id); if absolute(target.X - x) >= actor.Radius + target.Radius or absolute(target.Y - y) >= actor.Radius + target.Radius { continue }
+			if !skull and (z > target.Z + target.Height or z + actor.Height < target.Z) { continue }
+			if !skull and id > 0
+			{
+				if self.missileSpecies(actor.Owner,other) { self.impactMissile(actor); ret true }
+				if (other.Flags & 4) == 0 { if (other.Flags & 2) == 0 { continue }; self.impactMissile(actor); ret true }
+			}
+			damage = self.Catalog.Types[actor.Type].Damage * (self.random.Play() % 8 + 1); owner = actor.Owner; if skull { owner = actor.ID }
+			if id == -1 { self.hurtPlayer(damage,owner,actor.ID) } else { self.hurtActor(other,damage,owner,actor.ID) }; self.impactMissile(actor); ret true
+		}
+		check = self.collision.CheckProjectile(x,y,z,actor.Radius,actor.Height,!skull)
+		if !check.Fits or (!initial and (z < check.Floor or z + actor.Height > check.Ceiling)) { self.impactMissile(actor); ret true }; actor.Floor = check.Floor; ret false
+	}
+}

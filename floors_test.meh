@@ -138,14 +138,14 @@ fn testPerpetualPlatform(t:test.Tester)
 {
 	level, resources, session = liftRoom(t,53); if session == nil { ret }
 	_ = session.activate(6,true); play,misc = session.random.State()
-	t.expect(play == 1 and misc == 0,"perpetual platform chooses its initial direction from gameplay randomness")
+	t.expect(play == 2 and misc == 0 and session.floors[0].Direction == -1,"perpetual platform chooses its initial direction from the gameplay stream after the player spawn draw")
 	for tick = 0; tick < 80; tick += 1 { _ = session.Tick(new engine.TicInput) }
 	line = level.Lines[6]; line.Special = 89; level.Lines[6] = line; _ = session.activate(6,true)
 	height = level.Sectors[1].Floor; timer = session.floors[0].Timer
 	for tick = 0; tick < 150; tick += 1 { _ = session.Tick(new engine.TicInput) }
 	t.expect(session.floors[0].Direction == 2 and level.Sectors[1].Floor == height and session.floors[0].Timer == timer,"stop trigger freezes a waiting perpetual platform")
 	line.Special = 87; level.Lines[6] = line; _ = session.activate(6,true)
-	play,misc = session.random.State(); t.expect(len(session.floors) == 1 and play == 1,"restart trigger resumes the existing thinker without consuming random state")
+	play,misc = session.random.State(); t.expect(len(session.floors) == 1 and play == 2,"restart trigger resumes the existing thinker without consuming random state")
 	for tick = 0; tick < 140; tick += 1 { _ = session.Tick(new engine.TicInput) }
 	t.expect(session.floors[0] != nil and level.Sectors[1].Floor != height,"resumed perpetual platform keeps cycling")
 }

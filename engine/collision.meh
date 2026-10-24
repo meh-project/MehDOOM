@@ -23,6 +23,7 @@ class Collision
 	lines:[]CollisionLine
 	seen:[]int64
 	generation:int64
+	projectile:bool; monster:bool
 	Actors:[]Actor
 	radius:int64
 
@@ -77,7 +78,7 @@ class Collision
 		if self.seen[index] == self.generation { ret result }; self.seen[index] = self.generation
 		if !self.crossesBox(index, x, y) { ret result }
 		line = self.level.Lines[index]
-		if line.Back < 0 or (line.Flags & 4) == 0 or (line.Flags & 1) != 0 { result.Fits = false; ret result }
+		if line.Back < 0 or (line.Flags & 4) == 0 or (!self.projectile and ((line.Flags & 1) != 0 or (self.monster and (line.Flags & 2) != 0))) { result.Fits = false; ret result }
 		opening = self.Opening(index)
 		if opening.Top < result.Ceiling { result.Ceiling = opening.Top }
 		if opening.Bottom > result.Floor { result.Floor = opening.Bottom }
@@ -90,6 +91,7 @@ class Collision
 
 	fn CheckBody(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64) MoveCheck
 	{
+		self.monster = ignore != 0
 		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
 		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
@@ -127,6 +129,10 @@ class Collision
 			if absolute(x - actor.X) < radius + actor.Radius and absolute(y - actor.Y) < radius + actor.Radius { result.Fits = false; break }
 		}
 		ret result
+	}
+	fn CheckProjectile(x:int64, y:int64, z:int64, radius:int64, height:int64, missile:bool) MoveCheck
+	{
+		self.projectile = missile; result = self.CheckBody(x,y,z,radius,height,-2); self.projectile = false; ret result
 	}
 
 	// Intercept uses bounded 24.8 cross products for short movement/use traces.

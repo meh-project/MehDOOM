@@ -1,0 +1,51 @@
+@mod engine
+
+// Plane changes and crushing follow p_floor.c T_MovePlane and p_map.c
+// PIT_ChangeSector. Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014
+// Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn touchesSector(x:int64, y:int64, radius:int64, sector:int64) bool
+	{
+		if self.level.SubsectorSector(self.level.SubsectorAt(x,y)) == sector { ret true }
+		self.collision.radius = radius; for index = self.sectorLines[sector] { if self.collision.crossesBox(index,x,y) { ret true } }; ret false
+	}
+	fn clipSector(sector:int64, crush:bool) bool
+	{
+		fits = true; p = self.Player
+		if self.touchesSector(p.X,p.Y,PlayerRadius,sector) and !self.clipPlayerHeight() and self.Gear.Health > 0
+		{
+			fits = false; if crush and (self.Time & 3) == 0 { self.damagePlayer(10,0); self.crushBlood(p.X,p.Y,p.Z + PlayerHeight / 2) }
+		}
+		for a = self.Actors
+		{
+			if a.Removed or !self.touchesSector(a.X,a.Y,a.Radius,sector) { continue }
+			onfloor = a.Z == a.Floor; check = self.collision.CheckBody(a.X,a.Y,a.Z,a.Radius,a.Height,-2); a.Floor = check.Floor
+			if onfloor { a.Z = check.Floor } else if a.Z + a.Height > check.Ceiling { a.Z = check.Ceiling - a.Height }
+			if check.Ceiling - check.Floor >= a.Height { continue }
+			if a.Health <= 0 { self.setActorState(a,self.Catalog.StateNames["S_GIBS"]); a.Flags = a.Flags & ~2; a.Height = 0; a.Radius = 0; continue }
+			if (a.Flags & 0x20000) != 0 { a.Removed = true; continue }
+			if (a.Flags & 4) == 0 { continue }; fits = false
+			if crush and (self.Time & 3) == 0 { self.damageActor(a,10,0); self.crushBlood(a.X,a.Y,a.Z + a.Height / 2) }
+		}
+		ret fits
+	}
+	fn crushBlood(x:int64, y:int64, z:int64)
+	{
+		blood = self.spawnActor(self.Catalog.TypeNames["MT_BLOOD"],x,y,z); blood.MomX = self.random.Sub() << 12; blood.MomY = self.random.Sub() << 12
+	}
+	fn movePlane(sector:int64, speed:int64, destination:int64, direction:int64, ceiling:bool, crush:bool) int64
+	{
+		world = self.level.Sectors[sector]; old = world.Floor; if ceiling { old = world.Ceiling }
+		value = Fixed(old + speed * direction); past = (direction > 0 and value > destination) or (direction < 0 and value < destination)
+		if past { value = destination }; if ceiling { world.Ceiling = value } else { world.Floor = value }; self.level.Sectors[sector] = world
+		fits = self.clipSector(sector,crush)
+		if !fits and (past or !crush or (ceiling and direction > 0) or (!ceiling and direction < 0))
+		{
+			// Raising ceilings ignore obstructions until they reach the endpoint.
+			if !past and ceiling and direction > 0 { ret PlaneOK }
+			if ceiling { world.Ceiling = old } else { world.Floor = old }; self.level.Sectors[sector] = world; _ = self.clipSector(sector,crush)
+		}
+		if past { ret PlanePast }; if !fits { ret PlaneBlocked }; ret PlaneOK
+	}
+}

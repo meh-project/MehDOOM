@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+oracle_source=${1:-c_platform_reference.c}
+test_source=${2:-platform_reference_test.meh}
 work=$(mktemp -d /tmp/mehdoom-platform-reference.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 perl -0777 -e '
@@ -18,6 +20,11 @@ perl -0777 -e '
 	$source =~ /(void\s+T_PlatRaise\s*\(.*?\n\})/s or die "Missing T_PlatRaise\n";
 	print "$1\n";
 ' reference/chocolate-doom/src/doom/p_plats.c > "$work/platform-reference.inc"
-cc -O0 -fwrapv -I "$work" tests/c_platform_reference.c -o "$work/oracle"
+perl -0777 -e '
+	use strict; use warnings; my $source=<>;
+	$source =~ /(void\s+T_MoveCeiling\s*\(.*?\n\})/s or die "Missing T_MoveCeiling\n";
+	print "$1\n";
+' reference/chocolate-doom/src/doom/p_ceilng.c > "$work/ceiling-reference.inc"
+cc -O0 -fwrapv -I "$work" "tests/$oracle_source" -o "$work/oracle"
 "$work/oracle" > "$work/samples.txt"
-MEHDOOM_PLATFORM_REFERENCE="$work/samples.txt" mehc test platform_reference_test.meh
+MEHDOOM_PLATFORM_REFERENCE="$work/samples.txt" mehc test "$test_source"

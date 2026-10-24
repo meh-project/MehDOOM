@@ -1,36 +1,12 @@
 // Exercise the pinned plane, rider clipping and platform routines unchanged.
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#define FRACUNIT 65536
-#define false 0
-#define true 1
-typedef int boolean;
-typedef int32_t fixed_t;
-typedef enum { ok, crushed, pastdest } result_e;
+#include "c_plane_reference.h"
 typedef enum { up, down, waiting, in_stasis } plat_e;
 typedef enum { perpetualRaise, downWaitUpStay, raiseAndChange, raiseToNearestAndChange, blazeDWUS } plattype_e;
-typedef struct { fixed_t floorheight, ceilingheight; int soundorg; } sector_t;
-typedef struct { fixed_t x,y,z,floorz,ceilingz,height; } mobj_t;
 typedef struct {
 	sector_t *sector; fixed_t speed,low,high;
 	int count,wait; plat_e status; plattype_e type; boolean crush;
 } plat_t;
-static sector_t world;
-static mobj_t rider;
-static fixed_t tmfloorz,tmceilingz;
-static int leveltime, removed;
-enum { sfx_stnmov, sfx_pstart, sfx_pstop };
-static void S_StartSound(void *origin,int sound) { (void)origin; (void)sound; }
 static void P_RemoveActivePlat(plat_t *plat) { (void)plat; removed=1; }
-static boolean P_CheckPosition(mobj_t *thing,fixed_t x,fixed_t y) {
-	(void)thing; (void)x; (void)y; tmfloorz=world.floorheight; tmceilingz=world.ceilingheight; return true;
-}
-#include "height-reference.inc"
-static boolean P_ChangeSector(sector_t *sector,boolean crush) {
-	(void)sector; (void)crush; return !P_ThingHeightClip(&rider);
-}
-#include "plane-reference.inc"
 #include "platform-reference.inc"
 
 int main(void)

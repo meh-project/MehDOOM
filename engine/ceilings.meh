@@ -1,0 +1,88 @@
+@mod engine
+
+// Ceiling motion and line actions translated from p_ceilng.c and p_spec.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+const CeilingLower:int64 = 0
+const CeilingRaise:int64 = 1
+const CeilingLowerCrush:int64 = 2
+const CeilingCrush:int64 = 3
+const CeilingFast:int64 = 4
+const CeilingSilent:int64 = 5
+const CeilingStop:int64 = 6
+
+class CeilingMotion
+{
+	Sector:int64; Kind:int64; Direction:int64; OldDirection:int64
+	Speed:int64; Bottom:int64; Top:int64; Tag:int64; Crush:bool
+}
+
+extend class Session
+{
+	fn startCeiling(sector:int64, kind:int64) bool
+	{
+		if self.sectorBusy(sector) { ret false }; world = self.level.Sectors[sector]
+		c = new CeilingMotion; c.Sector = sector; c.Kind = kind; c.Direction = -1; c.Speed = FracUnit; c.Bottom = world.Floor; c.Top = world.Ceiling; c.Tag = world.Tag
+		if kind != CeilingLower and kind != CeilingRaise { c.Bottom += 8 * FracUnit }
+		c.Crush = kind >= CeilingCrush; if kind == CeilingFast { c.Speed *= 2 }
+		if kind == CeilingRaise
+		{
+			c.Direction = 1; c.Top = 0
+			for line = self.sectorLines[sector] { other = self.otherSector(line,sector); if other >= 0 and self.level.Sectors[other].Ceiling > c.Top { c.Top = self.level.Sectors[other].Ceiling } }
+		}
+		append(self.ceilings,c); self.sectorCeiling[sector] = len(self.ceilings)
+		t = new SectorThinker; t.Kind = 2; t.Index = len(self.ceilings) - 1; append(self.thinkers,t); ret true
+	}
+	fn stopCeilings(tag:int64, resume:bool) bool
+	{
+		changed = false
+		for c = self.ceilings
+		{
+			if c == nil or c.Tag != tag { continue }
+			if resume and c.Direction == 0 { c.Direction = c.OldDirection; changed = true }
+			if !resume and c.Direction != 0 { c.OldDirection = c.Direction; c.Direction = 0; changed = true }
+		}
+		ret changed
+	}
+	fn tickCeiling(index:int64) bool
+	{
+		c = self.ceilings[index]; if c == nil or c.Direction == 0 { ret false }
+		old = self.level.Sectors[c.Sector].Ceiling; destination = c.Top; if c.Direction < 0 { destination = c.Bottom }
+		result = self.movePlane(c.Sector,c.Speed,destination,c.Direction,true,c.Crush and c.Direction < 0)
+		if (self.Time & 7) == 0 and c.Kind != CeilingSilent { self.sectorSound("STNMOV",c.Sector) }
+		if result == PlanePast
+		{
+			if c.Kind >= CeilingCrush
+			{
+				if c.Kind == CeilingSilent { self.sectorSound("PSTOP",c.Sector) }
+				if c.Direction < 0 and c.Kind != CeilingFast { c.Speed = FracUnit }; c.Direction = -c.Direction
+			}
+			else { self.sectorCeiling[c.Sector] = 0; self.ceilings[index] = nil }
+		}
+		else if result == PlaneBlocked and c.Direction < 0 and (c.Kind == CeilingCrush or c.Kind == CeilingSilent or c.Kind == CeilingLowerCrush) { c.Speed = FracUnit / 8 }
+		ret old != self.level.Sectors[c.Sector].Ceiling or c.Crush
+	}
+	fn activateCeilings(index:int64, crossed:bool) bool,bool
+	{
+		line = self.level.Lines[index]; kind:int64 = -1; repeat = false; both = false
+		if crossed
+		{
+			for row = [[6,CeilingFast,0],[25,CeilingCrush,0],[40,CeilingRaise,0],[44,CeilingLowerCrush,0],[57,CeilingStop,0],[72,CeilingLowerCrush,1],[73,CeilingCrush,1],[74,CeilingStop,1],[77,CeilingFast,1],[141,CeilingSilent,0]]
+			{ if line.Special == row[0] { kind = row[1]; repeat = row[2] != 0; break } }; both = line.Special == 40
+		}
+		else { if line.Special == 41 or line.Special == 43 { kind = CeilingLower; repeat = line.Special == 43 }; if line.Special == 49 { kind = CeilingCrush } }
+		if kind < 0 { ret false,false }; changed = false
+		if kind == CeilingStop { changed = self.stopCeilings(line.Tag,false) }
+		else
+		{
+			if kind >= CeilingCrush { changed = self.stopCeilings(line.Tag,true) }
+			for sector = 0; sector < len(self.level.Sectors); sector += 1
+			{
+				if self.level.Sectors[sector].Tag != line.Tag { continue }; changed = self.startCeiling(sector,kind) or changed
+				if both { _ = self.startFloor(sector,line,FloorLowest) }
+			}
+		}
+		if !repeat and (changed or crossed) { line.Special = 0; self.level.Lines[index] = line }
+		if changed and !crossed { self.switchTexture(line.Front,repeat) }; ret true,changed
+	}
+}

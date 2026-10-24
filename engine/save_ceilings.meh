@@ -1,0 +1,27 @@
+@mod engine
+
+extend class Session
+{
+	fn saveCeilings(w:SaveWriter)
+	{
+		w.Int(len(self.ceilings))
+		for c = self.ceilings
+		{
+			w.Bool(c != nil); if c == nil { continue }; w.Values([c.Sector,c.Kind,c.Direction,c.OldDirection,c.Speed,c.Bottom,c.Top,c.Tag]); w.Bool(c.Crush)
+		}
+	}
+	fn loadCeilings(r:SaveReader)
+	{
+		count = r.Count(100000)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			c:CeilingMotion
+			if r.Bool()
+			{
+				c = new CeilingMotion; c.Sector = r.Range(0,len(self.level.Sectors) - 1); c.Kind = r.Range(0,5); c.Direction = r.Range(-1,1); c.OldDirection = r.Range(-1,1)
+				c.Speed = r.Range(1,32 * FracUnit); c.Bottom = r.Int(); c.Top = r.Int(); c.Tag = r.Range(0,65535); c.Crush = r.Bool()
+				if self.sectorBusy(c.Sector) { r.Reject("multiple movers occupy a sector") }; self.sectorCeiling[c.Sector] = i + 1
+			}; append(self.ceilings,c)
+		}
+	}
+}

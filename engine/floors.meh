@@ -17,13 +17,14 @@ class FloorMotion
 	Sector:int64; Kind:int64; Direction:int64; OldDirection:int64
 	Speed:int64; Low:int64; High:int64; Timer:int64; Wait:int64; Tag:int64
 	ChangeOnFinish:bool; Texture:string; Special:int64
+	Crush:bool
 }
 struct SectorThinker { Kind:int64; Index:int64 }
 struct FloorNeighbours { Low:int64; High:int64; Next:int64; Ceiling:int64 }
 
 extend class Session
 {
-	fn sectorBusy(sector:int64) bool { ret self.sectorDoor[sector] != 0 or self.sectorFloor[sector] != 0 }
+	fn sectorBusy(sector:int64) bool { ret self.sectorDoor[sector] != 0 or self.sectorFloor[sector] != 0 or self.sectorCeiling[sector] != 0 }
 
 	fn otherSector(index:int64, sector:int64) int64
 	{
@@ -93,7 +94,11 @@ extend class Session
 				}
 			}
 		}
-		else if action == FloorRaise { motion.High = heights.Ceiling; if motion.High > world.Ceiling { motion.High = world.Ceiling } }
+		else if action == FloorRaise or action == FloorCrush
+		{
+			motion.High = heights.Ceiling; if motion.High > world.Ceiling { motion.High = world.Ceiling }
+			if action == FloorCrush { motion.High -= 8 * FracUnit; motion.Crush = true }
+		}
 		else if action == FloorNearest or action == FloorTurboRaise { motion.High = heights.Next; if action == FloorTurboRaise { motion.Speed = 4 * FracUnit } }
 		else if action == Floor24 or action == Floor24Change
 		{
@@ -160,18 +165,7 @@ extend class Session
 
 	fn moveFloor(sector:int64, speed:int64, destination:int64, direction:int64) int64
 	{
-		world = self.level.Sectors[sector]; old = world.Floor; past = false
-		world.Floor += speed * direction
-		if (direction > 0 and world.Floor > destination) or (direction < 0 and world.Floor < destination) { world.Floor = destination; past = true }
-		p = self.Player; oldZ = p.Z; oldFloor = p.Floor; oldCeiling = p.Ceiling
-		self.level.Sectors[sector] = world
-		fits = self.clipPlayerHeight(); fits = self.sectorActorsFit(sector) and fits
-		if !fits
-		{
-			world.Floor = old; self.level.Sectors[sector] = world; p.Z = oldZ; p.Floor = oldFloor; p.Ceiling = oldCeiling
-			if !past { ret PlaneBlocked }
-		}
-		if past { ret PlanePast }; ret PlaneOK
+		ret self.movePlane(sector,speed,destination,direction,false,false)
 	}
 
 	fn tickFloor(index:int64) bool
@@ -184,7 +178,9 @@ extend class Session
 			ret false
 		}
 		old = self.level.Sectors[motion.Sector].Floor; destination = motion.High; if motion.Direction < 0 { destination = motion.Low }
-		result = self.moveFloor(motion.Sector, motion.Speed, destination, motion.Direction)
+		result:int64 = 0
+		if motion.Crush { result = self.movePlane(motion.Sector,motion.Speed,destination,motion.Direction,false,true) }
+		else { result = self.moveFloor(motion.Sector, motion.Speed, destination, motion.Direction) }
 		if (motion.Kind == MotionFloor or motion.Kind == MotionRaisePlat) and (self.Time & 7) == 0 { self.sectorSound("STNMOV",motion.Sector) }
 		if result == PlaneBlocked and motion.Direction > 0 and motion.Kind != MotionFloor { motion.Direction = -1; motion.Timer = motion.Wait; self.sectorSound("PSTART",motion.Sector) }
 		else if result == PlanePast

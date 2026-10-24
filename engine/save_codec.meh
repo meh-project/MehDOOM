@@ -2,7 +2,7 @@
 @inc checksum
 
 const MaxSaveBytes:int64 = 16 * 1024 * 1024
-const SaveVersion:int64 = 1
+const SaveVersion:int64 = 2
 
 // Saves use explicit little-endian integers, bounded strings and a CRC. Native
 // pointers and compiler object layouts never enter the format.
@@ -21,6 +21,7 @@ class SaveReader
 {
 	data:[]byte; at:int64
 	Error:error
+	Version:int64
 	fn init(data:[]byte)
 	{
 		self.data = data; self.at = 8
@@ -28,7 +29,8 @@ class SaveReader
 		if str(data[0:8]) != "MEHDSAVE" { self.Error = error("not a MehDOOM save"); ret }
 		if u32(data,len(data) - 4) != int64(checksum.CalcCRC32(data[0:len(data) - 4])) { self.Error = error("save checksum mismatch"); ret }
 		self.data = data[0:len(data) - 4]
-		if self.Range(1,2147483647) != SaveVersion and self.Error == nil { self.Error = error("unsupported save version") }
+		self.Version = self.Range(1,2147483647)
+		if self.Version > SaveVersion and self.Error == nil { self.Error = error("unsupported save version") }
 	}
 	fn Reject(message:string) { if self.Error == nil { self.Error = error("invalid save: " + message) } }
 	fn Range(low:int64, high:int64) int64

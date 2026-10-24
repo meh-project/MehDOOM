@@ -35,6 +35,10 @@ raised/lowered floors and stair builders are implemented. Grounded players ride
 moving floors; obstructed lifts reverse. Door and floor thinkers share their
 original activation order and prevent competing actions on the same sector.
 Platform movement and rider clipping match 2,000 samples from the pinned C routines.
+Moving ceilings, fast/slow/silent crushers, crushing floors and crusher
+stop/restart triggers are implemented. Crushing handles players, monsters,
+corpses and dropped items; stopped and moving crushers survive save/load.
+Ceiling position, clipping, reversal and slowdown match 4,800 pinned C samples.
 Normal and repeatable teleporters resolve tagged destinations, preserve destination
 facing and apply the original 18-tick arrival pause, with animated teleport fog.
 A six-second movement sequence
@@ -173,6 +177,7 @@ mehc test resources_test.meh
 mehc test renderer_test.meh
 mehc test mechanics_test.meh
 mehc test floors_test.meh
+mehc test ceilings_test.meh
 mehc test teleport_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
@@ -206,6 +211,7 @@ bash tools/check-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-platform-reference.sh
+bash tools/check-ceiling-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

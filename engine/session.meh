@@ -31,6 +31,7 @@ class Session
 	level:Map; collision:Collision; tables:Tables
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
+	ceilings:[]CeilingMotion; sectorCeiling:[]int64
 	random:Random
 	teleported:bool
 	buttons:[]Button
@@ -43,6 +44,7 @@ class Session
 		self.Player = new Player(level, tables, self.collision)
 		self.doors = new([]Door); self.sectorDoor = integers(len(level.Sectors), 0)
 		self.floors = new([]FloorMotion); self.sectorFloor = integers(len(level.Sectors), 0)
+		self.ceilings = new([]CeilingMotion); self.sectorCeiling = integers(len(level.Sectors),0)
 		self.thinkers = new([]SectorThinker); self.random = new Random
 		self.Catalog = new ActorCatalog; self.Gear = new Inventory; self.Skill = 3; self.spawnThings()
 		self.initWeapon()
@@ -83,7 +85,8 @@ class Session
 		for thinker = self.thinkers
 		{
 			if thinker.Kind == 0 { dirty = self.tickDoor(thinker.Index) or dirty }
-			else { dirty = self.tickFloor(thinker.Index) or dirty }
+			else if thinker.Kind == 1 { dirty = self.tickFloor(thinker.Index) or dirty }
+			else if thinker.Kind == 2 { dirty = self.tickCeiling(thinker.Index) or dirty }
 		}
 		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
 		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
@@ -116,6 +119,7 @@ class Session
 		line = self.level.Lines[index]; special = line.Special
 		if self.Exit != 0 { ret false }
 		handled, changedFloor = self.activateFloors(index, crossed); if handled { ret changedFloor }
+		handled, changedCeiling = self.activateCeilings(index,crossed); if handled { ret changedCeiling }
 		if (!crossed and (special == 11 or special == 51)) or (crossed and (special == 52 or special == 124))
 		{
 			self.Exit = 1; if special == 51 or special == 124 { self.Exit = 2 }

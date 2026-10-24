@@ -1,0 +1,28 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testCeilingReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_PLATFORM_REFERENCE"); if !ok { t.skip("run bash tools/check-ceiling-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 4800 { t.fail("incomplete ceiling reference samples"); ret }
+	for kind = 0; kind < 6; kind += 1
+	{
+		level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Invulnerable = 100000
+		_ = s.startCeiling(0,kind); c = s.ceilings[0]; if kind == engine.CeilingRaise { c.Top = 256 * engine.FracUnit }
+		for tick = 0; tick < 800; tick += 1
+		{
+			s.Time = tick; _ = s.tickCeiling(0); removed:int64 = 0; if s.ceilings[0] == nil { removed = 1 }
+			actual = [kind,tick,level.Sectors[0].Ceiling,s.Player.Z,s.Player.Ceiling,c.Direction,c.Speed,removed]
+			values = strings.Split(rows[kind * 800 + tick]," "); if len(values) != 8 { t.fail("malformed ceiling reference sample"); ret }
+			for part = 0; part < 8; part += 1
+			{
+				expected,ok = parseInt(values[part]); if !ok or actual[part] != expected { t.fail(format("ceiling {}, tick {}, component {}: expected {}, got {}",kind,tick,part,expected,actual[part])); ret }
+			}
+			t.expect(true,"ceiling position, clipping, reversal and slowdown match pinned C")
+		}
+	}
+}

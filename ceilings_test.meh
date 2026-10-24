@@ -1,0 +1,66 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+
+fn ceilingRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; ret new engine.Session(level,new engine.Tables)
+}
+
+fn testCrusherDamageAndStasis(t:test.Tester)
+{
+	s = ceilingRoom(t); if s == nil { ret }; _ = s.startCeiling(0,engine.CeilingCrush); c = s.ceilings[0]
+	for tick = 0; tick < 80; tick += 1 { s.Time = tick; _ = s.tickCeiling(0) }
+	t.expect(s.Gear.Health < 100 and s.level.Sectors[0].Ceiling < 56 * engine.FracUnit and c.Speed == engine.FracUnit / 8,"slow crushers keep moving through victims, inflict damage and slow down")
+	t.expect(!s.startDoor(0,0,2 * engine.FracUnit) and !s.startFloor(0,new engine.Line,engine.Floor24),"a ceiling owns its sector against competing doors and floors")
+	_ = s.stopCeilings(0,false); before = s.level.Sectors[0].Ceiling; for i = 0; i < 10; i += 1 { _ = s.tickCeiling(0) }
+	t.expect(c.Direction == 0 and s.level.Sectors[0].Ceiling == before,"crusher stop holds its exact position")
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); t.expect(e == nil and binary.Equal(data,again),"crusher position, slowdown, stasis and thinker ownership round-trip through save/load")
+	_ = s.stopCeilings(0,true); _ = loaded.Session.stopCeilings(0,true)
+	for i = 0; i < 100; i += 1 { s.Time += 1; loaded.Session.Time += 1; _ = s.tickCeiling(0); _ = loaded.Session.tickCeiling(0) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"resumed crusher damage and movement remain deterministic after loading")
+}
+
+fn testCeilingTriggerRules(t:test.Tester)
+{
+	for row = [[6,engine.CeilingFast,0],[25,engine.CeilingCrush,0],[44,engine.CeilingLowerCrush,0],[72,engine.CeilingLowerCrush,1],[73,engine.CeilingCrush,1],[77,engine.CeilingFast,1],[141,engine.CeilingSilent,0]]
+	{
+		s = ceilingRoom(t); if s == nil { ret }; line = s.level.Lines[0]; line.Special = row[0]; s.level.Lines[0] = line
+		handled,changed = s.activateCeilings(0,true); t.expect(handled and changed and s.ceilings[0].Kind == row[1],"crossing creates the correct ceiling motion")
+		expected = row[0]; if row[2] == 0 { expected = 0 }; t.expect(s.level.Lines[0].Special == expected,"one-shot and repeatable ceiling triggers retain original consumption rules")
+	}
+	s = ceilingRoom(t); if s == nil { ret }; line = s.level.Lines[0]; line.Special = 49; s.level.Lines[0] = line
+	handled,changed = s.activateCeilings(0,false); t.expect(handled and changed and s.level.Lines[0].Special == 0,"use-triggered crusher activates and consumes its switch")
+	line = s.level.Lines[0]; line.Special = 74; s.level.Lines[0] = line; handled,changed = s.activateCeilings(0,true)
+	t.expect(changed and s.ceilings[0].Direction == 0 and s.level.Lines[0].Special == 74,"repeatable crusher stop enters stasis")
+	line.Special = 73; s.level.Lines[0] = line; handled,changed = s.activateCeilings(0,true)
+	t.expect(changed and s.ceilings[0].Direction == -1 and len(s.ceilings) == 1,"restart resumes the existing thinker instead of creating a competing crusher")
+}
+
+fn testSilentCrusherAndCorpses(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); _ = s.startCeiling(1,engine.CeilingSilent)
+	stop = false; movement = false
+	for tick = 0; tick < 300; tick += 1
+	{
+		s.Time = tick; _ = s.tickCeiling(0); for sound = s.TakeSounds() { if sound.Name == "STNMOV" { movement = true }; if sound.Name == "PSTOP" { stop = true } }
+	}
+	t.expect(!movement and stop and s.Gear.Health == 100,"silent crushers only sound at reversals and do not crush unrelated sectors")
+	s = ceilingRoom(t); if s == nil { ret }; s.Gear.Health = 0
+	corpse = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); s.damageActor(corpse,70,-1); corpse.MomX = 0; corpse.MomY = 0
+	drop = s.spawnActor(s.Catalog.Numbers[2007] - 1,128 * engine.FracUnit,128 * engine.FracUnit,0); drop.Flags = drop.Flags | 0x20000
+	_ = s.startCeiling(0,engine.CeilingLower)
+	for tick = 0; tick < 140; tick += 1 { s.Time = tick; _ = s.tickCeiling(0) }
+	t.expect(corpse.Height == 0 and corpse.Radius == 0 and corpse.State == s.Catalog.StateNames["S_GIBS"],"lowering ceilings flatten corpses into non-blocking gibs")
+	t.expect(drop.Removed and s.ceilings[0] == nil and s.sectorCeiling[0] == 0,"lowering ceilings remove crushed drops and release the sector at completion")
+}
+
+fn testCrushingFloor(t:test.Tester)
+{
+	s = ceilingRoom(t); if s == nil { ret }; _ = s.startFloor(0,new engine.Line,engine.FloorCrush)
+	for tick = 0; tick < 80; tick += 1 { s.Time = tick; _ = s.tickFloor(0) }
+	t.expect(s.Gear.Health < 100 and s.level.Sectors[0].Floor > 72 * engine.FracUnit and s.floors[0].Crush,"crushing floors retain movement through victims and apply damage")
+}

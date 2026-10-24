@@ -45,7 +45,7 @@ fn testInvalidSaves(t:test.Tester)
 	_ = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); data,e = s.SaveGame("fixture",false,map)
 	for size = [0,7,20,len(data) - 1] { info,e = engine.ReadSaveInfo(data[0:size],"fixture"); t.expect(e != nil,"reject truncated save") }
 	bad = binary.Clone(data); bad[30] = bad[30] ^ 1; loaded,e = restoreFixture(bad,level); t.expect(e != nil,"detect damaged save checksum")
-	bad = binary.Clone(data); bad[8] = 2; fixSaveCRC(bad); loaded,e = restoreFixture(bad,level); t.expect(e != nil,"reject unsupported version even with a valid checksum")
+	bad = binary.Clone(data); bad[8] = byte(engine.SaveVersion + 1); fixSaveCRC(bad); loaded,e = restoreFixture(bad,level); t.expect(e != nil,"reject unsupported version even with a valid checksum")
 	info,e = engine.ReadSaveInfo(data,"other IWAD"); t.expect(e != nil,"reject saves from another IWAD")
 	meta = new engine.SaveReader(data); _ = meta.Text(128); _ = meta.Int(); bad = binary.Clone(data); bad[meta.at] = 101; fixSaveCRC(bad)
 	info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"invalid map names cannot reach slot-menu text rendering")

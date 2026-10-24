@@ -15,13 +15,9 @@ extend class Session
 	}
 	fn deathThink()
 	{
-		p = self.Player; p.ViewHeight -= FracUnit; if p.ViewHeight < 6 * FracUnit { p.ViewHeight = 6 * FracUnit }; p.ViewDelta = 0
-		p.ViewZ = p.Z + p.ViewHeight
-		if p.Z <= p.Floor
-		{
-			bob = Fixed(FixedMul(p.MomX,p.MomX) + FixedMul(p.MomY,p.MomY)) >> 2; if bob > 16 * FracUnit { bob = 16 * FracUnit }
-			p.ViewZ += FixedMul(bob / 2,self.tables.Sine[(409 * self.Time) & 8191]); if p.ViewZ > p.Ceiling - 4 * FracUnit { p.ViewZ = p.Ceiling - 4 * FracUnit }
-		}
+		p = self.Player; if p.ViewHeight > 6 * FracUnit { p.ViewHeight = Fixed(p.ViewHeight - FracUnit) }
+		if p.ViewHeight < 6 * FracUnit { p.ViewHeight = 6 * FracUnit }; p.ViewDelta = 0
+		p.calcHeight(self.Time)
 		fade = true
 		if p.Attacker > 0 and p.Attacker <= len(self.Actors)
 		{

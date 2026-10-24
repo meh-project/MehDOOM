@@ -114,7 +114,7 @@ class Player
 			if absolute(self.MomX) < 0x1000 and absolute(self.MomY) < 0x1000 and input.Forward == 0 and input.Side == 0 { self.MomX = 0; self.MomY = 0; if hadMotion and session != nil { session.stopPlayerWalk() } }
 			else { self.MomX = FixedMul(self.MomX, 0xe800); self.MomY = FixedMul(self.MomY, 0xe800) }
 		}
-		if self.Z != self.Floor or self.MomZ != 0 { self.moveZ() }
+		if self.Z != self.Floor or self.MomZ != 0 { if self.moveZ() and session != nil { session.sound("OOF",0,0,0) } }
 	}
 
 	fn slide(session:Session)
@@ -154,34 +154,44 @@ class Player
 		if !self.tryMoveInSession(self.X,self.Y + self.MomY,session) { _ = self.tryMoveInSession(self.X + self.MomX,self.Y,session) }
 	}
 
-	fn moveZ()
+	// Return the hard-landing sound cue at the original vertical thinker phase.
+	fn moveZ() bool
 	{
-		if self.Z < self.Floor { self.ViewHeight -= self.Floor - self.Z; self.ViewDelta = (41 * FracUnit - self.ViewHeight) >> 3 }
+		landed = false
+		if self.Z < self.Floor { self.ViewHeight = Fixed(self.ViewHeight - Fixed(self.Floor - self.Z)); self.ViewDelta = Fixed(41 * FracUnit - self.ViewHeight) >> 3 }
 		self.Z = Fixed(self.Z + self.MomZ)
 		if self.Z <= self.Floor
 		{
-			if self.MomZ < -8 * FracUnit { self.ViewDelta = self.MomZ >> 3 }
-			self.MomZ = 0; self.Z = self.Floor
+			if self.MomZ < 0
+			{
+				if self.MomZ < -8 * FracUnit { self.ViewDelta = self.MomZ >> 3; landed = true }
+				self.MomZ = 0
+			}
+			self.Z = self.Floor
 		}
 		else if self.MomZ == 0 { self.MomZ = -2 * FracUnit }
-		else { self.MomZ -= FracUnit }
-		if self.Z + self.Height > self.Ceiling
+		else { self.MomZ = Fixed(self.MomZ - FracUnit) }
+		if Fixed(self.Z + self.Height) > self.Ceiling
 		{
-			if self.MomZ > 0 { self.MomZ = 0 }; self.Z = self.Ceiling - self.Height
+			if self.MomZ > 0 { self.MomZ = 0 }; self.Z = Fixed(self.Ceiling - self.Height)
 		}
+		ret landed
 	}
 
 	fn calcHeight(time:int64)
 	{
 		bob = Fixed(FixedMul(self.MomX, self.MomX) + FixedMul(self.MomY, self.MomY)) >> 2
-		bob = clamp(bob, 0, 16 * FracUnit)
-		if self.Z > self.Floor { self.ViewZ = self.Z + self.ViewHeight; ret }
+		if bob > 16 * FracUnit { bob = 16 * FracUnit }
+		if self.Z > self.Floor { self.ViewZ = Fixed(self.Z + self.ViewHeight); ret }
 		bob = FixedMul(bob / 2, self.tables.Sine[(409 * time) & 8191])
-		self.ViewHeight += self.ViewDelta
-		if self.ViewHeight > 41 * FracUnit { self.ViewHeight = 41 * FracUnit; self.ViewDelta = 0 }
-		if self.ViewHeight < 41 * FracUnit / 2 { self.ViewHeight = 41 * FracUnit / 2; if self.ViewDelta <= 0 { self.ViewDelta = 1 } }
-		if self.ViewDelta != 0 { self.ViewDelta += FracUnit / 4; if self.ViewDelta == 0 { self.ViewDelta = 1 } }
-		self.ViewZ = self.Z + self.ViewHeight + bob
-		if self.ViewZ > self.Ceiling - 4 * FracUnit { self.ViewZ = self.Ceiling - 4 * FracUnit }
+		if !self.Dead
+		{
+			self.ViewHeight = Fixed(self.ViewHeight + self.ViewDelta)
+			if self.ViewHeight > 41 * FracUnit { self.ViewHeight = 41 * FracUnit; self.ViewDelta = 0 }
+			if self.ViewHeight < 41 * FracUnit / 2 { self.ViewHeight = 41 * FracUnit / 2; if self.ViewDelta <= 0 { self.ViewDelta = 1 } }
+			if self.ViewDelta != 0 { self.ViewDelta = Fixed(self.ViewDelta + FracUnit / 4); if self.ViewDelta == 0 { self.ViewDelta = 1 } }
+		}
+		self.ViewZ = Fixed(self.Z + self.ViewHeight + bob)
+		if self.ViewZ > Fixed(self.Ceiling - 4 * FracUnit) { self.ViewZ = Fixed(self.Ceiling - 4 * FracUnit) }
 	}
 }

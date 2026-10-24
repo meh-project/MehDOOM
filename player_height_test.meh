@@ -1,0 +1,53 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+@inc binary
+
+fn testPlayerHeightReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_PLAYER_HEIGHT_REFERENCE"); if !ok { t.skip("run bash tools/check-player-height-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 3840 { t.fail("incomplete player height reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); p = s.Player
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 19 { t.fail("invalid player height reference row"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid player height reference integer"); ret }; append(v,value) }
+		p.Dead = v[0] != 0; s.Time = v[1]; p.Z = v[2]; p.MomZ = v[3]; p.Floor = v[4]; p.Ceiling = v[5]; p.Height = v[6]
+		p.MomX = v[7]; p.MomY = v[8]; p.ViewHeight = v[9]; p.ViewDelta = v[10]; s.Gear.Damage = v[11]
+		if p.Dead { s.deathThink() } else { p.calcHeight(s.Time) }; landing:int64 = 0
+		if p.Z != p.Floor or p.MomZ != 0 { if p.moveZ() { landing = 1 } }
+		actual = [p.Z,p.MomZ,p.ViewHeight,p.ViewDelta,p.ViewZ,s.Gear.Damage,landing]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 12] { t.fail(format("player height {}, part {}: expected {}, got {}",row,i,v[i + 12],actual[i])); ret } }
+	}
+	t.expect(true,"3840 C camera and vertical steps match live/dead bobbing, step smoothing, gravity, clipping and strict hard-landing threshold")
+}
+
+fn testPlayerLandingSoundAndSave(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); p = s.Player
+	p.Z = 64 * engine.FracUnit; p.MomZ = -9 * engine.FracUnit; map = new engine.Automap(level,s.tables)
+	data,e = s.SaveGame("height fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"height fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	count:int64 = 0
+	for tick = 0; tick < 80; tick += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		first = s.TakeSounds(); second = loaded.Session.TakeSounds(); if len(first) != len(second) { t.fail("save/load changed landing sound timing"); ret }
+		for i = 0; i < len(first); i += 1
+		{
+			if first[i].Name != "OOF" or second[i].Name != "OOF" or first[i].Source != 0 or second[i].Source != 0 { t.fail("unexpected landing sound or spatial origin"); ret }; count += 1
+		}
+	}
+	t.expect(count == 1,"a hard fall emits one local landing grunt, including after save/load, without repeating on the floor")
+	first,e = s.SaveGame("height fixture",false,map); second,e = loaded.Session.SaveGame("height fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"landing camera recovery continues identically after saving in mid-air")
+	for speed = [-8 * engine.FracUnit,-8 * engine.FracUnit - 1]
+	{
+		s = new engine.Session(level,new engine.Tables); s.Player.Z = engine.FracUnit; s.Player.MomZ = speed; _ = s.Tick(new engine.TicInput); sounds = s.TakeSounds()
+		expected:int64 = 0; if speed < -8 * engine.FracUnit { expected = 1 }
+		t.expect(len(sounds) == expected,"landing grunts begin strictly below negative eight units per tick")
+	}
+}

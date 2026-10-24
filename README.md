@@ -56,6 +56,9 @@ ordinary doors and use permitted crossing triggers and teleporters. Players can
 telefrag occupied destinations; monsters can do so in the Icon of Sin arena.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
+Player step smoothing, landing recovery, live/dead camera bobbing and vertical
+clipping match 3,840 pinned C steps. Hard falls emit the original landing grunt
+at the vertical thinker phase; mid-air saves preserve its timing and recovery.
 World sprites, solid decorations, original object animations, pickups, keys and
 the original status bar are implemented. The face animates glances, weapon-pickup
 grins, directional damage, sustained firing, invulnerability and death using the
@@ -392,6 +395,7 @@ bash tools/check-automap-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh
+bash tools/check-player-height-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh

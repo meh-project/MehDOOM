@@ -17,7 +17,7 @@ fn testPlayerStateReference(t:test.Tester)
 	{
 		parts = strings.Split(row," "); if len(parts) != 14 { t.fail("invalid player-state reference row"); ret }; v = new([]int64)
 		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid player-state reference integer"); ret }; append(v,value) }
-		if v[3] == -1 { s = new engine.Session(level.CopyWorld(),tables); s.Commercial = v[0] != 0; _ = s.random.Restore(v[2],0); s.damagePlayer(damages[v[1]],0) }
+		if v[3] == -1 { s = new engine.Session(level.CopyWorld(),tables); testsupport.ReadyWeapon(s); s.Commercial = v[0] != 0; _ = s.random.Restore(v[2],0); s.damagePlayer(damages[v[1]],0) }
 		else
 		{
 			if v[1] == 12 and (v[3] == 2 or v[3] == 4 or v[3] == 6) { s.damagePlayer(10,0) }
@@ -57,6 +57,7 @@ fn testPlayerMovementAndAttackStates(t:test.Tester)
 fn testDeathInterruptsAttacks(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); input = new engine.TicInput; input.Fire = true
+	testsupport.ReadyWeapon(s)
 	_ = s.Tick(input); ammo = s.Gear.Ammo[0]; s.damagePlayer(130,0)
 	for i = 0; i < 50; i += 1 { _ = s.Tick(input) }
 	t.expect(s.Gear.Ammo[0] == ammo and s.WeaponY == 128 * engine.FracUnit,"dying during pistol wind-up interrupts the attack and leaves the weapon lowered")

@@ -63,6 +63,10 @@ Weapon sway uses the camera's cached bob at the original ready-action phase,
 retaining its fixed-point position through attacks, lowering and raising.
 These pose actions match 8,192 pinned C cases across all nine weapons; saves
 retain the pose and cached bob, with migration for earlier formats.
+Level entry raises the selected weapon from below the screen, retains its
+horizontal pose between campaign maps and plays the chainsaw startup sound.
+Setup and its first sixteen ticks match 1,836 pinned C samples; saving during
+the raise preserves its completion and first attack.
 World sprites, solid decorations, original object animations, pickups, keys and
 the original status bar are implemented. The face animates glances, weapon-pickup
 grins, directional damage, sustained firing, invulnerability and death using the

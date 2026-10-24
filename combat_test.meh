@@ -5,7 +5,7 @@
 fn combatRoom(t:test.Tester) engine.Session
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }
-	ret new engine.Session(level,new engine.Tables)
+	s = new engine.Session(level,new engine.Tables); testsupport.ReadyWeapon(s); ret s
 }
 fn testPistolCombat(t:test.Tester)
 {

@@ -35,6 +35,7 @@ fn testWeaponPoseReference(t:test.Tester)
 fn testWeaponPoseSimulationAndSaves(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); p = s.Player
+	testsupport.ReadyWeapon(s)
 	p.MomX = 4 * engine.FracUnit; s.Time = 7; _ = s.Tick(new engine.TicInput)
 	t.expect(p.Bob == 4 * engine.FracUnit and p.Bob != p.movementBob(),"weapon bob retains the camera phase's momentum before thinker friction")
 	x = s.WeaponX; y = s.WeaponY; input = new engine.TicInput; input.Fire = true; _ = s.Tick(input)
@@ -53,4 +54,45 @@ fn testWeaponPoseSimulationAndSaves(t:test.Tester)
 	legacy,e = testsupport.WithoutWeaponPose(data,level,"pose fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"pose fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	q = old.Session.Player; bob = q.movementBob(); angle = (128 * old.Session.Time) & 8191
 	t.expect(q.Bob == bob and old.Session.WeaponX == engine.FracUnit + engine.FixedMul(bob,s.tables.Sine[(angle + 2048) & 8191]) and old.Session.WeaponY == y + engine.FixedMul(bob,s.tables.Sine[angle & 4095]),"version-sixteen saves reconstruct their previous drawing-time sway")
+}
+
+fn testWeaponSetupReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_WEAPON_SETUP_REFERENCE"); if !ok { t.skip("run bash tools/check-weapon-pose-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 1836 { t.fail("incomplete weapon setup reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables; s:engine.Session; startup:int64 = 0
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 10 { t.fail("invalid weapon setup reference row"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid weapon setup reference integer"); ret }; append(v,value) }
+		if v[3] == 0
+		{
+			s = new engine.Session(level,tables); s.Gear.Weapon = v[0]; s.Gear.Ammo = [100,100,100,100]; for i = 1; i < 10; i += 1 { s.Gear.Weapons[i] = 1 }
+			s.Player.Bob = 4 * engine.FracUnit; s.attackHeld = v[2] == 1; s.WeaponX = (v[1] - 1) * 7 * engine.FracUnit
+			s.FlashState = s.Catalog.StateNames["S_PISTOLFLASH"]; _ = s.TakeSounds(); startup = 0; s.initWeapon()
+			if s.FlashState != 0 { t.fail("weapon setup retained a muzzle flash from the previous map"); ret }
+		}
+		else
+		{
+			s.Time = v[3] - 1; input = new engine.TicInput; input.Fire = v[2] == 1 or (v[2] == 2 and v[3] == 14) or (v[2] == 3 and v[3] == 16); _ = s.tickWeapon(input)
+		}
+		for event = s.TakeSounds() { if event.Name == "SAWUP" { startup += 1 } }; held:int64 = 0; if s.attackHeld { held = 1 }
+		actual = [s.WeaponX,s.WeaponY,s.WeaponState,s.WeaponTics,held,startup]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 4] { t.fail(format("weapon setup {}, part {}: expected {}, got {}",row,i,v[i + 4],actual[i])); ret } }
+	}
+	t.expect(true,"1836 C setup/tick samples match level-entry raising, retained horizontal coordinates, held/released fire and chainsaw startup across all nine weapons")
+}
+
+fn testWeaponRaiseSaveContinuation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables)
+	for tick = 0; tick < 5; tick += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(s.WeaponState == s.Catalog.StateNames["S_PISTOLUP"] and s.WeaponY == 92 * engine.FracUnit,"a new game raises the pistol six units per tick from its initial 122-unit position")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("raise fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"raise fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	input = new engine.TicInput; input.Fire = true
+	for tick = 0; tick < 40; tick += 1 { _ = s.Tick(input); _ = loaded.Session.Tick(input) }
+	first,e = s.SaveGame("raise fixture",false,map); if e != nil { t.fail(e.str()); ret }; second,e = loaded.Session.SaveGame("raise fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second) and s.Gear.Ammo[0] < 50,"saving during the initial raise preserves its completion and the first held-fire attack")
 }

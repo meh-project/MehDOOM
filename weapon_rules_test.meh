@@ -17,7 +17,7 @@ fn testAmmoPreferenceReference(t:test.Tester)
 	s = rulesSession(t); if s == nil { ret }; values = [0,1,2,3,40,41]
 	for n = 0; n < 4096; n += 1
 	{
-		s.Gear.Weapon = (n / 2) % 9 + 1; s.Gear.PendingWeapon = 0; s.Commercial = n % 2 != 0; s.initWeapon()
+		s.Gear.Weapon = (n / 2) % 9 + 1; s.Gear.PendingWeapon = 0; s.Commercial = n % 2 != 0; testsupport.ReadyWeapon(s)
 		for w = 0; w < 9; w += 1 { s.Gear.Weapons[w + 1] = 0; if ((n * 13 & 511) & (1 << w)) != 0 { s.Gear.Weapons[w + 1] = 1 } }
 		for i = 0; i < 4; i += 1 { s.Gear.Ammo[i] = values[(n / (i + 1) + i) % 6] }
 		ready = s.checkWeaponAmmo(); result:int64 = 0; if ready { result = 1 }; lower:int64 = 0; if s.WeaponState == engine.weaponInfo(s.Catalog,s.Gear.Weapon).Down { lower = 1 }

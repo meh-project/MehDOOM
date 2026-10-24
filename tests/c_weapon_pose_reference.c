@@ -2,6 +2,7 @@
 // ammunition; damage/projectile actions are omitted because they do not set pose.
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "../reference/chocolate-doom/src/m_fixed.c"
 #include "../reference/chocolate-doom/src/tables.c"
 #include "pose-enum.inc"
@@ -26,6 +27,7 @@ static struct { int upstate,downstate,readystate,atkstate; } weaponinfo[]={
 	{S_MISSILEUP,S_MISSILEDOWN,S_MISSILE,S_MISSILE1},{S_PLASMAUP,S_PLASMADOWN,S_PLASMA,S_PLASMA1},
 	{S_BFGUP,S_BFGDOWN,S_BFG,S_BFG1},{S_SAWUP,S_SAWDOWN,S_SAW,S_SAW1},{S_DSGUNUP,S_DSGUNDOWN,S_DSGUN,S_DSGUN1}};
 static int leveltime;
+static int startup_sounds;
 static void A_WeaponReady(player_t*,pspdef_t*);
 static void A_Lower(player_t*,pspdef_t*);
 static void A_Raise(player_t*,pspdef_t*);
@@ -34,10 +36,24 @@ static void P_SetPsprite(player_t*,int,statenum_t);
 static void P_SetMobjState(mobj_t *mo,int state) { mo->state=&states[state]; }
 static boolean P_CheckAmmo(player_t *p) { (void)p; return true; }
 static void P_NoiseAlert(mobj_t *a,mobj_t *b) { (void)a; (void)b; }
-static void S_StartSound(mobj_t *mo,int sound) { (void)mo; (void)sound; }
+static void S_StartSound(mobj_t *mo,int sound) { (void)mo; if(sound==sfx_sawup)startup_sounds++; }
 #include "pose-reference.inc"
-int main(void)
+static void setup_samples(void)
 {
+	for(int weapon=0;weapon<9;weapon++)for(int origin=0;origin<3;origin++)for(int mode=0;mode<4;mode++) {
+		mobj_t mo={.state=&states[S_PLAY]};player_t p={0};p.mo=&mo;p.readyweapon=weapon;p.pendingweapon=wp_nochange;p.health=100;p.bob=4*FRACUNIT;p.attackdown=mode==1;
+		p.psprites[0].sx=(origin-1)*7*FRACUNIT;p.psprites[1].state=&states[S_PISTOLFLASH];startup_sounds=0;leveltime=0;
+		P_SetupPsprites(&p);
+		for(int tick=0;tick<17;tick++) {
+			if(tick){leveltime=tick-1;p.cmd.buttons=(mode==1 || (mode==2 && tick==14) || (mode==3 && tick==16))?BT_ATTACK:0;P_MovePsprites(&p);}
+			pspdef_t *ps=&p.psprites[0];
+			printf("%d %d %d %d %d %d %ld %d %d %d\n",weapon+1,origin,mode,tick,ps->sx,ps->sy,ps->state-states,ps->tics,p.attackdown,startup_sounds);
+		}
+	}
+}
+int main(int argc,char **argv)
+{
+	if(argc>1 && !strcmp(argv[1],"setup")){setup_samples();return 0;}
 	fixed_t bobs[]={0,1,FRACUNIT/4,4*FRACUNIT,16*FRACUNIT,-16*FRACUNIT};
 	fixed_t heights[]={32*FRACUNIT,47*FRACUNIT+1,96*FRACUNIT,127*FRACUNIT,140*FRACUNIT};
 	for(int n=0;n<8192;n++) {

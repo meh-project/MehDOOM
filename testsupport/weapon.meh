@@ -1,0 +1,11 @@
+@mod testsupport
+@testinc engine
+
+// ReadyWeapon places an action-level fixture after the level-entry raise.
+// It leaves world time, random streams and thinker order untouched.
+fn ReadyWeapon(s:engine.Session)
+{
+	info = engine.weaponInfo(s.Catalog,s.Gear.Weapon)
+	s.WeaponState = info.Ready; s.WeaponTics = s.Catalog.States[info.Ready].Tics
+	s.WeaponX = engine.FracUnit; s.WeaponY = 32 * engine.FracUnit
+}

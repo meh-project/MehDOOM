@@ -267,7 +267,12 @@ class Preview
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
 		self.session.ConfigureGameFrom(self.skill,self.game.Commercial,previous)
-		if gear != nil { self.session.Gear = gear; if previous != nil { self.session.Player.Cheats = previous.Player.Cheats }; self.session.initWeapon() }
+		if gear != nil
+		{
+			self.session.Gear = gear
+			if previous != nil { self.session.Player.Cheats = previous.Player.Cheats; self.session.WeaponX = previous.WeaponX }
+			self.session.initWeapon()
+		}
 		self.session.ResetFace(); ret nil
 	}
 

@@ -104,3 +104,16 @@ fn testIWADTransitionRoutes(t:test.Tester)
 	}
 	t.expect(preview.session.Time == 0 and preview.WantsCapture(),"campaign transition ends on a fresh playable map with capture")
 }
+
+fn testCampaignWeaponEntry(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; previous = preview.session
+	previous.Gear.Weapon = 8; previous.Gear.Weapons[8] = 1; previous.WeaponX = -3 * engine.FracUnit; previous.FlashState = previous.Catalog.StateNames["S_PISTOLFLASH"]
+	gear = previous.Gear; gear.NextLevel(); level = previous.level.CopyWorld(); level.Name = "E1M2"
+	e = preview.startLevel(level,gear,true); if e != nil { t.fail(e.str()); ret }; s = preview.session
+	t.expect(s.Gear.Weapon == 8 and s.WeaponState == s.Catalog.StateNames["S_SAWUP"] and s.WeaponY == 122 * engine.FracUnit and s.WeaponX == previous.WeaponX,"campaign entry raises the carried chainsaw from below the view and retains its previous horizontal position")
+	count:int64 = 0; for event = s.TakeSounds() { if event.Name == "SAWUP" { count += 1 } }
+	t.expect(count == 1 and s.FlashState == 0,"campaign entry emits one chainsaw startup sound and clears the previous muzzle flash")
+	e = preview.startLevel(level.CopyWorld(),nil,false); if e != nil { t.fail(e.str()); ret }; s = preview.session
+	t.expect(s.Gear.Weapon == 2 and s.WeaponState == s.Catalog.StateNames["S_PISTOLUP"] and s.WeaponX == 0,"new games raise a fresh pistol with the reborn player's zero horizontal pose")
+}

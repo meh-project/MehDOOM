@@ -24,10 +24,11 @@ for my $index (0..$#states) {
 print $enums "};\n"; print $table "};\n";
 $text=source('reference/chocolate-doom/src/doom/p_pspr.c');
 open my $out,'>',"$directory/pose-reference.inc" or die $!;
-for my $name (qw(P_SetPsprite P_BringUpWeapon P_FireWeapon A_WeaponReady A_Lower A_Raise P_MovePsprites)) {
+for my $name (qw(P_SetPsprite P_BringUpWeapon P_FireWeapon A_WeaponReady A_Lower A_Raise P_MovePsprites P_SetupPsprites)) {
 	$text =~ /(void\s+\Q$name\E\s*\([^;{}]*\)\s*\{.*?\n\})/s or die "Missing $name\n"; print $out "$1\n";
 }
 PERL
 cc -O0 -fwrapv -I "$work" -I reference/chocolate-doom/src tests/c_weapon_pose_reference.c -o "$work/oracle"
 "$work/oracle" > "$work/samples.txt"
-MEHDOOM_WEAPON_POSE_REFERENCE="$work/samples.txt" mehc test -F weapon_pose_test.meh
+"$work/oracle" setup > "$work/setup.txt"
+MEHDOOM_WEAPON_POSE_REFERENCE="$work/samples.txt" MEHDOOM_WEAPON_SETUP_REFERENCE="$work/setup.txt" mehc test -F weapon_pose_test.meh

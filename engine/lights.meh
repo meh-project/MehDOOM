@@ -32,7 +32,7 @@ extend class Session
 		if kind == LightGlow { l.Direction = -1 }
 		if kind == LightFire { l.Minimum += 16; l.Timer = 4 }
 		world = self.level.Sectors[sector]; world.Special = 0; self.level.Sectors[sector] = world
-		append(self.lights,l); t = new SectorThinker; t.Kind = 3; t.Index = len(self.lights) - 1; append(self.thinkers,t)
+		append(self.lights,l); self.addSectorThinker(3,len(self.lights) - 1)
 	}
 	fn tickLight(index:int64) bool
 	{

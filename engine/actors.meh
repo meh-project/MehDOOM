@@ -40,6 +40,7 @@ extend class Session
 	fn spawnThings()
 	{
 		self.Actors = new([]Actor)
+		self.schedule = new([]Thinker); playerScheduled = false
 		self.totalKills = 0; self.totalItems = 0; self.totalSecrets = 0
 		for sector = self.level.Sectors { if sector.Special == 9 { self.totalSecrets += 1 } }
 		indices = self.spawnIndices(); next:int64 = 0
@@ -48,7 +49,11 @@ extend class Session
 			thing = self.level.Things[index]; typeID = self.Catalog.Numbers[thing.Type]
 			// Player bodies and immutable teleport destinations still consume
 			// their original P_SpawnMobj lastlook draw in map-thing order.
-			if thing.Type == 1 or (thing.Type == 14 and self.thingAllowed(thing)) { _ = self.random.Play(); continue }
+			if thing.Type == 1
+			{
+				_ = self.random.Play(); if !playerScheduled { self.scheduleThinker(ThinkPlayer,0); playerScheduled = true }; continue
+			}
+			if thing.Type == 14 and self.thingAllowed(thing) { _ = self.random.Play(); continue }
 			if next >= len(indices) or indices[next] != index { continue }; next += 1
 			actor = self.spawnActor(typeID - 1,thing.X,thing.Y,0)
 			actor.SpawnIndex = index + 1
@@ -57,6 +62,8 @@ extend class Session
 			if actor.Tics > 0 { actor.Tics = 1 + self.random.Play() % actor.Tics }
 		}
 		self.collision.Actors = self.Actors
+		if !playerScheduled { self.scheduleThinker(ThinkPlayer,0) }
+		for i = 0; i < len(self.thinkers); i += 1 { self.scheduleThinker(ThinkSector,i) }
 	}
 	fn spawnActor(typeID:int64, x:int64, y:int64, z:int64) Actor
 	{
@@ -70,58 +77,55 @@ extend class Session
 		actor.Floor = sector.Floor
 		if (kind.Flags & 256) != 0 { actor.Z = sector.Ceiling - kind.Height }; if z != 0 { actor.Z = z }
 		actor.State = kind.Spawn; state = self.Catalog.States[kind.Spawn]; actor.Tics = state.Tics
-		append(self.Actors,actor); ret actor
+		append(self.Actors,actor); self.scheduleThinker(ThinkActor,len(self.Actors) - 1); ret actor
 	}
-	fn tickActors() bool
+	fn tickActor(actor:Actor) bool
 	{
 		dirty = false
-		for actor = self.Actors
+		if actor.Removed { ret false }
+		missile = (actor.Flags & (0x10000 | 0x1000000)) != 0
+		if missile { self.tickMissile(actor); dirty = true; if actor.Removed { ret true } }
+		else if actor.MomX != 0 or actor.MomY != 0
 		{
-			if actor.Removed { continue }
-			missile = (actor.Flags & (0x10000 | 0x1000000)) != 0
-			if missile { self.tickMissile(actor); dirty = true; if actor.Removed { continue } }
-			else if actor.MomX != 0 or actor.MomY != 0
+			actor.MomX = clamp(actor.MomX,-30 * FracUnit,30 * FracUnit); actor.MomY = clamp(actor.MomY,-30 * FracUnit,30 * FracUnit)
+			dx = actor.MomX; dy = actor.MomY; moving = true
+			if absolute(dx) > 15 * FracUnit or absolute(dy) > 15 * FracUnit { moving = self.moveActor(actor,actor.X + dx / 2,actor.Y + dy / 2); dx -= dx / 2; dy -= dy / 2 }
+			if !moving or !self.moveActor(actor,actor.X + dx,actor.Y + dy) { actor.MomX = 0; actor.MomY = 0 }
+			actor.MomX = FixedMul(actor.MomX,0xe800); actor.MomY = FixedMul(actor.MomY,0xe800)
+			if absolute(actor.MomX) < 0x1000 { actor.MomX = 0 }; if absolute(actor.MomY) < 0x1000 { actor.MomY = 0 }; dirty = true
+		}
+		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
+		floor = sector.Floor; ceiling = sector.Ceiling
+		if (actor.Flags & 4) != 0
+		{
+			check = self.collision.CheckBody(actor.X,actor.Y,actor.Z,actor.Radius,actor.Height,-2); floor = check.Floor; ceiling = check.Ceiling
+		}
+		if !missile and actor.Z == actor.Floor { actor.Z = floor }; actor.Floor = floor
+		if (actor.Flags & 256) != 0 { actor.Z = sector.Ceiling - actor.Height }
+		else if !missile
+		{
+			actor.Z += actor.MomZ
+			if actor.Z <= floor { actor.Z = floor; actor.MomZ = 0 } else if (actor.Flags & 512) == 0 { actor.MomZ -= FracUnit }; if actor.MomZ != 0 { dirty = true }
+			if actor.Z + actor.Height > ceiling { actor.Z = ceiling - actor.Height; if actor.MomZ > 0 { actor.MomZ = 0 } }
+			if (actor.Flags & 0x4000) != 0 and actor.Alert
 			{
-				actor.MomX = clamp(actor.MomX,-30 * FracUnit,30 * FracUnit); actor.MomY = clamp(actor.MomY,-30 * FracUnit,30 * FracUnit)
-				dx = actor.MomX; dy = actor.MomY; moving = true
-				if absolute(dx) > 15 * FracUnit or absolute(dy) > 15 * FracUnit { moving = self.moveActor(actor,actor.X + dx / 2,actor.Y + dy / 2); dx -= dx / 2; dy -= dy / 2 }
-				if !moving or !self.moveActor(actor,actor.X + dx,actor.Y + dy) { actor.MomX = 0; actor.MomY = 0 }
-				actor.MomX = FixedMul(actor.MomX,0xe800); actor.MomY = FixedMul(actor.MomY,0xe800)
-				if absolute(actor.MomX) < 0x1000 { actor.MomX = 0 }; if absolute(actor.MomY) < 0x1000 { actor.MomY = 0 }; dirty = true
-			}
-			sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
-			floor = sector.Floor; ceiling = sector.Ceiling
-			if (actor.Flags & 4) != 0
-			{
-				check = self.collision.CheckBody(actor.X,actor.Y,actor.Z,actor.Radius,actor.Height,-2); floor = check.Floor; ceiling = check.Ceiling
-			}
-			if !missile and actor.Z == actor.Floor { actor.Z = floor }; actor.Floor = floor
-			if (actor.Flags & 256) != 0 { actor.Z = sector.Ceiling - actor.Height }
-			else if !missile
-			{
-				actor.Z += actor.MomZ
-				if actor.Z <= floor { actor.Z = floor; actor.MomZ = 0 } else if (actor.Flags & 512) == 0 { actor.MomZ -= FracUnit }; if actor.MomZ != 0 { dirty = true }
-				if actor.Z + actor.Height > ceiling { actor.Z = ceiling - actor.Height; if actor.MomZ > 0 { actor.MomZ = 0 } }
-				if (actor.Flags & 0x4000) != 0 and actor.Alert
+				target = self.targetInfo(actor.Target); difference = target.Z + actor.Height / 2 - actor.Z
+				if approxDistance(target.X - actor.X,target.Y - actor.Y) < 3 * absolute(difference)
 				{
-					target = self.targetInfo(actor.Target); difference = target.Z + actor.Height / 2 - actor.Z
-					if approxDistance(target.X - actor.X,target.Y - actor.Y) < 3 * absolute(difference)
-					{
-						if difference > 0 { actor.Z += 4 * FracUnit } else { actor.Z -= 4 * FracUnit }
-						actor.Z = clamp(actor.Z,sector.Floor,sector.Ceiling - actor.Height); dirty = true
-					}
+					if difference > 0 { actor.Z += 4 * FracUnit } else { actor.Z -= 4 * FracUnit }
+					actor.Z = clamp(actor.Z,sector.Floor,sector.Ceiling - actor.Height); dirty = true
 				}
 			}
-			if actor.Tics > 0
-			{
-				actor.Tics -= 1
-				if actor.Tics == 0 { self.setActorState(actor,self.Catalog.States[actor.State].Next); dirty = true }
-			}
-			else if actor.Tics == -1 and self.Skill == 5 and (actor.Flags & 0x400000) != 0
-			{
-				actor.MoveCount += 1
-				if actor.MoveCount >= 12 * 35 and (self.Time & 31) == 0 and self.random.Play() <= 4 { dirty = self.nightmareRespawn(actor) or dirty }
-			}
+		}
+		if actor.Tics > 0
+		{
+			actor.Tics -= 1
+			if actor.Tics == 0 { self.setActorState(actor,self.Catalog.States[actor.State].Next); dirty = true }
+		}
+		else if actor.Tics == -1 and self.Skill == 5 and (actor.Flags & 0x400000) != 0
+		{
+			actor.MoveCount += 1
+			if actor.MoveCount >= 12 * 35 and (self.Time & 31) == 0 and self.random.Play() <= 4 { dirty = self.nightmareRespawn(actor) or dirty }
 		}
 		ret dirty
 	}

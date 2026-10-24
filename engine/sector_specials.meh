@@ -29,7 +29,7 @@ extend class Session
 		neighbours = self.floorNeighbours(sector); door.Top = neighbours.Ceiling - 4 * FracUnit; if neighbours.Ceiling == 2147483647 { door.Top = self.level.Sectors[sector].Ceiling }
 		if opening { door.Kind = 4; door.Direction = 2; door.Timer = 5 * 60 * 35 }
 		append(self.doors,door); self.sectorDoor[sector] = len(self.doors)
-		t = new SectorThinker; t.Kind = 0; t.Index = len(self.doors) - 1; append(self.thinkers,t)
+		self.addSectorThinker(0,len(self.doors) - 1)
 		world = self.level.Sectors[sector]; world.Special = 0; self.level.Sectors[sector] = world
 	}
 	fn scrollWalls() bool

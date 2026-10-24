@@ -1,0 +1,67 @@
+@mod engine
+
+// Ordered, lazily removed thinkers translated from Chocolate Doom p_tick.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+const ThinkSector:int64 = 0
+const ThinkActor:int64 = 1
+const ThinkPlayer:int64 = 2
+struct Thinker { Kind:int64; Index:int64 }
+
+extend class Session
+{
+	fn scheduleThinker(kind:int64, index:int64)
+	{
+		t = new Thinker; t.Kind = kind; t.Index = index; append(self.schedule,t)
+	}
+	fn addSectorThinker(kind:int64, index:int64)
+	{
+		t = new SectorThinker; t.Kind = kind; t.Index = index; append(self.thinkers,t); self.scheduleThinker(ThinkSector,len(self.thinkers) - 1)
+	}
+	fn sectorThinkerAlive(index:int64) bool
+	{
+		t = self.thinkers[index]
+		if t.Kind == 0 { ret self.doors[t.Index] != nil }; if t.Kind == 1 { ret self.floors[t.Index] != nil }; if t.Kind == 2 { ret self.ceilings[t.Index] != nil }; ret true
+	}
+	fn runThinkers(input:TicInput) bool
+	{
+		dirty = false; read:int64 = 0; write:int64 = 0
+		// Read the live length: thinkers appended by an action get a turn in
+		// this same tick, including when the current thinker was the last one.
+		for read < len(self.schedule)
+		{
+			t = self.schedule[read]; read += 1
+			if t.Kind == ThinkActor and self.Actors[t.Index].Removed { continue }
+			if t.Kind == ThinkSector and !self.sectorThinkerAlive(t.Index) { continue }
+			self.schedule[write] = t; write += 1
+			if t.Kind == ThinkPlayer { dirty = self.tickPlayerBody(input) or dirty }
+			else if t.Kind == ThinkActor { dirty = self.tickActor(self.Actors[t.Index]) or dirty }
+			else
+			{
+				sector = self.thinkers[t.Index]
+				if sector.Kind == 0 { dirty = self.tickDoor(sector.Index) or dirty }
+				else if sector.Kind == 1 { dirty = self.tickFloor(sector.Index) or dirty }
+				else if sector.Kind == 2 { dirty = self.tickCeiling(sector.Index) or dirty }
+				else { dirty = self.tickLight(sector.Index) or dirty }
+			}
+		}
+		// Entries removed by their own action stay until their next turn;
+		// removed objects keep their stable IDs for outstanding relationships.
+		if write < len(self.schedule) { self.schedule = self.schedule[0:write] }; ret dirty
+	}
+	fn tickPlayerBody(input:TicInput) bool
+	{
+		check = self.collision.Check(self.Player.X,self.Player.Y,self.Player.Z); self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
+		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input); self.teleported = false; dirty = false
+		if oldx != self.Player.X or oldy != self.Player.Y
+		{
+			for i = 0; i < len(self.level.Lines); i += 1
+			{
+				if self.level.Lines[i].Special == 0 or self.collision.LineSide(i,oldx,oldy) == self.collision.LineSide(i,self.Player.X,self.Player.Y) { continue }
+				if self.collision.Intercept(i,oldx,oldy,self.Player.X - oldx,self.Player.Y - oldy) >= 0 { dirty = self.crossLine(i,self.collision.LineSide(i,oldx,oldy)) or dirty }
+				if self.Exit != 0 or self.teleported { break }
+			}
+		}
+		ret self.collectPickups() or dirty
+	}
+}

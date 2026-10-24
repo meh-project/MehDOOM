@@ -15,7 +15,7 @@ fn nightmareRoom(t:test.Tester) engine.Session
 fn restingCorpse(s:engine.Session) engine.Actor
 {
 	actor = s.Actors[0]; s.damageActor(actor,70,0)
-	for i = 0; i < 100; i += 1 { _ = s.tickActors() }; actor.MoveCount = 0; _ = s.TakeSounds(); ret actor
+	for i = 0; i < 100; i += 1 { _ = s.tickActor(actor) }; actor.MoveCount = 0; _ = s.TakeSounds(); ret actor
 }
 
 fn nightmareLoad(s:engine.Session, data:[]byte) engine.SavedGame,error
@@ -57,12 +57,12 @@ fn testNightmareRespawnOccupancy(t:test.Tester)
 fn testNightmareRespawnCadence(t:test.Tester)
 {
 	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.MoveCount = 418; _ = s.random.Restore(0,0)
-	s.Time = 0; _ = s.tickActors(); play,misc = s.random.State(); t.expect(corpse.MoveCount == 419 and play == 0 and !corpse.Removed,"resting corpses wait at least twelve seconds before consuming respawn randomness")
-	s.Time = 1; _ = s.tickActors(); play,misc = s.random.State(); t.expect(corpse.MoveCount == 420 and play == 0 and !corpse.Removed,"respawn trials only occur every 32 level ticks")
-	s.Time = 32; _ = s.tickActors(); play,misc = s.random.State(); t.expect(play == 1 and !corpse.Removed,"failed probability gate consumes exactly one gameplay random value")
+	s.Time = 0; _ = s.tickActor(corpse); play,misc = s.random.State(); t.expect(corpse.MoveCount == 419 and play == 0 and !corpse.Removed,"resting corpses wait at least twelve seconds before consuming respawn randomness")
+	s.Time = 1; _ = s.tickActor(corpse); play,misc = s.random.State(); t.expect(corpse.MoveCount == 420 and play == 0 and !corpse.Removed,"respawn trials only occur every 32 level ticks")
+	s.Time = 32; _ = s.tickActor(corpse); play,misc = s.random.State(); t.expect(play == 1 and !corpse.Removed,"failed probability gate consumes exactly one gameplay random value")
 	eligible = respawnRandomIndex()
-	_ = s.random.Restore(eligible,0); s.Time = 64; _ = s.tickActors(); t.expect(corpse.Removed,"eligible probability gate respawns a mature corpse")
-	s.ConfigureGame(4,false); corpse = restingCorpse(s); corpse.MoveCount = 1000; _ = s.random.Restore(eligible,0); s.Time = 64; _ = s.tickActors()
+	_ = s.random.Restore(eligible,0); s.Time = 64; _ = s.tickActor(corpse); t.expect(corpse.Removed,"eligible probability gate respawns a mature corpse")
+	s.ConfigureGame(4,false); corpse = restingCorpse(s); corpse.MoveCount = 1000; _ = s.random.Restore(eligible,0); s.Time = 64; _ = s.tickActor(corpse)
 	play,misc = s.random.State(); t.expect(!corpse.Removed and corpse.MoveCount == 1000 and play == eligible,"Ultra-Violence never runs Nightmare respawn trials")
 }
 
@@ -101,11 +101,12 @@ fn testLegacySpawnPointMigration(t:test.Tester)
 	// Version three predates player attacker, actor spawn and threshold fields.
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
 	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); playerEnd = r.at; candidate.loadWorld(r); count = r.Count(65536)
+	actorsStart = r.at; r.at += count * 28 * 8; candidate.loadSchedule(r); mapStart = r.at; r.at = actorsStart
 	for version = [3,4]
 	{
 		legacy = binary.Concat(data[0:playerEnd - 8],data[playerEnd:r.at]); legacy[8] = byte(version); at = r.at; fields:int64 = 26; if version == 4 { fields = 27 }
 		for i = 0; i < count; i += 1 { legacy = binary.Concat(legacy,data[at:at + fields * 8]); at += 28 * 8 }
-		legacy = binary.Concat(legacy,data[at:len(data) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+		legacy = binary.Concat(legacy,data[mapStart:len(data) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
 		loaded,e = nightmareLoad(s,legacy); if e != nil { t.fail(e.str()); ret }
 		t.expect(loaded.Session.Actors[0].SpawnIndex == 2 and loaded.Session.Actors[0].X == corpse.X and loaded.Session.Actors[0].Threshold == 0 and loaded.Session.Player.Attacker == 0,"older saves recover spawn links and default absent damage-state fields")
 		actor = loaded.Session.Actors[0]; t.expect(loaded.Session.nightmareRespawn(actor) and loaded.Session.Actors[len(loaded.Session.Actors) - 1].X == 128 * engine.FracUnit,"migrated corpse respawns at its original map location")

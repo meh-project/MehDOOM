@@ -20,12 +20,12 @@ fn testArchvileResurrection(t:test.Tester)
 {
 	s = monsterRoom(t); if s == nil { ret }
 	corpse = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); s.damageActor(corpse,70,-1); corpse.MomX = 0; corpse.MomY = 0
-	for i = 0; i < 100; i += 1 { _ = s.tickActors() }
+	for i = 0; i < 100; i += 1 { _ = s.tickActor(corpse) }
 	vile = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],180 * engine.FracUnit,0,0); vile.MoveDirection = 4; vile.Target = -1
 	s.vileChase(vile); kind = s.Catalog.Types[corpse.Type]
 	t.expect(corpse.Health == kind.Health and corpse.Height == kind.Height and (corpse.Flags & 0x100000) == 0,"arch-vile restores a nearby resting corpse to its original health, height and flags")
 	t.expect(vile.State == s.Catalog.StateNames["S_VILE_HEAL1"] and s.Gear.Kills == 1,"resurrection plays the heal sequence without erasing previous kills")
-	s.damageActor(corpse,70,-1); corpse.MomX = 0; corpse.MomY = 0; vile.Removed = true; for i = 0; i < 100; i += 1 { _ = s.tickActors() }
+	s.damageActor(corpse,70,-1); corpse.MomX = 0; corpse.MomY = 0; vile.Removed = true; for i = 0; i < 100; i += 1 { _ = s.tickActor(corpse) }
 	blocker = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],corpse.X,corpse.Y,0); vile.Removed = false; vile.MoveDirection = 4; s.vileChase(vile)
 	t.expect(corpse.Health <= 0,"solid occupants prevent corpse resurrection")
 }

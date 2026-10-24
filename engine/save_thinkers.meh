@@ -1,0 +1,33 @@
+@mod engine
+
+extend class Session
+{
+	fn saveSchedule(w:SaveWriter)
+	{
+		w.Int(len(self.schedule)); for t = self.schedule { w.Values([t.Kind,t.Index]) }
+	}
+	fn loadSchedule(r:SaveReader)
+	{
+		self.schedule = new([]Thinker)
+		if r.Version < 6
+		{
+			// Earlier MehDOOM saves used player/world/actor groups and cannot
+			// describe interleaving. Preserve that saved relative order.
+			self.scheduleThinker(ThinkPlayer,0)
+			for i = 0; i < len(self.thinkers); i += 1 { self.scheduleThinker(ThinkSector,i) }
+			for i = 0; i < len(self.Actors); i += 1 { self.scheduleThinker(ThinkActor,i) }; ret
+		}
+		count = r.Count(200000); seen = new(map[int64]bool)
+		if count > len(self.thinkers) + len(self.Actors) + 1 { r.Reject("too many scheduled thinkers") }
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			t = new Thinker; t.Kind = r.Range(0,2); size:int64 = 1
+			if t.Kind == ThinkSector { size = len(self.thinkers) }; if t.Kind == ThinkActor { size = len(self.Actors) }
+			if size == 0 { r.Reject("scheduled thinker references an empty collection"); break }; t.Index = r.Range(0,size - 1)
+			key = t.Kind * 200001 + t.Index; if seen[key] { r.Reject("duplicate scheduled thinker") }; seen[key] = true; append(self.schedule,t)
+		}
+		if !seen[ThinkPlayer * 200001] { r.Reject("missing player body thinker") }
+		for i = 0; i < len(self.thinkers) and r.Error == nil; i += 1 { if self.sectorThinkerAlive(i) and !seen[i] { r.Reject("active sector effect has no scheduled thinker") } }
+		for i = 0; i < len(self.Actors) and r.Error == nil; i += 1 { if !self.Actors[i].Removed and !seen[ThinkActor * 200001 + i] { r.Reject("active actor has no scheduled thinker") } }
+	}
+}

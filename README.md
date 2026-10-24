@@ -75,6 +75,11 @@ either side of the crosshair; revenants use the raised muzzle and mancubi use th
 original spreads. Solid scenery stops projectiles, barons and hell knights share
 projectile immunity, and missiles cross monster-blocking lines. Map and effect
 spawning consume the original lastlook random draws in object order.
+Actors, the player body and sector effects share one ordered thinker schedule.
+Runtime additions receive their same-tick turn and removals are deferred as in
+the original; 120 callback/removal permutations match the pinned C scheduler.
+Player thinking, power timers and floor hazards precede that schedule. New saves
+retain the complete interleaving; older saves retain their recorded group order.
 Arch-vile fire attacks and corpse resurrection, and the Icon of Sin's spawn cubes,
 monster creation, telefragging and death sequence are implemented. Their stable
 entity links and timers survive save/load. Invisible boss destinations stay hidden.
@@ -232,6 +237,7 @@ mehc test shortcuts_test.meh
 mehc test gamma_test.meh
 mehc test damage_mechanics_test.meh
 mehc test missile_mechanics_test.meh
+mehc test thinker_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh
@@ -269,6 +275,7 @@ bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-missile-reference.sh
+bash tools/check-thinker-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

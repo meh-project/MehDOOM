@@ -31,6 +31,7 @@ class Session
 	level:Map; collision:Collision; tables:Tables
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker
+	schedule:[]Thinker
 	ceilings:[]CeilingMotion; sectorCeiling:[]int64
 	lights:[]LightMotion; specialsReady:bool
 	random:Random
@@ -72,32 +73,13 @@ class Session
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
 		if self.Gear.Health > 0 { self.Player.Input(input, self.Time) }
-		else { input = new TicInput; self.deathThink() }
-		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
-		if self.Exit != 0 { self.Time += 1; ret true }
-		oldx = self.Player.X; oldy = self.Player.Y; self.Player.Move(input); self.teleported = false
-		if oldx != self.Player.X or oldy != self.Player.Y
-		{
-			for i = 0; i < len(self.level.Lines); i += 1
-			{
-				if self.level.Lines[i].Special == 0 or self.collision.LineSide(i, oldx, oldy) == self.collision.LineSide(i, self.Player.X, self.Player.Y) { continue }
-				if self.collision.Intercept(i, oldx, oldy, self.Player.X - oldx, self.Player.Y - oldy) >= 0 { dirty = self.crossLine(i, self.collision.LineSide(i, oldx, oldy)) or dirty }
-				if self.Exit != 0 or self.teleported { break }
-			}
-		}
-		for thinker = self.thinkers
-		{
-			if thinker.Kind == 0 { dirty = self.tickDoor(thinker.Index) or dirty }
-			else if thinker.Kind == 1 { dirty = self.tickFloor(thinker.Index) or dirty }
-			else if thinker.Kind == 2 { dirty = self.tickCeiling(thinker.Index) or dirty }
-			else if thinker.Kind == 3 { dirty = self.tickLight(thinker.Index) or dirty }
-		}
-		check = self.collision.Check(self.Player.X, self.Player.Y, self.Player.Z)
-		self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
-		dirty = self.tickWeapon(input) or dirty
-		dirty = self.tickActors() or dirty
-		dirty = self.collectPickups() or dirty
+		else { dirty = self.Gear.Damage > 0; input = new TicInput; self.deathThink() }
+		wasAlive = self.Gear.Health > 0
 		dirty = self.sectorEffects() or dirty
+		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
+		dirty = self.tickWeapon(input) or dirty
+		if wasAlive { dirty = self.Gear.Tick() or dirty }
+		dirty = self.runThinkers(input) or dirty
 		dirty = self.scrollWalls() or dirty
 		for i = 0; i < len(self.buttons); i += 1
 		{
@@ -212,7 +194,7 @@ class Session
 		door.Top = top - 4 * FracUnit; if kind == 3 { door.Top = self.level.Sectors[sector].Ceiling }
 		append(self.doors, door); self.sectorDoor[sector] = len(self.doors)
 		self.doorSound(door)
-		thinker = new SectorThinker; thinker.Kind = 0; thinker.Index = len(self.doors) - 1; append(self.thinkers, thinker)
+		self.addSectorThinker(0,len(self.doors) - 1)
 		ret true
 	}
 

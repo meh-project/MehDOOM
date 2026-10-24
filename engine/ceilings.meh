@@ -31,7 +31,7 @@ extend class Session
 			for line = self.sectorLines[sector] { other = self.otherSector(line,sector); if other >= 0 and self.level.Sectors[other].Ceiling > c.Top { c.Top = self.level.Sectors[other].Ceiling } }
 		}
 		append(self.ceilings,c); self.sectorCeiling[sector] = len(self.ceilings)
-		t = new SectorThinker; t.Kind = 2; t.Index = len(self.ceilings) - 1; append(self.thinkers,t); ret true
+		self.addSectorThinker(2,len(self.ceilings) - 1); ret true
 	}
 	fn stopCeilings(tag:int64, resume:bool) bool
 	{

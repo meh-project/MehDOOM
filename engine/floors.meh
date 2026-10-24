@@ -51,7 +51,7 @@ extend class Session
 	fn addFloor(motion:FloorMotion)
 	{
 		append(self.floors, motion); self.sectorFloor[motion.Sector] = len(self.floors)
-		thinker = new SectorThinker; thinker.Kind = 1; thinker.Index = len(self.floors) - 1; append(self.thinkers, thinker)
+		self.addSectorThinker(1,len(self.floors) - 1)
 	}
 
 	fn startFloor(sector:int64, line:Line, action:int64) bool

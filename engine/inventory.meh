@@ -27,11 +27,13 @@ class Inventory
 		self.Keys = bytes(6); self.Invulnerable = 0; self.Invisible = 0; self.Suit = 0; self.Infrared = 0; self.Map = false
 		self.Bonus = 0; self.Damage = 0; self.Kills = 0; self.Items = 0; self.Secrets = 0
 	}
-	fn Tick()
+	fn Tick() bool
 	{
+		dirty = self.Invulnerable > 0 or self.Invisible > 0 or self.Suit > 0 or self.Infrared > 0 or self.Bonus > 0 or self.Damage > 0
 		if self.Invulnerable > 0 { self.Invulnerable -= 1 }; if self.Invisible > 0 { self.Invisible -= 1 }
 		if self.Suit > 0 { self.Suit -= 1 }; if self.Infrared > 0 { self.Infrared -= 1 }
 		if self.Bonus > 0 { self.Bonus -= 1 }; if self.Damage > 0 { self.Damage -= 1 }
+		ret dirty
 	}
 }
 
@@ -39,8 +41,8 @@ extend class Session
 {
 	fn collectPickups() bool
 	{
-		dirty = self.Gear.Bonus > 0 or self.Gear.Damage > 0 or self.Gear.Invulnerable > 0 or self.Gear.Infrared > 0 or self.Gear.Suit > 0
-		if self.Gear.Health <= 0 { ret dirty }; self.Gear.Tick()
+		dirty = false
+		if self.Gear.Health <= 0 { ret dirty }
 		for actor = self.Actors
 		{
 			if actor.Removed or (actor.Flags & 1) == 0 { continue }

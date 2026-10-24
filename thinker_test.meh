@@ -1,0 +1,115 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn thinkerRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); ret s
+}
+
+fn scheduleCode(t:engine.Thinker) int64
+{
+	if t.Kind == engine.ThinkPlayer { ret 4 }; if t.Kind == engine.ThinkSector { ret 3 }; if t.Index == 2 { ret 5 }; ret t.Index + 1
+}
+
+fn testThinkerReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_THINKER_REFERENCE"); if !ok { t.skip("run bash tools/check-thinker-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 120 { t.fail("incomplete thinker order permutations"); ret }
+	for row = rows
+	{
+		values = new([]int64); for part = strings.Split(row," ") { n,ok = parseInt(part); if !ok { t.fail("malformed thinker reference integer"); ret }; append(values,n) }; if len(values) < 16 { t.fail("truncated thinker reference row"); ret }
+		s = thinkerRoom(t); if s == nil { ret }; s.Time = 1
+		for x = [-128,128] { a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],x * engine.FracUnit,128 * engine.FracUnit,0); a.State = s.Catalog.StateNames["S_TROO_PAIN"]; a.Tics = 1 }
+		item = s.spawnActor(s.Catalog.Numbers[2007] - 1,0,0,0); item.State = s.Catalog.StateNames["S_TROO_PAIN"]; item.Tics = 1; s.Catalog.Types[item.Type].PainSound = "OOF"
+		floor = new engine.FloorMotion; floor.Kind = engine.MotionFloor; floor.Direction = 1; floor.Speed = engine.FracUnit; s.addFloor(floor)
+		s.schedule = new([]engine.Thinker)
+		for i = 0; i < 5; i += 1
+		{
+			code = values[i]; if code == 4 { s.scheduleThinker(engine.ThinkPlayer,0) } else if code == 3 { s.scheduleThinker(engine.ThinkSector,0) } else { index = code - 1; if code == 5 { index = 2 }; s.scheduleThinker(engine.ThinkActor,index) }
+		}
+		_ = s.runThinkers(new engine.TicInput); trace = new([]int64)
+		for sound = s.TakeSounds() { code = sound.Source - 10000; if sound.Name == "PSTOP" { code = 3 }; if sound.Name == "ITEMUP" { code = 4 }; if sound.Name == "OOF" { code = 5 }; append(trace,code) }
+		at:int64 = 5; count = values[at]; at += 1; if count != len(trace) { t.fail("thinker callback count differs from pinned C: " + row); ret }
+		for i = 0; i < count; i += 1 { if trace[i] != values[at + i] { t.fail(format("thinker callback {} was {}, expected {}: {}",i,trace[i],values[at + i],row)); ret } }; at += count
+		for phase = 0; phase < 2; phase += 1
+		{
+			if phase == 1 { _ = s.runThinkers(new engine.TicInput) }; count = values[at]; at += 1
+			if count != len(s.schedule) { t.fail("lazy thinker removal count differs from pinned C: " + row); ret }
+			for i = 0; i < count; i += 1 { if scheduleCode(s.schedule[i]) != values[at + i] { t.fail("lazy thinker removal order differs from pinned C: " + row); ret } }; at += count
+		}
+		t.expect(at == len(values),"actor, sector and player callbacks and deferred removals match pinned C for this permutation")
+	}
+}
+
+fn testTailSpawnAndCompaction(t:test.Tester)
+{
+	s = thinkerRoom(t); if s == nil { ret }
+	removed = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],128 * engine.FracUnit,128 * engine.FracUnit,0); removed.Removed = true
+	parent = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],0,128 * engine.FracUnit,0); parent.State = s.Catalog.StateNames["S_BRAINEXPLODE2"]; parent.Tics = 1
+	state = s.Catalog.States[s.Catalog.StateNames["S_BRAINEXPLODE3"]]; state.Tics = 0; s.Catalog.States[s.Catalog.StateNames["S_BRAINEXPLODE3"]] = state; _ = s.random.Restore(0,0)
+	_ = s.runThinkers(new engine.TicInput); child = s.Actors[len(s.Actors) - 1]
+	t.expect(parent.Removed and len(s.Actors) == 3 and child.Tics == 4,"a tail thinker can spawn a child and remove itself while the child still receives its same-tick turn")
+	t.expect(len(s.schedule) == 3 and s.schedule[1].Index == parent.ID - 1 and s.schedule[2].Index == child.ID - 1,"compaction drops earlier removals while retaining self-removal until its next turn")
+	_ = s.runThinkers(new engine.TicInput); t.expect(len(s.schedule) == 2 and child.Tics == 3 and s.Actors[removed.ID - 1] == removed,"next turn drops the removed parent while keeping stable actor tombstones")
+}
+
+fn testPlayerThinkPhaseOrdering(t:test.Tester)
+{
+	s = thinkerRoom(t); if s == nil { ret }; s.Gear.Suit = 1; sector = s.level.Sectors[0]; sector.Special = 5; s.level.Sectors[0] = sector; _ = s.Tick(new engine.TicInput)
+	t.expect(s.Gear.Health == 100 and s.Gear.Suit == 0,"floor damage tests a one-tick suit before player power timers expire")
+	s = thinkerRoom(t); if s == nil { ret }; imp = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); imp.Target = -1; imp.State = s.Catalog.StateNames["S_TROO_ATK2"]; imp.Tics = 1
+	s.Catalog.Types[imp.Type].Melee = 0; _ = s.Tick(new engine.TicInput); missile = s.Actors[len(s.Actors) - 1]
+	t.expect(missile.Type == s.Catalog.TypeNames["MT_TROOPSHOT"] and missile.X < 118 * engine.FracUnit,"missiles spawned by monster thinkers move after their initial half-step in that same tick")
+	s = thinkerRoom(t); if s == nil { ret }; item = s.spawnActor(s.Catalog.Numbers[2007] - 1,0,0,0); _ = s.Tick(new engine.TicInput)
+	t.expect(item.Removed and s.Gear.Bonus == 6,"player-body pickups retain their full bonus timer after the earlier player-think timer phase")
+	s.Gear.Bonus = 1; _ = s.TakeSounds(); dirty = s.Tick(new engine.TicInput); t.expect(dirty and s.Gear.Bonus == 0,"the last palette-effect timer tick still requests a redraw")
+}
+
+fn testUnifiedScheduleSave(t:test.Tester)
+{
+	s = thinkerRoom(t); if s == nil { ret }; a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,128 * engine.FracUnit,0)
+	floor = new engine.FloorMotion; floor.Kind = engine.MotionFloor; floor.Direction = 1; floor.Speed = engine.FracUnit; floor.High = 16 * engine.FracUnit; s.addFloor(floor)
+	b = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,128 * engine.FracUnit,0); s.Gear.Invulnerable = 10000
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); t.expect(e == nil and binary.Equal(data,again),"mixed player, actor and sector thinker order round-trips exactly")
+	for i = 0; i < 200; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); t.expect(e == nil and binary.Equal(first,second),"interleaved actors and moving sectors continue identically after loading")
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); candidate.loadWorld(r); candidate.loadActors(r); at = r.at
+	for kind = [3,engine.ThinkActor]
+	{
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,at + 8,kind); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); invalid,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"save decoder rejects invalid or duplicate scheduled thinker references")
+	}
+	// Version five has identical entity records but no mixed thinker schedule.
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(s.level.CopyWorld(),s.tables); candidate.loadPlayer(r); candidate.loadWorld(r); candidate.loadActors(r); start = r.at; candidate.loadSchedule(r)
+	legacy = binary.Concat(data[0:start],data[r.at:len(data) - 4]); legacy[8] = 5; w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); migrated,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(migrated.Session.schedule[0].Kind == engine.ThinkPlayer and migrated.Session.schedule[1].Kind == engine.ThinkSector and migrated.Session.schedule[2].Kind == engine.ThinkActor,"version-five saves retain their previous player/world/actor grouping when no interleaving was recorded")
+}
+
+fn testMapBodyPlacement(t:test.Tester)
+{
+	for monsterFirst = [false,true]
+	{
+		level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; start = level.Things[0]; monster = new engine.Thing; monster.Type = 3001; monster.Flags = 7; monster.X = 48 * engine.FracUnit
+		level.Things = [start,monster]; if monsterFirst { level.Things = [monster,start] }
+		s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); imp = s.Actors[0]; imp.Target = -1; imp.State = s.Catalog.StateNames["S_TROO_ATK2"]; imp.Tics = 1; _ = s.random.Restore(0,0)
+		_ = s.Tick(new engine.TicInput); moved = s.Player.X < 0
+		t.expect(s.Gear.Health < 100 and s.Player.MomX < 0 and moved == monsterFirst,"map THINGS order determines whether melee knockback moves the player body in this tick or the next")
+	}
+}
+
+fn testActorStartedSectorThinker(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; world = level.Sectors[1]; world.Tag = 666; level.Sectors[1] = world
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,true); keen = s.spawnActor(s.Catalog.TypeNames["MT_KEEN"],-128 * engine.FracUnit,128 * engine.FracUnit,0)
+	keen.Health = 0; keen.State = s.Catalog.StateNames["S_COMMKEEN10"]; keen.Tics = 1; _ = s.Tick(new engine.TicInput)
+	t.expect(len(s.doors) == 1 and level.Sectors[1].Ceiling == 2 * engine.FracUnit,"a sector thinker created by the last actor starts moving in the same tick")
+}

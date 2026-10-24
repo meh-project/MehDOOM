@@ -1,0 +1,110 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn vileRows(name:string, count:int64) []string,error
+{
+	path,ok = os.Getenv(name); if !ok { ret new([]string),nil }; data,e = os.Readfile(path); if e != nil { ret new([]string),e }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != count { ret new([]string),error("incomplete monster reference samples") }; ret rows,nil
+}
+fn vileValues(row:string, count:int64) []int64,error
+{
+	parts = strings.Split(row," "); values = new([]int64); if len(parts) != count { ret values,error("invalid monster reference columns") }
+	for part = parts { value,ok = parseInt(part); if !ok { ret values,error("invalid monster reference integer") }; append(values,value) }; ret values,nil
+}
+fn vileRoom(t:test.Tester) engine.Map
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "MAP01"
+	level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+	for i = 0; i < 16; i += 1 { append(level.Blocks,[0,1,2,3]) }; ret level
+}
+
+fn testVileResurrectionReference(t:test.Tester)
+{
+	rows,e = vileRows("MEHDOOM_VILE_REFERENCE",4096); if e != nil { t.fail(e.str()); ret }; if len(rows) == 0 { t.skip("run bash tools/check-vile-reference.sh"); ret }
+	level = vileRoom(t); if level == nil { ret }; tables = new engine.Tables; starts = [-128,-32,120,240]; offsets = [-68,-41,-40,-1,0,1,40,41,68]
+	names = ["MT_TROOP","MT_SHADOWS","MT_BRUISER","MT_FATSO","MT_SKULL"]; xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
+	raisedCount:int64 = 0; ghosts:int64 = 0; lowCeilings:int64 = 0; shadows:int64 = 0; failedStops:int64 = 0
+	for row = rows
+	{
+		v,e = vileValues(row,39); if e != nil { t.fail(e.str()); ret }; n = v[0]; sector = level.Sectors[0]; sector.Ceiling = 128 * engine.FracUnit
+		if n / 23 % 3 == 0 { sector.Ceiling = 16 * engine.FracUnit }; if n / 23 % 3 == 1 { sector.Ceiling = 32 * engine.FracUnit }; level.Sectors[0] = sector
+		s = new engine.Session(level,tables); s.Commercial = true; s.Player.X = -192 * engine.FracUnit; s.Player.Y = -192 * engine.FracUnit
+		a = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],starts[n / 9 % 4] * engine.FracUnit,32 * engine.FracUnit,0); a.MoveDirection = n % 9; if n / 31 % 2 != 0 { a.Radius = 0 }; a.Flags = a.Flags | 32; a.Ambush = true; a.Target = -1
+		direction = a.MoveDirection; if direction == 8 { direction = 0 }; speed = s.Catalog.Types[a.Type].Speed; x = a.X + speed * xspeed[direction]; y = a.Y + speed * yspeed[direction]
+		for i = 0; i < 3; i += 1
+		{
+			c = s.spawnActor(s.Catalog.TypeNames[names[(n / 7 + i) % 5]],x + offsets[(n / (i + 1) + i) % 9] * engine.FracUnit,y + offsets[(n / (i + 2) + i * 2) % 9] * engine.FracUnit,0)
+			c.Flags = (c.Flags & ~(2 | 4 | 0x4000 | 0x1000000 | 512)) | 0x100000 | 0x400; c.Height /= 4; c.Health = -10; c.Tics = -1; if n / (i + 4) % 7 == 0 { c.Tics = 3 }; c.Target = -1
+			c.Z = 0; if n / 29 % 2 != 0 { c.Z = 64 * engine.FracUnit }; c.MomX = (i + 1) * engine.FracUnit; c.MomY = -(i + 1) * engine.FracUnit; c.MomZ = (n % 3 - 1) * engine.FracUnit
+			if n / (i + 3) % 5 == 0 { c.Radius = 0; c.Height = 0 }; if n / (i + 5) % 11 == 0 { c.Flags = c.Flags | 16 }
+		}
+		bx = s.Actors[1].X; by = s.Actors[1].Y; if n / 19 % 3 == 0 { bx = -192 * engine.FracUnit; by = 192 * engine.FracUnit }; _ = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],bx,by,0)
+		_ = s.random.Restore(n % 256,0); _ = s.tryVileRaise(a); raised:int64 = 0; for i = 1; i < 4; i += 1 { if s.Actors[i].Health > 0 { raised = s.Actors[i].ID } }
+		play,misc = s.random.State(); sounds = s.TakeSounds(); origin:int64 = 0
+		if raised > 0 { raisedCount += 1; c = s.Actors[raised - 1]; if c.Height == 0 { ghosts += 1 }; if c.Height > sector.Ceiling { lowCeilings += 1 } }
+		if play != n % 256 { shadows += 1 }
+		for i = 1; i < 4; i += 1 { c = s.Actors[i]; if c.Health <= 0 and c.MomX == 0 { failedStops += 1 } }
+		if len(sounds) > 1 { t.fail("resurrection emitted multiple sounds"); ret }; if len(sounds) == 1 { if sounds[0].Name != "SLOP" { t.fail("unexpected resurrection sound"); ret }; origin = sounds[0].Source - 10000 }
+		actual = [raised,a.Angle,a.Flags,a.Target,play,origin,a.State,a.Tics]
+		for i = 1; i < 4; i += 1 { c = s.Actors[i]; for value = [c.Height,c.Radius,c.Health,c.Flags,c.State,c.Tics,c.Target,c.MomX,c.MomY,c.MomZ] { append(actual,value) } }
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 1] { t.fail(format("resurrection {}, part {}: expected {}, got {}",n,i,v[i + 1],actual[i])); ret } }
+	}
+	t.expect(true,"4096 C resurrection searches match live block order, eligibility, raw collisions, low ceilings, ghost dimensions, facing/random draws, state entry and failed-attempt momentum")
+	t.expect(raisedCount > 0 and ghosts > 0 and lowCeilings > 0 and shadows > 0 and failedStops > 0,"reference fixtures exercise successful, ghost, low-ceiling, shadow-facing and blocked resurrection paths")
+}
+
+fn testMonsterMeleeReference(t:test.Tester)
+{
+	rows,e = vileRows("MEHDOOM_MONSTER_MELEE_REFERENCE",4096); if e != nil { t.fail(e.str()); ret }; if len(rows) == 0 { t.skip("run bash tools/check-vile-reference.sh"); ret }
+	level = vileRoom(t); if level == nil { ret }; tables = new engine.Tables; names = ["MT_PLAYER","MT_TROOP","MT_SHADOWS","MT_FATSO","MT_SPIDER"]
+	for row = rows
+	{
+		v,e = vileValues(row,2); if e != nil { t.fail(e.str()); ret }; n = v[0]; s = new engine.Session(level,tables)
+		a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); kind = s.Catalog.Types[s.Catalog.TypeNames[names[n % 5]]]; range = 44 * engine.FracUnit + kind.Radius
+		distances = [0,range - 1,range,range + 1,range - 8 * engine.FracUnit]; x = distances[n / 5 % 5]; y = (n / 25 % 3) * 8 * engine.FracUnit; if (n & 1) != 0 { x = -x }
+		radius = 2 * kind.Radius; if n / 7 % 2 != 0 { radius = 0 }; height = kind.Height; if n / 11 % 2 != 0 { height = 0 }; health:int64 = 100; if n / 13 % 3 == 0 { health = -10 }; if n / 13 % 3 == 1 { health = 0 }
+		if n % 5 == 0 { s.Player.X = x; s.Player.Y = y; s.Player.Radius = radius; s.Player.Height = height; s.Gear.Health = health; a.Target = -1 }
+		else { target = s.spawnActor(s.Catalog.TypeNames[names[n % 5]],x,y,0); target.Radius = radius; target.Height = height; target.Health = health; a.Target = target.ID }
+		if n % 11 == 0 { a.Target = 0 }; level.Reject = bytes(1); if n / 17 % 3 == 0 { level.Reject[0] = 1 }
+		allowed:int64 = 0; if s.meleeRange(a) { allowed = 1 }; if allowed != v[1] { t.fail(format("monster melee {}: expected {}, got {}",n,v[1],allowed)); ret }
+	}
+	t.expect(true,"4096 C melee decisions match original species radii despite changed body dimensions, strict distance boundaries, sight rejection and dead or absent targets")
+}
+
+fn vileCorpse(s:engine.Session, x:int64, ghost:bool) engine.Actor
+{
+	c = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],x,32 * engine.FracUnit,0); c.State = s.Catalog.StateNames["S_TROO_DIE5"]; c.Tics = -1; c.Health = -10
+	c.Flags = (c.Flags & ~6) | 0x100000 | 0x400; c.Height /= 4; c.Target = -1
+	if ghost { c.Radius = 0; c.Height = 0; c.State = s.Catalog.StateNames["S_GIBS"] }; ret c
+}
+
+fn testVileLiveOrderAndLowCeiling(t:test.Tester)
+{
+	level = vileRoom(t); if level == nil { ret }; sector = level.Sectors[0]; sector.Ceiling = 16 * engine.FracUnit; level.Sectors[0] = sector
+	s = new engine.Session(level,new engine.Tables); s.Commercial = true; s.Player.X = -192 * engine.FracUnit; s.Player.Y = -192 * engine.FracUnit
+	first = vileCorpse(s,100 * engine.FracUnit,false); second = vileCorpse(s,first.X,false); a = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],152 * engine.FracUnit,first.Y,0); a.MoveDirection = 4
+	raised = s.tryVileRaise(a)
+	t.expect(raised and first.Health <= 0 and second.Health == 60,"an arch-vile raises the first eligible corpse in the live block list rather than allocation order")
+	t.expect(second.Height == 56 * engine.FracUnit and second.Height > sector.Ceiling,"resurrection uses the original raw position check without imposing walking height limits")
+}
+
+fn testGhostResurrectionSave(t:test.Tester)
+{
+	level = vileRoom(t); if level == nil { ret }; s = new engine.Session(level,new engine.Tables); s.Commercial = true; s.Gear.Invulnerable = 10000; s.Player.X = -192 * engine.FracUnit; s.Player.Y = -192 * engine.FracUnit
+	c = vileCorpse(s,0,true); a = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],52 * engine.FracUnit,c.Y,0); a.MoveDirection = 4; a.Target = -1
+	t.expect(s.tryVileRaise(a) and c.Health == 60 and c.Height == 0 and c.Radius == 0 and (c.Flags & 6) == 6,"a crushed corpse resurrects with original ghost dimensions and restored combat flags")
+	attacker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-60 * engine.FracUnit,c.Y,0); attacker.Target = c.ID
+	t.expect(s.meleeRange(attacker),"melee reach against a ghost still includes its species' original radius")
+	c.X = 250 * engine.FracUnit; c.MomX = 10 * engine.FracUnit; s.linkActor(c); s.moveActorXY(c)
+	t.expect(c.X == 260 * engine.FracUnit,"the resurrected zero-radius monster preserves the original ability to cross a wall")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("ghost fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"ghost fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Actors[c.ID - 1].Radius == 0 and loaded.Session.Actors[c.ID - 1].Height == 0,"save/load retains a resurrected ghost's dimensions and stable entity identity")
+	for tick = 0; tick < 100; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("ghost fixture",false,map); if e != nil { t.fail(e.str()); ret }; second,e = loaded.Session.SaveGame("ghost fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"ghost movement, resurrection states, combat and caster relationships continue identically after loading")
+}

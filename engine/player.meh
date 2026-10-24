@@ -84,7 +84,7 @@ class Player
 		{
 			self.collision.contacts.Clear()
 			level = self.collision.level; sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(x,y))]
-			check = new MoveCheck; check.Fits = true; check.Floor = sector.Floor; check.Dropoff = sector.Floor; check.Ceiling = sector.Ceiling; ret check
+			check = new MoveCheck; check.Fits = true; check.PositionOK = true; check.Floor = sector.Floor; check.Dropoff = sector.Floor; check.Ceiling = sector.Ceiling; ret check
 		}
 		if moving { ret self.collision.CheckMove(x,y,self.Z,self.Radius,self.Height,0) }; ret self.collision.CheckBody(x,y,self.Z,self.Radius,self.Height,0)
 	}

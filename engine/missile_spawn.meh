@@ -56,7 +56,7 @@ extend class Session
 		if (actor.Flags & 0x1000) != 0
 		{
 			sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]
-			blocked.Fits = true; blocked.Floor = sector.Floor; blocked.Dropoff = sector.Floor; blocked.Ceiling = sector.Ceiling; ret blocked
+			blocked.Fits = true; blocked.PositionOK = true; blocked.Floor = sector.Floor; blocked.Dropoff = sector.Floor; blocked.Ceiling = sector.Ceiling; ret blocked
 		}
 		if self.level.BlockWidth > 0 and self.level.BlockHeight > 0
 		{

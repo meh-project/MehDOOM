@@ -16,8 +16,8 @@ extend class Session
 	}
 	fn faceTarget(actor:Actor)
 	{
-		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }
-		actor.Ambush = false
+		if actor.Target == 0 { ret }; target = self.targetInfo(actor.Target)
+		actor.Ambush = false; actor.Flags = actor.Flags & ~32
 		actor.Angle = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y)
 		if target.Shadow { actor.Angle = Angle(actor.Angle + (self.random.Sub() << 21)) }
 	}
@@ -27,8 +27,10 @@ extend class Session
 	}
 	fn meleeRange(actor:Actor) bool
 	{
-		target = self.targetInfo(actor.Target)
-		ret target.Health > 0 and approxDistance(target.X - actor.X,target.Y - actor.Y) < 44 * FracUnit + target.Radius and self.seesTarget(actor)
+		if actor.Target == 0 { ret false }; target = self.targetInfo(actor.Target); radius = PlayerRadius
+		if actor.Target > 0 { radius = self.Catalog.Types[self.Actors[actor.Target - 1].Type].Radius }
+		if approxDistance(Fixed(target.X - actor.X),Fixed(target.Y - actor.Y)) >= 44 * FracUnit + radius { ret false }
+		ret self.visibility.Check(self.targetInfo(actor.ID),target)
 	}
 	fn hurtTarget(actor:Actor, damage:int64)
 	{

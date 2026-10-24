@@ -14,7 +14,8 @@ struct CollisionLine
 }
 
 struct Opening { Bottom:int64; Top:int64; Low:int64 }
-struct MoveCheck { Fits:bool; FloatOK:bool; Floor:int64; Ceiling:int64; Dropoff:int64; Specials:[]int64; CeilingLine:int64 }
+// PositionOK precedes the height/step restrictions applied by P_TryMove.
+struct MoveCheck { Fits:bool; PositionOK:bool; FloatOK:bool; Floor:int64; Ceiling:int64; Dropoff:int64; Specials:[]int64; CeilingLine:int64 }
 
 // Collision reuses the map block grid and stable line indices for player checks.
 class Collision
@@ -164,9 +165,10 @@ class Collision
 				}
 			}
 		}
+		result.PositionOK = true
 		result.FloatOK = result.Ceiling - result.Floor >= height
 		result.Fits = result.FloatOK and result.Ceiling - z >= height and result.Floor - z <= 24 * FracUnit
-		if things and !self.walking and self.actorBlocks(x,y,radius,ignore) { result.Fits = false; result.FloatOK = false }
+		if things and !self.walking and self.actorBlocks(x,y,radius,ignore) { result.Fits = false; result.PositionOK = false; result.FloatOK = false }
 		ret result
 	}
 	fn CheckProjectile(x:int64, y:int64, z:int64, radius:int64, height:int64, missile:bool) MoveCheck

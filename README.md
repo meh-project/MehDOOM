@@ -190,6 +190,10 @@ retain the complete interleaving; older saves retain their recorded group order.
 Arch-vile fire attacks and corpse resurrection, and the Icon of Sin's spawn cubes,
 monster creation, telefragging and death sequence are implemented. Their stable
 entity links and timers survive save/load. Invisible boss destinations stay hidden.
+Arch-vile corpse selection, raw position checks, resurrection states and shadow
+facing match 4,096 C searches, including crushed ghost monsters and low ceilings.
+Monster melee uses original species radii and matches 4,096 C decisions even
+when body dimensions change; resurrected ghosts retain exact save continuation.
 Nightmare uses faster demon states and fireballs, immediate initial monster
 reactions and delayed random corpse respawns at their original map positions.
 Occupied respawn points retry later. Spawn points and respawn counters survive
@@ -419,6 +423,7 @@ bash tools/check-pickup-reference.sh
 bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
+bash tools/check-vile-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh
 bash tools/check-use-reference.sh

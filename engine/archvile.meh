@@ -7,25 +7,39 @@ extend class Session
 {
 	fn vileChase(actor:Actor)
 	{
-		if actor.MoveDirection < 8
+		if !self.tryVileRaise(actor) { self.chaseActor(actor) }
+	}
+	fn tryVileRaise(actor:Actor) bool
+	{
+		if actor.MoveDirection >= 8 { ret false }
+		xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
+		speed = self.Catalog.Types[actor.Type].Speed; x = Fixed(actor.X + speed * xspeed[actor.MoveDirection]); y = Fixed(actor.Y + speed * yspeed[actor.MoveDirection])
+		if self.level.BlockWidth > 0 and self.level.BlockHeight > 0
 		{
-			xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
-			speed = self.Catalog.Types[actor.Type].Speed; x = actor.X + speed * xspeed[actor.MoveDirection]; y = actor.Y + speed * yspeed[actor.MoveDirection]
-			for corpse = self.Actors
-			{
-				kind = self.Catalog.Types[corpse.Type]
-				if corpse.Removed or (corpse.Flags & 0x100000) == 0 or corpse.Tics != -1 or kind.Raise == 0 { continue }
-				range = kind.Radius + actor.Radius; if absolute(corpse.X - x) > range or absolute(corpse.Y - y) > range { continue }
-				corpse.MomX = 0; corpse.MomY = 0; height = corpse.Height * 4
-				check = self.collision.CheckBody(corpse.X,corpse.Y,corpse.Z,corpse.Radius,height,corpse.ID)
-				if !check.Fits { continue }
-				if self.PlayerAlive() and absolute(corpse.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(corpse.Y - self.Player.Y) < corpse.Radius + PlayerRadius { continue }
-				actor.Angle = self.tables.PointAngle(actor.X,actor.Y,corpse.X,corpse.Y); self.setActorState(actor,self.Catalog.StateNames["S_VILE_HEAL1"])
-				self.actorSound(corpse,"SLOP"); self.setActorState(corpse,kind.Raise)
-				corpse.Height = height; corpse.Flags = kind.Flags; corpse.Health = kind.Health; corpse.Target = 0; corpse.Alert = false; ret
-			}
+			// The original next-step search expands by twice MAXRADIUS.
+			self.syncBlockLinks(); cursor = new SectorCursor(positionBlockBox(self.level,x,y,32 * FracUnit),self.collision.blocks)
+			for id = cursor.Next(); id != 0; id = cursor.Next() { if id > 0 and self.raiseVileCandidate(actor,self.Actors[id - 1],x,y) { ret true } }; ret false
 		}
-		self.chaseActor(actor)
+		for corpse = self.Actors { if self.raiseVileCandidate(actor,corpse,x,y) { ret true } }; ret false
+	}
+	fn raiseVileCandidate(actor:Actor, corpse:Actor, x:int64, y:int64) bool
+	{
+		kind = self.Catalog.Types[corpse.Type]
+		if corpse.Removed or (corpse.Flags & 0x100000) == 0 or corpse.Tics != -1 or kind.Raise == 0 { ret false }
+		range = kind.Radius + self.Catalog.Types[self.Catalog.TypeNames["MT_VILE"]].Radius
+		if absolute(Fixed(corpse.X - x)) > range or absolute(Fixed(corpse.Y - y)) > range { ret false }
+		corpse.MomX = 0; corpse.MomY = 0; corpse.Height = Fixed(corpse.Height << 2)
+		clear = true
+		if (corpse.Flags & 0x1000) == 0
+		{
+			_ = self.basePositionCheck(corpse.X,corpse.Y); clear = self.positionThingsFit(corpse.ID,corpse.X,corpse.Y,corpse.Radius)
+			if clear { check = self.collision.CheckGeometry(corpse.X,corpse.Y,corpse.Z,corpse.Radius,corpse.Height,corpse.ID,false); clear = check.PositionOK }
+		}
+		corpse.Height >>= 2; if !clear { ret false }
+		target = actor.Target; actor.Target = corpse.ID; self.faceTarget(actor); actor.Target = target
+		self.setActorState(actor,self.Catalog.StateNames["S_VILE_HEAL1"]); self.actorSound(corpse,"SLOP"); self.setActorState(corpse,kind.Raise)
+		corpse.Height = Fixed(corpse.Height << 2); corpse.Flags = kind.Flags; corpse.Ambush = (kind.Flags & 32) != 0
+		corpse.Health = kind.Health; corpse.Target = 0; corpse.Alert = false; ret true
 	}
 	fn vileTarget(actor:Actor)
 	{

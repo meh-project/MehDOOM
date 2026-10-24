@@ -1,0 +1,95 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+fn testSightPortalReference(t:test.Tester) { sightReference(t,"MEHDOOM_SIGHT_REFERENCE",1) }
+fn testSightRoomReference(t:test.Tester) { sightReference(t,"MEHDOOM_SIGHT_ROOM_REFERENCE",0) }
+fn testSightCorridorReference(t:test.Tester) { sightReference(t,"MEHDOOM_SIGHT_CORRIDOR_REFERENCE",2) }
+
+fn sightReference(t:test.Tester, variable:string, layout:int64)
+{
+	path,ok = os.Getenv(variable); if !ok { t.skip("run bash tools/check-sight-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete sight reference samples"); ret }
+	portal = layout != 0; corridor = layout == 2
+	level,resources,e = testsupport.Room(); if portal { level,resources,e = testsupport.PortalRoom(false) }; if e != nil { t.fail(e.str()); ret }; if corridor { sightCorridor(level) }
+	level.Reject = bytes((len(level.Sectors) * len(level.Sectors) + 7) / 8); visibility = new engine.Sight(level,new engine.Collision(level)); first = new engine.TargetInfo; second = new engine.TargetInfo; dx = [0,0,64,-64,32,-32]; dy = [64,-64,0,0,16,16]
+	for n = 0; n < 8192; n += 1
+	{
+		if portal { sector = level.Sectors[1]; sector.Floor = n / 7 % 5 * 32 * engine.FracUnit; sector.Ceiling = n / 11 % 5 * 32 * engine.FracUnit; level.Sectors[1] = sector; portalLine:int64 = 6; if corridor { portalLine = 8 }; line = level.Lines[portalLine]; line.Flags = 0; if n / 29 % 4 != 0 { line.Flags = 4 }; level.Lines[portalLine] = line }
+		level.Reject[0] = byte(n / 31 % 16)
+		if corridor { sector = level.Sectors[2]; sector.Floor = n / 37 % 5 * 24 * engine.FracUnit; sector.Ceiling = n / 41 % 5 * 32 * engine.FracUnit; level.Sectors[2] = sector; line = level.Lines[9]; line.Flags = 0; if n / 43 % 4 != 0 { line.Flags = 4 }; level.Lines[9] = line; level.Reject[0] = byte(n / 31 % 256); level.Reject[1] = byte(n / 47 % 2) }
+		first.X = (n % 9 - 4) * 48 * engine.FracUnit; first.Y = (n / 9 % 9 - 4) * 48 * engine.FracUnit; first.Z = (n / 13 % 7 - 2) * 32 * engine.FracUnit; first.Height = (n / 17 % 4 + 1) * 16 * engine.FracUnit
+		second.X = (n * 7 % 9 - 4) * 48 * engine.FracUnit; second.Y = (n / 5 * 11 % 9 - 4) * 48 * engine.FracUnit; second.Z = (n / 19 % 7 - 2) * 32 * engine.FracUnit; second.Height = n / 23 % 5 * 16 * engine.FracUnit
+		if n % 4 == 1 { first.X += engine.FracUnit / 2 }; if n % 4 == 2 { second.Y += engine.FracUnit / 2 }
+		visible:int64 = 0; if visibility.Check(first,second) { visible = 1 }; mask:int64 = 0
+		for i = 0; i < len(level.Lines); i += 1 { if visibility.seen[i] == visibility.generation { mask = mask | (1 << i) } }
+		edge = new engine.Node; edge.X = (n / 2 % 5 - 2) * 16 * engine.FracUnit; edge.Y = (n / 3 % 5 - 2) * 16 * engine.FracUnit; edge.DX = dx[n % 6] * engine.FracUnit; edge.DY = dy[n % 6] * engine.FracUnit
+		x = edge.X + engine.FracUnit / 2; if n % 3 == 0 { x = edge.Y }; y = edge.Y - engine.FracUnit / 2; if n % 4 == 0 { y = edge.Y }
+		actual = [visible,visibility.z,visibility.top,visibility.bottom,mask,engine.sightSide(x,y,edge)]; parts = strings.Split(rows[n]," ")
+		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("sight sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"8192 pinned C sight cases match visibility, clipped slopes, BSP line visits, REJECT and side arithmetic")
+}
+
+fn testSightExposureAndRejectDirection(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	front = level.Sectors[0]; front.Floor = -16 * engine.FracUnit; level.Sectors[0] = front
+	back = level.Sectors[1]; back.Floor = 64 * engine.FracUnit; back.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = back
+	level.Reject = bytes(1); s = new engine.Session(level,new engine.Tables); observer = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,32 * engine.FracUnit,0); observer.Target = -1
+	s.Player.X = 128 * engine.FracUnit; s.Player.Y = 32 * engine.FracUnit; s.Player.Z = 64 * engine.FracUnit
+	t.expect(s.seesTarget(observer),"a monster sees the exposed upper body even when a ledge hides the target's centre")
+	back.Ceiling = back.Floor; level.Sectors[1] = back; t.expect(!s.seesTarget(observer),"closing the opening blocks visibility")
+	back.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = back; t.expect(s.seesTarget(observer),"reopening the sector updates visibility without stale cached slopes")
+	level.Reject[0] = 2; t.expect(!s.seesTarget(observer),"the observer-to-target REJECT bit prevents visibility")
+	t.expect(s.visibility.Check(s.targetInfo(-1),s.targetInfo(observer.ID)),"the reverse REJECT direction is independent")
+}
+
+fn testRadiusSightDirection(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = back; level.Reject = bytes(1)
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -192 * engine.FracUnit; s.Player.Y = 192 * engine.FracUnit
+	victim = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,0,0); bomb = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],-64 * engine.FracUnit,0,32 * engine.FracUnit); bomb.LastOwner = -1
+	level.Reject[0] = 2; s.radiusAttack(bomb,160); t.expect(victim.Health == 8,"blast damage uses visibility from the victim back to the blast")
+	victim.Health = 60; level.Reject[0] = 4; s.radiusAttack(bomb,160); t.expect(victim.Health == 60,"blocking the victim-to-blast REJECT direction prevents radius damage")
+}
+
+fn testVanillaSightAlignment(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	observer = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,0,0); observer.Target = -1
+	t.expect(s.seesTarget(observer),"the original horizontal on-line sight quirk is retained at the zero-coordinate alignment")
+}
+
+// Three convex leaves exercise accumulated clipping through two openings.
+fn sightCorridor(level:engine.Map)
+{
+	sector = new engine.Sector; sector.Ceiling = 128 * engine.FracUnit; append(level.Sectors,sector)
+	level.Vertices = new([]engine.Vertex)
+	for point = [[-256,-256],[-256,256],[0,256],[128,256],[256,256],[256,-256],[128,-256],[0,-256]]
+	{
+		vertex = new engine.Vertex; vertex.X = point[0] * engine.FracUnit; vertex.Y = point[1] * engine.FracUnit; append(level.Vertices,vertex)
+	}
+	level.Sides = new([]engine.Side)
+	for index = [0,1,2,1,0,2,1] { side = new engine.Side; side.Sector = index; append(level.Sides,side) }
+	level.Lines = new([]engine.Line)
+	for i = 0; i < 10; i += 1
+	{
+		line = new engine.Line; line.V1 = i; line.V2 = (i + 1) % 8; line.Back = -1
+		if i == 2 or i == 6 { line.Front = 1 }; if i >= 3 and i <= 5 { line.Front = 2 }
+		if i == 8 { line.V1 = 7; line.V2 = 2; line.Front = 3; line.Back = 4; line.Flags = 4 }
+		if i == 9 { line.V1 = 6; line.V2 = 3; line.Front = 5; line.Back = 6; line.Flags = 4 }; append(level.Lines,line)
+	}
+	level.Segs = new([]engine.Seg)
+	for record = [[0,0],[1,0],[7,0],[8,1],[2,0],[6,0],[8,0],[9,1],[3,0],[4,0],[5,0],[9,0]]
+	{
+		seg = new engine.Seg; seg.Line = record[0]; seg.Side = record[1]; seg.V1 = level.Lines[seg.Line].V1; seg.V2 = level.Lines[seg.Line].V2; append(level.Segs,seg)
+	}
+	level.Subsectors = new([]engine.Subsector)
+	for i = 0; i < 3; i += 1 { sub = new engine.Subsector; sub.First = i * 4; sub.Count = 4; append(level.Subsectors,sub) }
+	first = new engine.Node; first.DY = 512 * engine.FracUnit; first.Front = 32769; first.Back = 32768
+	second = new engine.Node; second.X = 128 * engine.FracUnit; second.DY = 512 * engine.FracUnit; second.Front = 32770; second.Back = 0; level.Nodes = [first,second]
+}

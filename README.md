@@ -86,6 +86,10 @@ Loaded maps use the original cell stepping and per-cell actor order, including
 movement re-linking and exact intersection ties. A further 4,096 C cases check
 cell visits and block-list changes. Saves preserve spatial order; older saves
 reconstruct it in saved thinker order.
+Visibility uses BSP traversal, portal clipping and directed REJECT bits, checked
+against 24,576 C cases across rooms and successive openings. Monsters can see
+exposed parts of a target; blast visibility runs from victim to explosion. The
+original horizontal sight-side quirk is retained.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;
@@ -312,6 +316,7 @@ bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-thinker-reference.sh
+bash tools/check-sight-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

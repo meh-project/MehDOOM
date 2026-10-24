@@ -20,17 +20,6 @@ extend class Session
 		}
 		ret out
 	}
-	fn sight(x:int64, y:int64, z:int64, tx:int64, ty:int64, tz:int64) bool
-	{
-		for index = 0; index < len(self.level.Lines); index += 1
-		{
-			fraction = self.collision.Intercept(index,x,y,tx - x,ty - y); if fraction < 0 or fraction > FracUnit { continue }
-			line = self.level.Lines[index]; if line.Back < 0 or (line.Flags & 4) == 0 { ret false }
-			opening = self.collision.Opening(index); height = z + FixedMul(tz - z,fraction)
-			if height <= opening.Bottom or height >= opening.Top { ret false }
-		}
-		ret true
-	}
 	fn lineAttack(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, damage:int64, owner:int64) int64
 	{
 		hit = self.traceShot(x,y,z,angle,range,slope,owner,false,true)

@@ -23,7 +23,7 @@ extend class Session
 	}
 	fn seesTarget(actor:Actor) bool
 	{
-		target = self.targetInfo(actor.Target); ret target.Health > 0 and self.sight(actor.X,actor.Y,actor.Z + actor.Height * 3 / 4,target.X,target.Y,target.Z + target.Height / 2)
+		target = self.targetInfo(actor.Target); ret target.Health > 0 and self.visibility.Check(self.targetInfo(actor.ID),target)
 	}
 	fn meleeRange(actor:Actor) bool
 	{

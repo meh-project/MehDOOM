@@ -37,7 +37,7 @@ extend class Session
 	fn vileFire(fire:Actor)
 	{
 		if fire.Owner <= 0 or fire.Owner > len(self.Actors) { ret }; caster = self.Actors[fire.Owner - 1]; target = self.targetInfo(fire.Target)
-		if target.Health <= 0 or !self.sight(caster.X,caster.Y,caster.Z + caster.Height * 3 / 4,target.X,target.Y,target.Z + target.Height / 2) { ret }
+		if target.Health <= 0 or !self.visibility.Check(self.targetInfo(caster.ID),target) { ret }
 		angle = self.Player.Angle; if fire.Target > 0 { angle = self.Actors[fire.Target - 1].Angle }
 		fire.X = target.X + 24 * self.tables.Cos(angle); fire.Y = target.Y + 24 * self.tables.Sin(angle); fire.Z = target.Z
 		self.linkActor(fire)

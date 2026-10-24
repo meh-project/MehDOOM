@@ -1,0 +1,33 @@
+@mod engine
+
+// Non-missile vertical movement translated from Chocolate Doom 3.1.1 p_mobj.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn moveActorZ(actor:Actor, floor:int64, ceiling:int64) bool
+	{
+		before = actor.Z; actor.Z = Fixed(actor.Z + actor.MomZ)
+		if (actor.Flags & 0x4000) != 0 and actor.Target != 0 and (actor.Flags & (0x1000000 | 0x200000)) == 0
+		{
+			target = self.targetInfo(actor.Target)
+			distance = approxDistance(Fixed(actor.X - target.X),Fixed(actor.Y - target.Y))
+			delta = Fixed(target.Z + (actor.Height >> 1) - actor.Z)
+			if delta < 0 and distance < Fixed(0 - delta * 3) { actor.Z = Fixed(actor.Z - 4 * FracUnit) }
+			else if delta > 0 and distance < Fixed(delta * 3) { actor.Z = Fixed(actor.Z + 4 * FracUnit) }
+		}
+		if actor.Z <= floor
+		{
+			if actor.MomZ < 0 { actor.MomZ = 0 }; actor.Z = floor
+		}
+		else if (actor.Flags & 512) == 0
+		{
+			if actor.MomZ == 0 { actor.MomZ = -2 * FracUnit } else { actor.MomZ = Fixed(actor.MomZ - FracUnit) }
+		}
+		if Fixed(actor.Z + actor.Height) > ceiling
+		{
+			if actor.MomZ > 0 { actor.MomZ = 0 }; actor.Z = Fixed(ceiling - actor.Height)
+		}
+		ret before != actor.Z or actor.MomZ != 0
+	}
+}

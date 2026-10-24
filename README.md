@@ -59,6 +59,9 @@ original priorities and timers (checked against 600 pinned C ticks). Face animat
 resets on level entry and loading; it uses the separate cosmetic random stream.
 Objects use the pinned 967 states and
 137 object definitions; sprite masks and world depth clip them against geometry.
+Non-missile vertical movement matches 3,600 pinned C samples for gravity,
+floating and height clipping. Hanging decorations retain their height when a
+ceiling rises, and hanging corpses fall from their death position.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

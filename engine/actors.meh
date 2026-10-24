@@ -108,22 +108,7 @@ extend class Session
 			check = self.collision.CheckBody(actor.X,actor.Y,actor.Z,actor.Radius,actor.Height,-2); floor = check.Floor; ceiling = check.Ceiling
 		}
 		if !missile and actor.Z == actor.Floor { actor.Z = floor }; actor.Floor = floor
-		if (actor.Flags & 256) != 0 { actor.Z = sector.Ceiling - actor.Height }
-		else if !missile
-		{
-			actor.Z += actor.MomZ
-			if actor.Z <= floor { actor.Z = floor; actor.MomZ = 0 } else if (actor.Flags & 512) == 0 { actor.MomZ -= FracUnit }; if actor.MomZ != 0 { dirty = true }
-			if actor.Z + actor.Height > ceiling { actor.Z = ceiling - actor.Height; if actor.MomZ > 0 { actor.MomZ = 0 } }
-			if (actor.Flags & 0x4000) != 0 and actor.Alert
-			{
-				target = self.targetInfo(actor.Target); difference = target.Z + actor.Height / 2 - actor.Z
-				if approxDistance(target.X - actor.X,target.Y - actor.Y) < 3 * absolute(difference)
-				{
-					if difference > 0 { actor.Z += 4 * FracUnit } else { actor.Z -= 4 * FracUnit }
-					actor.Z = clamp(actor.Z,sector.Floor,sector.Ceiling - actor.Height); dirty = true
-				}
-			}
-		}
+		if !missile and (actor.Z != floor or actor.MomZ != 0) { dirty = self.moveActorZ(actor,floor,ceiling) or dirty }
 		if actor.Tics > 0
 		{
 			actor.Tics -= 1

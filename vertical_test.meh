@@ -1,0 +1,43 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+fn testVerticalReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_VERTICAL_REFERENCE"); if !ok { t.skip("run bash tools/check-vertical-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 3600 { t.fail("incomplete vertical reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	flags = [0,512,256 | 512,0x4000 | 512,0x4000 | 512 | 0x200000]
+	for scenario = 0; scenario < 300; scenario += 1
+	{
+		a = new engine.Actor; a.Flags = flags[scenario % 5]; a.X = (scenario % 9) * 8 * engine.FracUnit
+		a.Z = ((scenario % 7) * 20 - 16) * engine.FracUnit; a.MomZ = (scenario % 11 - 5) * engine.FracUnit; a.Height = (scenario % 3 + 1) * 16 * engine.FracUnit
+		floor = (scenario % 2) * 8 * engine.FracUnit; ceiling = (scenario % 4 + 1) * 32 * engine.FracUnit
+		s.Player.X = 0; s.Player.Y = 0; s.Player.Z = (scenario % 5) * 24 * engine.FracUnit; if scenario % 3 != 0 { a.Target = -1 }
+		for tick = 0; tick < 12; tick += 1
+		{
+			if a.Z != floor or a.MomZ != 0 { _ = s.moveActorZ(a,floor,ceiling) }
+			parts = strings.Split(rows[scenario * 12 + tick]," "); z,_ = parseInt(parts[0]); momentum,_ = parseInt(parts[1])
+			if a.Z != z or a.MomZ != momentum { t.fail(format("vertical scenario {} tick {}: expected {}/{}, got {}/{}",scenario,tick,z,momentum,a.Z,a.MomZ)); ret }
+		}
+	}
+	t.expect(true,"3600 pinned C samples match gravity, floating, floor and ceiling clipping")
+}
+
+fn testHangingCorpsePhysics(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	a = s.spawnActor(s.Catalog.TypeNames["MT_KEEN"],128 * engine.FracUnit,0,0); original = a.Z
+	t.expect(original == level.Sectors[0].Ceiling - a.Height,"Keen spawns hanging from the ceiling")
+	s.damageActor(a,10000,0); _ = s.tickActor(a)
+	t.expect(a.Z == original and a.MomZ == -2 * engine.FracUnit,"Keen's shrunken corpse falls from its death position without jumping upwards")
+	for i = 0; i < 20; i += 1 { _ = s.tickActor(a) }; t.expect(a.Z == level.Sectors[0].Floor,"hanging corpse settles on the floor")
+	decoration = s.spawnActor(s.Catalog.Numbers[49] - 1,0,0,0); height = decoration.Z
+	world = level.Sectors[0]; world.Ceiling += 32 * engine.FracUnit; level.Sectors[0] = world; _ = s.clipSector(0,false); _ = s.tickActor(decoration)
+	t.expect(decoration.Z == height,"raising a ceiling leaves a hanging decoration at its original height")
+	world.Ceiling = height + decoration.Height - 8 * engine.FracUnit; level.Sectors[0] = world; _ = s.clipSector(0,false)
+	t.expect(decoration.Z == height - 8 * engine.FracUnit,"lowering the ceiling pushes the hanging decoration down")
+}

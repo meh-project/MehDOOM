@@ -3,6 +3,7 @@
 @testinc engine
 @inc testsupport
 @inc test
+@inc binary
 @impl objc windowOpen "window/window.m"
 
 fn shortcutKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
@@ -57,4 +58,21 @@ fn testEndGameConfirmation(t:test.Tester)
 	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and !preview.WantsCapture() and !preview.paused,"confirming end game returns to the title with the pointer restored")
 	time = preview.session.Time; changed,e = preview.Handle(shortcutFrame()); t.expect(e == nil and preview.session.Time == time,"title does not continue simulating the abandoned game")
 	changed,e = preview.Handle(shortcutKey(98)); t.expect(e == nil and preview.Menu.Screen == app.MenuClosed,"end-game shortcut outside a game leaves the title intact")
+}
+
+fn testMessageAndGammaControls(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }
+	changed,e = preview.Handle(shortcutKey(100)); t.expect(e == nil and !preview.Settings.ShowMessages and preview.SettingsDirty and preview.hudNotice == "MESSAGES OFF","F8 toggles persistent messages and supplies visible feedback even when messages are disabled")
+	noticePixels = binary.Clone(preview.Frame.Pixels); preview.session.Message = "PICKUP"; changed,e = preview.redraw(); t.expect(e == nil and binary.Equal(noticePixels,preview.Frame.Pixels),"ordinary game messages cannot replace visible forced settings feedback")
+	for i = 0; i < 5; i += 1 { changed,e = preview.Handle(shortcutKey(103)); t.expect(e == nil and preview.Settings.Gamma == (i + 1) % 5,"F11 cycles the five original gamma levels") }
+	t.expect(preview.hudNotice == "GAMMA CORRECTION OFF","gamma cycle reports returning to the default level")
+	repeat = shortcutKey(103); repeat.Repeat = true; changed,e = preview.Handle(repeat); t.expect(preview.Settings.Gamma == 0,"key repeat does not cycle gamma repeatedly")
+	preview.Menu.Screen = app.MenuSettings; preview.Menu.Selected = 8; changed,e = preview.Handle(shortcutKey(36)); t.expect(e == nil and preview.Settings.ShowMessages and preview.Menu.Status == "MESSAGES ON","settings menu exposes the same messages toggle")
+	preview.Menu.Selected = 9; changed,e = preview.Handle(shortcutKey(123)); t.expect(e == nil and preview.Settings.Gamma == 4 and preview.Menu.Status == "GAMMA CORRECTION LEVEL 4","settings gamma supports reverse wrapping and feedback")
+	preview.Menu.Screen = app.MenuClosed; preview.hudNoticeTicks = 1; frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.hudNoticeTicks == 0,"forced settings feedback expires in simulation ticks")
+	preview.Settings.ShowMessages = false; changed,e = preview.redraw(); hidden = binary.Clone(preview.Frame.Pixels); preview.session.Message = ""; changed,e = preview.redraw()
+	t.expect(e == nil and binary.Equal(hidden,preview.Frame.Pixels),"disabled messages leave identical rendered pixels whether a pickup message is pending or absent")
+	preview.Settings.ShowMessages = true; preview.session.Message = "PICKUP"; changed,e = preview.redraw(); t.expect(e == nil and !binary.Equal(hidden,preview.Frame.Pixels),"enabling messages restores pending pickup text to the rendered HUD")
 }

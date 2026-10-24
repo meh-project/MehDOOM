@@ -1,0 +1,11 @@
+@mod engine
+
+// Palette conversion follows Chocolate Doom i_video.c I_SetPalette, including
+// the original six-bit DAC quantisation. Resource previews retain raw PLAYPAL.
+fn GammaPalette(palettes:[]byte, level:int64) []byte,error
+{
+	if level < 0 or level > 4 { ret bytes(0),error("gamma level must be between 0 and 4") }
+	if len(palettes) == 0 or len(palettes) % 768 != 0 { ret bytes(0),error("PLAYPAL: invalid palette data length") }
+	table = gammaTable(); out = bytes(len(palettes)); base = level * 256
+	for i = 0; i < len(palettes); i += 1 { out[i] = byte(table[base + int(palettes[i])] & 252) }; ret out,nil
+}

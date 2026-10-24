@@ -6,6 +6,12 @@ extend class Preview
 	fn shortcut(event:window.Event) bool,bool,error
 	{
 		if event.Kind != window.KeyDown or event.Repeat { ret false,false,nil }; key = event.Code
+		if key == 100 or key == 103
+		{
+			if key == 100 { self.Settings.ShowMessages = !self.Settings.ShowMessages; self.settingFeedback(self.messagesText()) }
+			else { self.Settings.Gamma = (self.Settings.Gamma + 1) % 5; self.settingFeedback(self.gammaText()) }
+			self.SettingsDirty = true; changed,e = self.redraw(); ret true,changed,e
+		}
 		if key == 35 or key == 113
 		{
 			if self.Menu.Screen != MenuClosed or !self.Menu.HasGame or self.intermission != nil or self.finale != nil or self.wipe != nil { ret false,false,nil }

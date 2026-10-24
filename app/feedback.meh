@@ -1,0 +1,11 @@
+@mod app
+
+extend class Preview
+{
+	fn messagesText() string { if self.Settings.ShowMessages { ret "MESSAGES ON" }; ret "MESSAGES OFF" }
+	fn gammaText() string { if self.Settings.Gamma == 0 { ret "GAMMA CORRECTION OFF" }; ret "GAMMA CORRECTION LEVEL " + self.Settings.Gamma.str() }
+	fn settingFeedback(text:string)
+	{
+		self.hudNotice = text; self.hudNoticeTicks = 4 * 35; if self.Menu.Screen != MenuClosed { self.Menu.Status = text }
+	}
+}

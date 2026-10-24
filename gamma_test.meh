@@ -1,0 +1,15 @@
+@inc engine
+@inc binary
+@inc test
+
+fn testGammaPaletteValidation(t:test.Tester)
+{
+	palette = bytes(768); for i = 0; i < 768; i += 1 { palette[i] = byte(i % 256) }; before = binary.Clone(palette)
+	for level = [-1,5] { out,e = engine.GammaPalette(palette,level); t.expect(e != nil and len(out) == 0,"invalid gamma levels fail before palette conversion") }
+	for size = [0,767,769] { out,e = engine.GammaPalette(bytes(size),0); t.expect(e != nil and len(out) == 0,"gamma conversion rejects partial or empty palette banks") }
+	full = binary.Concat(palette,palette); corrected,e = engine.GammaPalette(full,4)
+	t.expect(e == nil and len(corrected) == 1536 and binary.Equal(corrected[0:768],corrected[768:1536]),"gamma applies consistently to every palette-effect bank")
+	t.expect(binary.Equal(before,palette) and binary.Equal(full[0:768],palette),"gamma leaves original WAD colours untouched for resource inspection")
+	frame = new engine.Framebuffer; frame.Pixels[0] = 0; frame.Pixels[1] = 255; e = frame.Convert(corrected,1)
+	t.expect(e == nil and frame.RGBA[0] == corrected[768] and frame.RGBA[4] == corrected[768 + 255 * 3] and frame.RGBA[3] == 255,"corrected palette banks still use the existing RGBA conversion and opaque alpha")
+}

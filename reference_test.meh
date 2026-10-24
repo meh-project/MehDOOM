@@ -11,6 +11,8 @@ fn testCReference(t:test.Tester)
 	if e != nil { t.fail(e.str()); ret }
 	tables = new engine.Tables
 	rng = new engine.Random
+	palette = bytes(768); for i = 0; i < 768; i += 1 { palette[i] = byte(i / 3) }; gammas = new([][]byte)
+	for level = 0; level < 5; level += 1 { converted,e = engine.GammaPalette(palette,level); if e != nil { t.fail(e.str()); ret }; append(gammas,converted) }
 	count:int64 = 0
 	for line = strings.Split(text, "\n")
 	{
@@ -31,9 +33,13 @@ fn testCReference(t:test.Tester)
 		else if fields[0] == "T" { actual = tables.Tangent[a] }
 		else if fields[0] == "A" { actual = tables.TanToAngle[a] }
 		else if fields[0] == "R" { actual = rng.Play() }
+		else if fields[0] == "G"
+		{
+			if len(fields) != 4 or a < 0 or a > 4 or b < 0 or b > 255 { t.fail("malformed gamma reference sample"); ret }; expected,ok = parseInt(fields[3]); if !ok { t.fail("malformed gamma reference value"); ret }; actual = int(gammas[a][b * 3])
+		}
 		else { t.fail("unknown reference sample"); ret }
 		t.expect(actual == expected, line)
 		count += 1
 	}
-	t.expect(count == 17210, "all arithmetic, table and random samples compared")
+	t.expect(count == 18490, "all arithmetic, angle, random and gamma samples compared")
 }

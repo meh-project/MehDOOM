@@ -38,6 +38,8 @@ class Preview
 	wipe:engine.Melt; wipeRandom:engine.Random
 	presentedFrame:engine.Framebuffer; presentedKey:string; hasPresented:bool; levelRevision:int64
 	paused:bool; quickSlot:int64
+	displayPalettes:[]byte; displayGamma:int64
+	hudNotice:string; hudNoticeTicks:int64
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
@@ -52,6 +54,7 @@ class Preview
 		self.Sounds = new([]engine.SoundEvent)
 		self.wipeRandom = new engine.Random; self.presentedFrame = new engine.Framebuffer
 		self.quickSlot = -1
+		self.displayGamma = -1
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
@@ -176,6 +179,7 @@ class Preview
 		}
 		for i = 0; i < ticks; i += 1
 		{
+			if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; if self.hudNoticeTicks == 0 { changed = true } }
 			input = self.input.TakeMouse(self.input.Read(), self.Settings)
 			changed = self.session.Tick(input) or changed
 			if self.automap.Active { changed = self.mapControls.Tick(self.automap) or changed }
@@ -224,6 +228,7 @@ class Preview
 		if action == ActionSetting
 		{
 			self.SettingsDirty = true
+			if self.Menu.Selected == 8 { self.settingFeedback(self.messagesText()) }; if self.Menu.Selected == 9 { self.settingFeedback(self.gammaText()) }
 			if !self.Settings.FreeLook { self.session.Player.Pitch = 0 }
 		}
 		ret self.redraw()
@@ -235,6 +240,7 @@ class Preview
 		world,e = new engine.Renderer(level,self.resources,engine.SkyName(self.game,level.Name)); if e != nil { ret e }
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
 		self.levelRevision += 1
+		self.hudNoticeTicks = 0
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
@@ -321,7 +327,8 @@ class Preview
 				}
 			}
 			e = drawHUD(base,self.resources,self.session.Gear); if e != nil { ret false,e }
-			e = DrawText(base, self.resources, self.session.Message, 0, 0); if e != nil { ret false, e }
+			message = ""; if self.Settings.ShowMessages { message = self.session.Message }; if self.hudNoticeTicks > 0 { message = self.hudNotice }
+			e = DrawText(base, self.resources, message, 0, 0); if e != nil { ret false, e }
 			if self.paused
 			{
 				if self.resources.HasLump("M_PAUSE") { patch,e = self.resources.Patch("M_PAUSE"); if e != nil { ret false,e }; base.DrawPatch(patch,(320 - patch.Width) / 2,4) }
@@ -368,6 +375,10 @@ class Preview
 	fn Draw(canvas:window.Canvas, texture:window.Texture) error
 	{
 		e = self.preparePresentation(); if e != nil { ret e }
+		if self.displayGamma != self.Settings.Gamma
+		{
+			palettes,e = engine.GammaPalette(self.resources.Palettes,self.Settings.Gamma); if e != nil { ret e }; self.displayPalettes = palettes; self.displayGamma = self.Settings.Gamma
+		}
 		palette:int64 = 0
 		if self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil
 		{
@@ -377,7 +388,7 @@ class Preview
 			else if gear.Suit > 4 * 35 or (gear.Suit & 8) != 0 { palette = 13 }
 		}
 		if palette >= len(self.resources.Palettes) / 768 { palette = 0 }
-		e = self.Frame.Convert(self.resources.Palettes, palette)
+		e = self.Frame.Convert(self.displayPalettes, palette)
 		if e == nil { e = texture.UpdatePixels(self.Frame.RGBA) }
 		if e == nil { e = canvas.Begin(window.RGBA(0.0, 0.0, 0.0, 1.0)) }
 		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }

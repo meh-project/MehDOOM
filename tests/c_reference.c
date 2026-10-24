@@ -26,5 +26,7 @@ int main(void)
 	for (unsigned i = 0; i < 2049; ++i) printf("A %u %u\n", i, tantoangle[i]);
 	M_ClearRandom();
 	for (unsigned i = 0; i < 512; ++i) printf("R %u %d\n", i, P_Random());
+	for (unsigned gamma=0;gamma<5;gamma++)
+		for (unsigned i=0;i<256;i++) printf("G %u %u %u\n",gamma,i,gammatable[gamma][i]&~3);
 	return 0;
 }

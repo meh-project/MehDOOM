@@ -117,6 +117,10 @@ menus are open. F1 shows the IWAD's original help screens; F4 opens sound contro
 F6 chooses a quicksave slot on first use and asks before later overwrites; F9
 asks before loading that slot. F7 confirms ending the current game, and F10
 opens quit confirmation. Use Fn with function keys when macOS reserves them.
+F8 toggles HUD messages and F11 cycles the five original gamma levels; both are
+also available in Options and saved with local preferences. Game presentation
+uses the original gamma tables and palette quantisation; inspector previews keep
+the unmodified WAD colours. Settings feedback remains visible with messages off.
 Controls use held key state and fixed
 35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
 pauses the world and clears held controls. Walk over items to collect them;
@@ -213,6 +217,7 @@ mehc test nightmare_test.meh
 mehc test tracer_test.meh
 mehc test transitions_test.meh
 mehc test shortcuts_test.meh
+mehc test gamma_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh

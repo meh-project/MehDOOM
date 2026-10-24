@@ -155,7 +155,8 @@ fn testMusicOptionsScroll(t:test.Tester)
 	settings = new app.Settings; menu = new app.Menu(settings); menu.Screen = app.MenuSettings
 	for i = 0; i < 7; i += 1 { action,changed = menu.Handle(menuKey(125)) }
 	action,changed = menu.Handle(menuKey(124)); t.expect(menu.Selected == 7 and settings.MusicVolume == 6,"music volume is adjustable separately from effects")
-	action,changed = menu.Handle(menuKey(125)); t.expect(menu.Scroll == 1 and menu.Selected == 8,"settings scroll to keep Back above the footer")
+	action,changed = menu.Handle(menuKey(125)); t.expect(menu.Scroll == 1 and menu.Selected == 8,"settings scroll to reveal the messages control")
+	for i = 0; i < 2; i += 1 { action,changed = menu.Handle(menuKey(125)) }; t.expect(menu.Scroll == 3 and menu.Selected == 10,"settings scroll to keep Back above the footer")
 	action,changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuMain and menu.Scroll == 0,"Back returns to the main menu and resets scrolling")
 }
 

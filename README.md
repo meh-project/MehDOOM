@@ -149,6 +149,10 @@ touch pickups during player clipping; stationary bodies do not run extra queries
 These contact and health-bonus paths match 4,096 pinned C cases. Bonus flashes
 accumulate across pickups and survive saving above one hundred ticks; duplicate
 single-player keys disappear without posting another pickup message.
+All 36 item types use their current sprite for identification and the original
+grant quantities, dropped-item exceptions, power refresh rules and HUD messages.
+These grants, capacities, weapon selections, sounds and messages match 11,520 C
+cases across all five skills in Ultimate DOOM and DOOM II.
 Monster missile decisions, forced retaliation, ambush wake-up and player-search
 cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
 cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
@@ -411,6 +415,7 @@ bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh
 bash tools/check-position-contacts-reference.sh
+bash tools/check-pickup-reference.sh
 bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh

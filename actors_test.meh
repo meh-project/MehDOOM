@@ -17,16 +17,19 @@ fn testPickupsAndKeys(t:test.Tester)
 	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
 	session = new engine.Session(level,new engine.Tables)
 	key = session.spawnActor(session.Catalog.Numbers[5] - 1,session.Player.X,session.Player.Y,0)
+	session.Player.MomX = 1
 	_ = session.Tick(new engine.TicInput)
-	t.expect(key.Removed and session.Gear.HasKey(0) and session.Message == "PICKED UP A KEY","touching a blue card adds it to inventory and removes its sprite")
+	t.expect(key.Removed and session.Gear.HasKey(0) and session.Message == "PICKED UP A BLUE KEYCARD.","touching a blue card adds it to inventory and displays its original message")
 	line = level.Lines[6]; line.Special = 26; level.Lines[6] = line
 	input = new engine.TicInput; input.Use = true; _ = session.Tick(input)
 	t.expect(level.Sectors[1].Ceiling > 0,"collected card unlocks a blue door")
 	kit = session.spawnActor(session.Catalog.Numbers[2012] - 1,session.Player.X,session.Player.Y,0)
+	session.Player.MomX = 1
 	_ = session.Tick(new engine.TicInput); t.expect(!kit.Removed,"health kits remain when health is full")
-	session.Gear.Health = 40; _ = session.Tick(new engine.TicInput)
+	session.Gear.Health = 40; session.Player.MomX = 1; _ = session.Tick(new engine.TicInput)
 	t.expect(kit.Removed and session.Gear.Health == 65,"medikit heals and disappears when needed")
 	ammo = session.spawnActor(session.Catalog.Numbers[2007] - 1,session.Player.X,session.Player.Y,0)
+	session.Player.MomX = 1
 	_ = session.Tick(new engine.TicInput); t.expect(ammo.Removed and session.Gear.Ammo[0] == 60,"ammo pickup grants original clip quantity")
 	gear = session.Gear; gear.NextLevel(); t.expect(!gear.HasKey(0) and gear.Ammo[0] == 60 and gear.Health == 65,"level transitions keep health and ammunition and clear keys")
 }

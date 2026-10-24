@@ -31,7 +31,7 @@ fn testPaletteReference(t:test.Tester)
 fn testBerserkPickupAndFade(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Health = 25
-	pack = s.spawnActor(s.Catalog.Numbers[2023] - 1,s.Player.X,s.Player.Y,0); _ = s.Tick(new engine.TicInput)
+	pack = s.spawnActor(s.Catalog.Numbers[2023] - 1,s.Player.X,s.Player.Y,0); s.Player.MomX = 1; _ = s.Tick(new engine.TicInput)
 	t.expect(pack.Removed and s.Gear.Health == 100 and s.Gear.Strength == 1 and s.Gear.PendingWeapon == 1,"berserk heals, selects fists and begins its timer on the pickup tick")
 	t.expect(s.Gear.Palette() == 3,"berserk red tint takes precedence over the pickup flash")
 	for tick = 0; tick < 800; tick += 1 { _ = s.Gear.Tick() }

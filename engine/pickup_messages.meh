@@ -1,0 +1,48 @@
+@mod engine
+
+// Messages translated from Chocolate Doom 3.1.1 d_englsh.h.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+// Regenerate with tools/import-pickup-messages.sh.
+// The original HUD font displays these messages in uppercase.
+fn pickupMessage(name:string) string
+{
+	if name == "GOTARMOR" { ret "PICKED UP THE ARMOR." }
+	if name == "GOTMEGA" { ret "PICKED UP THE MEGAARMOR!" }
+	if name == "GOTHTHBONUS" { ret "PICKED UP A HEALTH BONUS." }
+	if name == "GOTARMBONUS" { ret "PICKED UP AN ARMOR BONUS." }
+	if name == "GOTSTIM" { ret "PICKED UP A STIMPACK." }
+	if name == "GOTMEDINEED" { ret "PICKED UP A MEDIKIT THAT YOU REALLY NEED!" }
+	if name == "GOTMEDIKIT" { ret "PICKED UP A MEDIKIT." }
+	if name == "GOTSUPER" { ret "SUPERCHARGE!" }
+	if name == "GOTBLUECARD" { ret "PICKED UP A BLUE KEYCARD." }
+	if name == "GOTYELWCARD" { ret "PICKED UP A YELLOW KEYCARD." }
+	if name == "GOTREDCARD" { ret "PICKED UP A RED KEYCARD." }
+	if name == "GOTBLUESKUL" { ret "PICKED UP A BLUE SKULL KEY." }
+	if name == "GOTYELWSKUL" { ret "PICKED UP A YELLOW SKULL KEY." }
+	if name == "GOTREDSKULL" { ret "PICKED UP A RED SKULL KEY." }
+	if name == "GOTINVUL" { ret "INVULNERABILITY!" }
+	if name == "GOTBERSERK" { ret "BERSERK!" }
+	if name == "GOTINVIS" { ret "PARTIAL INVISIBILITY" }
+	if name == "GOTSUIT" { ret "RADIATION SHIELDING SUIT" }
+	if name == "GOTMAP" { ret "COMPUTER AREA MAP" }
+	if name == "GOTVISOR" { ret "LIGHT AMPLIFICATION VISOR" }
+	if name == "GOTMSPHERE" { ret "MEGASPHERE!" }
+	if name == "GOTCLIP" { ret "PICKED UP A CLIP." }
+	if name == "GOTCLIPBOX" { ret "PICKED UP A BOX OF BULLETS." }
+	if name == "GOTROCKET" { ret "PICKED UP A ROCKET." }
+	if name == "GOTROCKBOX" { ret "PICKED UP A BOX OF ROCKETS." }
+	if name == "GOTCELL" { ret "PICKED UP AN ENERGY CELL." }
+	if name == "GOTCELLBOX" { ret "PICKED UP AN ENERGY CELL PACK." }
+	if name == "GOTSHELLS" { ret "PICKED UP 4 SHOTGUN SHELLS." }
+	if name == "GOTSHELLBOX" { ret "PICKED UP A BOX OF SHOTGUN SHELLS." }
+	if name == "GOTBACKPACK" { ret "PICKED UP A BACKPACK FULL OF AMMO!" }
+	if name == "GOTBFG9000" { ret "YOU GOT THE BFG9000!  OH, YES." }
+	if name == "GOTCHAINGUN" { ret "YOU GOT THE CHAINGUN!" }
+	if name == "GOTCHAINSAW" { ret "A CHAINSAW!  FIND SOME MEAT!" }
+	if name == "GOTLAUNCHER" { ret "YOU GOT THE ROCKET LAUNCHER!" }
+	if name == "GOTPLASMA" { ret "YOU GOT THE PLASMA GUN!" }
+	if name == "GOTSHOTGUN" { ret "YOU GOT THE SHOTGUN!" }
+	if name == "GOTSHOTGUN2" { ret "YOU GOT THE SUPER SHOTGUN!" }
+	ret ""
+}

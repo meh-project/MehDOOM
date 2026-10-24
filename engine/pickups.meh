@@ -1,0 +1,88 @@
+@mod engine
+
+// Pickup grants and touch actions translated from Chocolate Doom 3.1.1 p_inter.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn touchPickup(actor:Actor)
+	{
+		delta = Fixed(actor.Z - self.Player.Z)
+		if self.Gear.Health <= 0 or delta > self.Player.Height or delta < -8 * FracUnit { ret }
+		if !self.pickup(actor) { ret }; self.removeActor(actor); self.Gear.Bonus = Fixed(self.Gear.Bonus + 6)
+		if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; self.pickupChanged = true
+	}
+	fn giveBody(amount:int64) bool
+	{
+		if self.Gear.Health >= 100 { ret false }; self.Gear.Health += amount
+		if self.Gear.Health > 100 { self.Gear.Health = 100 }; ret true
+	}
+	fn giveArmor(kind:int64) bool
+	{
+		if self.Gear.Armor >= kind * 100 { ret false }; self.Gear.Armor = kind * 100; self.Gear.ArmorType = kind; ret true
+	}
+	fn giveWeapon(weapon:int64, dropped:bool) bool
+	{
+		gear = self.Gear; info = weaponInfo(self.Catalog,weapon); accepted = false
+		if info.Ammo >= 0
+		{
+			clips:int64 = 2; if dropped { clips = 1 }; sizes = [10,4,20,1]
+			accepted = gear.GiveAmmo(info.Ammo,sizes[info.Ammo] * clips,self.Skill)
+		}
+		if gear.Weapons[weapon] == 0 { gear.Weapons[weapon] = 1; gear.PendingWeapon = weapon; accepted = true }; ret accepted
+	}
+	fn pickup(actor:Actor) bool
+	{
+		sprite = self.Catalog.States[actor.State].Sprite; gear = self.Gear; accepted = false; message = ""; sound = "ITEMUP"
+		// A dropped flag changes clip ammunition only; loose shells, cells and rockets retain their quantity.
+		ammoSprites = ["CLIP","AMMO","SHEL","SBOX","CELL","CELP","ROCK","BROK"]
+		ammoKinds = [0,0,1,1,2,2,3,3]; amounts = [10,50,4,20,20,100,1,5]
+		ammoMessages = ["GOTCLIP","GOTCLIPBOX","GOTSHELLS","GOTSHELLBOX","GOTCELL","GOTCELLBOX","GOTROCKET","GOTROCKBOX"]
+		for i = 0; i < len(ammoSprites); i += 1
+		{
+			if sprite != ammoSprites[i] { continue }; amount = amounts[i]; if sprite == "CLIP" and (actor.Flags & 0x20000) != 0 { amount /= 2 }
+			accepted = gear.GiveAmmo(ammoKinds[i],amount,self.Skill); message = ammoMessages[i]
+		}
+		keySprites = ["BKEY","YKEY","RKEY","BSKU","YSKU","RSKU"]; keyMessages = ["GOTBLUECARD","GOTYELWCARD","GOTREDCARD","GOTBLUESKUL","GOTYELWSKUL","GOTREDSKULL"]
+		for i = 0; i < len(keySprites); i += 1
+		{
+			if sprite != keySprites[i] { continue }
+			if gear.Keys[i] == 0 { gear.Keys[i] = 1; gear.Bonus = 6; message = keyMessages[i] }; accepted = true
+		}
+		weaponSprites = ["SHOT","MGUN","LAUN","PLAS","BFUG","CSAW","SGN2"]; weapons = [3,4,5,6,7,8,9]
+		weaponMessages = ["GOTSHOTGUN","GOTCHAINGUN","GOTLAUNCHER","GOTPLASMA","GOTBFG9000","GOTCHAINSAW","GOTSHOTGUN2"]
+		for i = 0; i < len(weaponSprites); i += 1
+		{
+			if sprite != weaponSprites[i] { continue }
+			dropped = (actor.Flags & 0x20000) != 0 and (sprite == "SHOT" or sprite == "MGUN" or sprite == "SGN2")
+			accepted = self.giveWeapon(weapons[i],dropped); message = weaponMessages[i]; sound = "WPNUP"
+		}
+		if sprite == "STIM" { accepted = self.giveBody(10); message = "GOTSTIM" }
+		if sprite == "MEDI" { accepted = self.giveBody(25); message = "GOTMEDIKIT"; if gear.Health < 25 { message = "GOTMEDINEED" } }
+		if sprite == "BON1" { gear.Health += 1; if gear.Health > 200 { gear.Health = 200 }; accepted = true; message = "GOTHTHBONUS" }
+		if sprite == "BON2" { gear.Armor += 1; if gear.Armor > 200 { gear.Armor = 200 }; if gear.ArmorType == 0 { gear.ArmorType = 1 }; accepted = true; message = "GOTARMBONUS" }
+		if sprite == "ARM1" { accepted = self.giveArmor(1); message = "GOTARMOR" }
+		if sprite == "ARM2" { accepted = self.giveArmor(2); message = "GOTMEGA" }
+		if sprite == "SOUL" { gear.Health += 100; if gear.Health > 200 { gear.Health = 200 }; accepted = true; message = "GOTSUPER"; sound = "GETPOW" }
+		if sprite == "MEGA"
+		{
+			if !self.Commercial { ret false }; gear.Health = 200; _ = self.giveArmor(2); accepted = true; message = "GOTMSPHERE"; sound = "GETPOW"
+		}
+		if sprite == "BPAK"
+		{
+			if !gear.Backpack { for i = 0; i < 4; i += 1 { gear.MaxAmmo[i] *= 2 }; gear.Backpack = true }
+			amounts = [10,4,20,1]; for i = 0; i < 4; i += 1 { _ = gear.GiveAmmo(i,amounts[i],self.Skill) }; accepted = true; message = "GOTBACKPACK"
+		}
+		if sprite == "PINV" { gear.Invulnerable = 30 * 35; accepted = true; message = "GOTINVUL"; sound = "GETPOW" }
+		if sprite == "PSTR"
+		{
+			gear.Strength = 1; _ = self.giveBody(100); if gear.Weapon != 1 { gear.PendingWeapon = 1 }; accepted = true; message = "GOTBERSERK"; sound = "GETPOW"
+		}
+		if sprite == "PINS" { gear.Invisible = 60 * 35; accepted = true; message = "GOTINVIS"; sound = "GETPOW" }
+		if sprite == "SUIT" { gear.Suit = 60 * 35; accepted = true; message = "GOTSUIT"; sound = "GETPOW" }
+		if sprite == "PMAP" { if gear.Map { ret false }; gear.Map = true; accepted = true; message = "GOTMAP"; sound = "GETPOW" }
+		if sprite == "PVIS" { gear.Infrared = 120 * 35; accepted = true; message = "GOTVISOR"; sound = "GETPOW" }
+		if !accepted { ret false }
+		if message != "" { self.Message = pickupMessage(message); self.messageTime = 4 * 35 }; self.sound(sound,0,0,0); ret true
+	}
+}

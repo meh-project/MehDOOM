@@ -167,6 +167,10 @@ Explosion damage carries its original source explicitly: rockets retain their
 launcher, arch-vile blasts use the caster, and barrels use their remembered target
 rather than the last damaging actor. Barrel damage, death and blast attribution
 match 8,192 pinned C cases, including lethal hits and active retaliation thresholds.
+Monster damage and death match 16,384 C cases across twenty monster/barrel types,
+covering pain and retaliation, charging skulls, knockback, fatal and gib states,
+dropped items, immediate sounds and random progression. Kill credit uses each
+actor's live flag, including after saving and loading.
 Ordinary movement also checks live block-list contacts before lines. Pickups occur
 within each position attempt, including blocked moves and movement substeps,
 using the player's current height before vertical motion. Moving sectors can
@@ -486,6 +490,7 @@ bash tools/check-switch-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh
+bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh
 bash tools/check-automap-reference.sh
 bash tools/check-sector-effects-reference.sh

@@ -1,0 +1,47 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testMonsterDamageReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MONSTER_DAMAGE_REFERENCE"); if !ok { t.skip("run bash tools/check-monster-damage-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 16384 { t.fail("incomplete monster damage reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	names = ["MT_POSSESSED","MT_SHOTGUY","MT_VILE","MT_UNDEAD","MT_FATSO","MT_CHAINGUY","MT_TROOP","MT_SERGEANT","MT_SHADOWS","MT_HEAD","MT_BRUISER","MT_KNIGHT","MT_SKULL","MT_SPIDER","MT_BABY","MT_CYBORG","MT_PAIN","MT_WOLFSS","MT_KEEN","MT_BARREL"]; damages = [0,1,10,30,120,1000,10000]
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 24 { t.fail("invalid monster damage columns"); ret }; expected = new([]int64)
+		for i = 0; i < 23; i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid monster damage integer"); ret }; append(expected,value) }
+		s.Actors = new([]engine.Actor); s.Sounds = new([]engine.SoundEvent); s.Gear.Kills = 0; s.Gear.Weapon = 2; if n / 29 % 2 != 0 { s.Gear.Weapon = 8 }; s.Player.X = 128 * engine.FracUnit; s.Player.Y = 0; s.Player.Z = 0
+		victim = s.spawnActor(s.Catalog.TypeNames[names[n % 20]],0,0,0); kind = s.Catalog.Types[victim.Type]
+		_ = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,0,0); _ = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,128 * engine.FracUnit,0); _ = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,128 * engine.FracUnit,0)
+		mode = n / 17 % 6; if mode == 1 { victim.Flags = victim.Flags | 0x1000000 }; if mode == 2 { victim.Flags = victim.Flags | 0x1000 }; if mode == 3 { victim.Flags = victim.Flags & ~4 }; if mode == 4 { victim.Flags = victim.Flags & ~0x400000 }; if mode == 5 { victim.Flags = victim.Flags | 0x400000 }
+		healths = [kind.Health,1,10,0,-1]; victim.Health = healths[n / 7 % 5]; victim.Z = n / 19 % 2 * 96 * engine.FracUnit; victim.MomX = 3 * engine.FracUnit; victim.MomY = -2 * engine.FracUnit; victim.MomZ = engine.FracUnit; victim.Threshold = n / 23 % 2 * 100; victim.Reaction = 18; victim.Target = 3
+		victim.State = kind.Spawn; if kind.See != 0 { victim.State = kind.See }; victim.Tics = s.Catalog.States[victim.State].Tics
+		_ = s.random.Restore((n * 37 + n / 7) % 256,0); s.hurtActor(victim,damages[n / 20 % 7],n / 31 % 6 - 1,n / 13 % 6 - 1); play,misc = s.random.State(); sounds = s.TakeSounds()
+		actual = [n,victim.Flags,victim.Health,victim.Height,victim.State,victim.Tics,victim.Threshold,victim.Reaction,victim.MomX,victim.MomY,victim.MomZ,victim.Target,play,s.Gear.Kills,len(s.Actors) - 4]
+		if len(s.Actors) > 4 { drop = s.Actors[4]; for value = [drop.Type,drop.Flags,drop.X,drop.Y,drop.Z,drop.Tics] { append(actual,value) } } else { for value = [-1,0,0,0,0,0] { append(actual,value) } }
+		append(actual,len(sounds)); origin:int64 = 0; sound = "-"; if len(sounds) == 1 { origin = sounds[0].Origin; sound = strings.ToLower(sounds[0].Name) }; append(actual,origin)
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("monster damage case {} type {} field {}: expected {}, got {}",n,names[n % 20],i,expected[i],actual[i])); ret } }; if sound != parts[23] { t.fail("monster damage immediate sound differs from C"); ret }
+	}
+	t.expect(true,"16384 C cases match twenty monster/barrel types: damage and thrust, pain/skull rules, retaliation, fatal/gib states, live flags, kill counts, drops, immediate sounds and random progression")
+}
+
+fn testLiveKillFlagsAndSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables)
+	imp = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-64 * engine.FracUnit,0,0); imp.Flags = imp.Flags & ~0x400000
+	barrel = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],64 * engine.FracUnit,0,0); barrel.Flags = barrel.Flags | 0x400000
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 2; i += 1
+	{
+		s.damageActor(s.Actors[i],10000,-1); loaded.Session.damageActor(loaded.Session.Actors[i],10000,-1)
+		t.expect(s.Gear.Kills == i and loaded.Session.Gear.Kills == i,"kill credit follows the saved actor's live flag, including cleared and added COUNTKILL")
+	}
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"live kill flags, death states and random progression continue identically after loading")
+}

@@ -38,6 +38,23 @@ fn testSaveContinuation(t:test.Tester)
 
 fn fixSaveCRC(data:[]byte) { _ = binary.PutU32LE(data,len(data) - 4,int64(checksum.CalcCRC32(data[0:len(data) - 4]))) }
 
+fn testSaveDescriptions(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); map = new engine.Automap(level,s.tables)
+	data,e = s.SaveNamedGame("fixture",false,map,"before the lift"); if e != nil { t.fail(e.str()); ret }; info,e = engine.ReadSaveInfo(data,"fixture")
+	t.expect(e == nil and info.Description == "BEFORE THE LIFT","save metadata retains a checked uppercase description")
+	loaded,e = restoreFixture(data,level); if e != nil { t.fail(e.str()); ret }; again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(data,again),"named saves round-trip without changing game state or metadata")
+	legacy,e = testsupport.WithoutSaveDescription(data,"fixture"); if e != nil { t.fail(e.str()); ret }; old,e = restoreFixture(legacy,level)
+	t.expect(e == nil and old.Info.Description == "" and old.Session.Description == "","version-eleven saves load with an absent description")
+	for invalid = ["THIS DESCRIPTION IS MUCH TOO LONG","BAD\nNAME","BAD`NAME"] { data,e = s.SaveNamedGame("fixture",false,map,invalid); t.expect(e != nil,"reject unsupported or oversized save descriptions") }
+	data,e = s.SaveNamedGame("fixture",false,map,"NAME"); r = new engine.SaveReader(data); _ = r.Text(128); _ = r.Text(8); for i = 0; i < 4; i += 1 { _ = r.Int() }; start = r.at
+	for offset = [0,8]
+	{
+		bad = binary.Clone(data); bad[start + offset] = 127; fixSaveCRC(bad); info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"reject damaged description lengths and unsupported characters even with a valid checksum")
+	}
+}
+
 fn testInvalidSaves(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"

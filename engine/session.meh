@@ -15,6 +15,7 @@ class Session
 {
 	Player:Player
 	Message:string
+	Description:string
 	Time:int64
 	Exit:int64 // 0: playing, 1: normal exit, 2: secret exit.
 	Sounds:[]SoundEvent

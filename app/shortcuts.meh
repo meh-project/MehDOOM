@@ -5,6 +5,7 @@ extend class Preview
 {
 	fn shortcut(event:window.Event) bool,bool,error
 	{
+		if self.Menu.EditingSave { ret false,false,nil }
 		if event.Kind != window.KeyDown or event.Repeat { ret false,false,nil }; key = event.Code
 		if key == 100 or key == 103
 		{

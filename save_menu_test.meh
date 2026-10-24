@@ -20,7 +20,8 @@ fn testSaveSlotMenus(t:test.Tester)
 	menu = new app.Menu(new app.Settings); menu.HasGame = true; menu.Selected = 4
 	action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionNone and menu.Screen == app.MenuMain and menu.Status == "CANNOT SAVE NOW","saving is disabled outside a saveable session")
 	menu.CanSave = true; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionStorage and menu.Screen == app.MenuSave,"main menu opens save slots without moving existing controls")
-	menu.Selected = 3; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionSave and menu.Slot == 3,"save selection identifies its slot")
+	menu.Selected = 3; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionNone and menu.EditingSave and menu.Slot == 3,"save selection starts editing its slot description")
+	action,changed = menu.Handle(saveKey(0)); action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionSave and menu.NamedSave and menu.SaveText == "A","confirming a non-empty description requests a named save")
 	action,changed = menu.Handle(saveKey(53)); menu.Selected = 5; action,changed = menu.Handle(saveKey(36)); menu.Selected = 2; action,changed = menu.Handle(saveKey(36))
 	t.expect(action == app.ActionLoad and menu.Slot == 2,"load selection identifies its slot")
 	menu.HasGame = false; menu.Open(); menu.Selected = 3; action,changed = menu.Handle(saveKey(36)); t.expect(menu.Screen == app.MenuLoad,"load slots are available from the title screen")
@@ -54,6 +55,7 @@ fn testIWADSaveMenu(t:test.Tester)
 	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
 	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")
 	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	e = enterSaveName(preview,[14,18,46,18]); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"saving resumes gameplay")
 	preview.session.Gear.Ammo[1] = 0; preview.session.Player.X += 10 * engine.FracUnit
 	changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
@@ -61,7 +63,11 @@ fn testIWADSaveMenu(t:test.Tester)
 	fresh,e = new app.Preview(level,resources,game); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; fresh.Store = preview.Store
 	changed,e = fresh.Handle(saveKey(99)); changed,e = fresh.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(fresh.Menu.HasGame and fresh.session.Gear.Ammo[1] == 19 and fresh.WantsCapture(),"a fresh title screen can load a saved game")
-	old = preview.session; path,e = preview.Store.path(0); e = os.Writefile(path,"broken")
+	path,e = preview.Store.path(0); before,e = os.ReadfileBytes(path); changed,e = preview.Handle(saveKey(120)); changed,e = preview.Handle(saveKey(36))
+	for len(preview.Menu.SaveText) > 0 { changed,e = preview.Handle(saveKey(51)) }
+	permissionError = os.Chmod(directory,0o500); if permissionError != nil { cleanSaves(preview.Store); t.fail(permissionError.str()); ret }; e = enterSaveName(preview,[45,14,13]); _ = os.Chmod(directory,0o700); after,readError = os.ReadfileBytes(path)
+	t.expect(e == nil and readError == nil and binary.Equal(before,after) and preview.Menu.EditingSave and preview.Menu.SaveText == "NEW" and preview.Menu.Status == "SAVE FAILED - SEE TERMINAL","failed named menu writes keep the original slot and retain the entered description for retry")
+	changed,e = preview.Handle(saveKey(53)); old = preview.session; e = os.Writefile(path,"broken")
 	changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36))
 	t.expect(e == nil and preview.session == old and preview.Menu.Screen == app.MenuLoad and preview.Menu.Status == "LOAD FAILED - SEE TERMINAL","failed loading keeps the current game and shows a recoverable menu error")
 	cleanSaves(preview.Store)
@@ -77,6 +83,7 @@ fn testIWADQuickSlots(t:test.Tester)
 	e = preview.StartLaunch(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
 	changed,e = preview.Handle(saveKey(97)); t.expect(e == nil and preview.Menu.Screen == app.MenuSave and preview.quickSlot == -2,"first F6 opens the slot picker")
 	preview.Menu.Selected = 2; changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	e = enterSaveName(preview,[12,32,34,8,40]); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	file,e = preview.Store.path(2); before,e = os.ReadfileBytes(file); t.expect(e == nil and preview.quickSlot == 2 and preview.WantsCapture(),"successful first save remembers its selected quicksave slot")
 	preview.session.Gear.Ammo[1] = 0; changed,e = preview.Handle(saveKey(97)); t.expect(e == nil and preview.Menu.Screen == app.MenuConfirm and preview.Menu.ConfirmAction == app.ActionQuickSave,"later F6 asks before replacing the selected slot")
 	changed,e = preview.Handle(saveKey(45)); after,e = os.ReadfileBytes(file); t.expect(e == nil and binary.Equal(before,after) and preview.WantsCapture(),"declining quicksave preserves the slot byte-for-byte and resumes gameplay")
@@ -95,4 +102,44 @@ fn testIWADQuickSlots(t:test.Tester)
 	e = os.Writefile(file,"broken"); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; changed,e = preview.Handle(saveKey(101)); changed,e = preview.Handle(saveKey(16))
 	t.expect(e == nil and preview.session == original and preview.Menu.Screen == app.MenuLoad and preview.Menu.Status == "LOAD FAILED - SEE TERMINAL","failed quickload retains the current game and exposes the slot menu for recovery")
 	cleanSaves(preview.Store)
+}
+
+fn enterSaveName(preview:app.Preview, keys:[]uint64) error
+{
+	for code = keys { changed,e = preview.Handle(saveKey(code)); if e != nil { ret e } }
+	changed,e = preview.Handle(saveKey(36)); ret e
+}
+
+fn testSaveDescriptionEditing(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; menu = new app.Menu(new app.Settings); menu.Screen = app.MenuSave; menu.Selected = 0
+	e = menu.Draw(new engine.Framebuffer,resources); if e != nil { t.fail(e.str()); ret }; action,changed = menu.Handle(saveKey(36))
+	for i = 0; i < 30; i += 1 { action,changed = menu.Handle(saveKey(0)) }
+	t.expect(menu.EditingSave and len(menu.SaveText) == 23,"save descriptions stop at the original 23-character limit")
+	repeated = saveKey(51); repeated.Repeat = true; action,changed = menu.Handle(repeated)
+	t.expect(len(menu.SaveText) == 22,"backspace repeats while editing text")
+	repeated = saveKey(36); repeated.Repeat = true; action,changed = menu.Handle(repeated)
+	t.expect(action == app.ActionNone and menu.EditingSave,"held Enter cannot accidentally confirm an edited slot")
+	action,changed = menu.Handle(saveKey(53)); t.expect(!menu.EditingSave and menu.Slots[0] == "EMPTY SLOT","Escape cancels editing without replacing the original label")
+	action,changed = menu.Handle(saveKey(36)); action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionNone and !menu.EditingSave,"an empty description does not save")
+	menu.Slots[0] = "MY SAVE"; action,changed = menu.Handle(saveKey(36)); t.expect(menu.SaveText == "MY SAVE","overwriting a slot starts with its existing description")
+	level.Name = "E1M1"; preview,e = new app.Preview(level,resources,new engine.Game); if e != nil { t.fail(e.str()); ret }; preview.Menu.Screen = app.MenuSave; preview.Menu.Selected = 0
+	action,changed = preview.Menu.Handle(saveKey(36)); changed,e = preview.Handle(saveKey(100)); changed,e = preview.Handle(saveKey(35))
+	t.expect(e == nil and preview.Settings.ShowMessages and preview.Menu.EditingSave and preview.Menu.SaveText == "P","name entry consumes shortcuts and treats gameplay keys as text")
+	menu = new app.Menu(new app.Settings); menu.Screen = app.MenuSave; action,changed = menu.Handle(saveKey(36)); for i = 0; i < 30; i += 1 { action,changed = menu.Handle(saveKey(0)) }
+	t.expect(len(menu.SaveText) == 22,"name entry also stops at the original 176-pixel width limit")
+}
+
+fn testNamedSaveSlots(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; store = new app.SaveStore(resources.wad,directory); s = new engine.Session(level,new engine.Tables); map = new engine.Automap(level,s.tables)
+	e = store.SaveNamed(0,s,map,false,"my first save"); labels = store.Labels()
+	t.expect(e == nil and labels[0] == "MY FIRST SAVE" and s.Description == labels[0],"custom descriptions are normalised, stored and displayed")
+	s.Description = "OTHER SAVE"; e = store.Save(0,s,map,false); labels = store.Labels(); t.expect(e == nil and labels[0] == "MY FIRST SAVE","quicksave preserves the selected slot's name")
+	path,e = store.path(0); before,e = os.ReadfileBytes(path); saveError = store.SaveNamed(0,s,map,false,"THIS DESCRIPTION IS TOO LONG"); after,e = os.ReadfileBytes(path)
+	t.expect(saveError != nil and e == nil and binary.Equal(before,after),"invalid names cannot replace an existing save")
+	permissionError = os.Chmod(directory,0o500); if permissionError != nil { cleanSaves(store); t.fail(permissionError.str()); ret }
+	saveError = store.SaveNamed(0,s,map,false,"REPLACEMENT"); _ = os.Chmod(directory,0o700); after,e = os.ReadfileBytes(path)
+	t.expect(saveError != nil and e == nil and binary.Equal(before,after) and s.Description == "MY FIRST SAVE","failed named writes preserve both the save and the running session metadata"); cleanSaves(store)
 }

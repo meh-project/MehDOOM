@@ -2,7 +2,7 @@
 @inc checksum
 
 const MaxSaveBytes:int64 = 16 * 1024 * 1024
-const SaveVersion:int64 = 11
+const SaveVersion:int64 = 12
 
 // Saves use explicit little-endian integers, bounded strings and a CRC. Native
 // pointers and compiler object layouts never enter the format.
@@ -57,12 +57,25 @@ class SaveReader
 class SaveInfo
 {
 	Map:string; Skill:int64; Ticks:int64; Commercial:bool; SecretVisited:bool
+	Description:string
+}
+
+fn NormaliseSaveDescription(description:string) string,error
+{
+	if len(description) > 23 { ret "",error("save description exceeds 23 characters") }; text = strbytes(description)
+	for i = 0; i < len(text); i += 1
+	{
+		if text[i] >= 97 and text[i] <= 122 { text[i] -= 32 }
+		if text[i] < 32 or text[i] > 95 { ret "",error("save description contains an unsupported character") }
+	}
+	ret str(text),nil
 }
 
 fn readSaveInfo(reader:SaveReader, identity:string) SaveInfo
 {
 	if reader.Text(128) != identity { reader.Reject("save belongs to a different IWAD") }
 	info = new SaveInfo; info.Map = reader.Text(8); info.Skill = reader.Range(1,5); info.Ticks = reader.Range(0,2147483647); info.Commercial = reader.Bool(); info.SecretVisited = reader.Bool()
+	if reader.Version >= 12 { info.Description = reader.Text(23); for b = strbytes(info.Description) { if b > 95 { reader.Reject("invalid save description character") } } }
 	game = new Game; game.Episodes = 4; game.Commercial = info.Commercial
 	_,e = NextMap(game,info.Map,false); if e != nil { reader.Reject("invalid map name") }; ret info
 }

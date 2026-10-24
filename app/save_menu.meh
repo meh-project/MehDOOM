@@ -5,17 +5,20 @@ extend class Preview
 {
 	fn storageAction(action:int64) bool,error
 	{
+		named = self.Menu.NamedSave; self.Menu.NamedSave = false
 		e:error
 		if self.Store == nil { e = error("save directory is unavailable") }
 		else if action == ActionSave
 		{
 			if !self.Menu.CanSave { e = error("cannot save outside a live map") }
+			else if named { e = self.Store.SaveNamed(self.Menu.Slot,self.session,self.automap,self.secretVisited,self.Menu.SaveText) }
 			else { e = self.Store.Save(self.Menu.Slot,self.session,self.automap,self.secretVisited) }
 		}
 		else { e = self.loadSlot(self.Menu.Slot) }
 		if e != nil
 		{
-			eprintln("mehdoom: " + e.str()); self.Menu.Status = "SAVE FAILED - SEE TERMINAL"; if action == ActionLoad { self.Menu.Status = "LOAD FAILED - SEE TERMINAL" }; ret self.redraw()
+			eprintln("mehdoom: " + e.str()); self.Menu.Status = "SAVE FAILED - SEE TERMINAL"; if action == ActionLoad { self.Menu.Status = "LOAD FAILED - SEE TERMINAL" }
+			if named and action == ActionSave { self.Menu.EditingSave = true }; ret self.redraw()
 		}
 		if action == ActionSave and self.quickSlot == -2 { self.quickSlot = self.Menu.Slot }
 		self.Menu.Screen = MenuClosed; self.clearInput(); self.AudioReset = true; self.captured = !self.paused; self.captureRequested = self.captured; ret self.redraw()

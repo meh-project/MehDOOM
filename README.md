@@ -240,7 +240,10 @@ Settings are saved atomically beneath
 `~/Library/Application Support/MehDOOM/<IWAD identity>/settings.cfg`.
 Save Game and Load Game provide six slots; F2/F3 open them directly. Save during
 a live map; loading is also available from the title screen. Select a slot and
-press Enter or click. Saving an occupied slot replaces it. Saves live in the
+press Enter or click. For saves, type a description of up to 23 characters and
+press Enter to save; Escape cancels editing. Existing descriptions can be edited,
+and quicksave retains the selected slot's name. Saving an occupied slot replaces
+it. Older unnamed saves keep their map/time labels. Saves live in the
 `saves/` folder beside the IWAD's settings and use a versioned MehDOOM format,
 separate from Chocolate Doom saves. They include inventory, monsters and stable
 entity relationships, both random streams, moving sectors, switches, explored

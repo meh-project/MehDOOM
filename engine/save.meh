@@ -8,11 +8,15 @@ class SavedGame
 extend class Session
 {
 	fn SaveGame(identity:string, secretVisited:bool, map:Automap) []byte,error
+	{ ret self.SaveNamedGame(identity,secretVisited,map,self.Description) }
+	fn SaveNamedGame(identity:string, secretVisited:bool, map:Automap, description:string) []byte,error
 	{
 		if self.Exit != 0 { ret bytes(0),error("cannot save a completed map") }
+		description,e = NormaliseSaveDescription(description); if e != nil { ret bytes(0),e }
 		self.initSpecials()
 		w = new SaveWriter; w.Int(SaveVersion); w.Text(identity); w.Text(self.level.Name)
 		w.Values([self.Skill,self.Time]); w.Bool(self.Commercial); w.Bool(secretVisited)
+		w.Text(description)
 		play,misc = self.random.State(); w.Values([play,misc,self.totalKills,self.totalItems,self.totalSecrets,self.messageTime]); w.Text(self.Message)
 		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); self.saveSchedule(w); self.saveBlockLinks(w); self.saveSoundTargets(w); map.save(w)
 		data = w.Finish(); if len(data) > MaxSaveBytes { ret bytes(0),error("save exceeds size limit") }; ret data,nil
@@ -50,6 +54,7 @@ fn DecodeSave(data:[]byte, wad:WAD) SavedGame,error
 fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 {
 	s = new Session(level,new Tables); s.Skill = info.Skill; s.Commercial = info.Commercial; s.Time = info.Ticks
+	s.Description = info.Description
 	s.Catalog.SetFast(s.Skill == 5)
 	play = r.Range(0,255); misc = r.Range(0,255); _ = s.random.Restore(play,misc)
 	s.totalKills = r.Range(0,2147483647); s.totalItems = r.Range(0,2147483647); s.totalSecrets = r.Range(0,len(level.Sectors)); s.messageTime = r.Range(-1,2147483647); s.Message = r.Text(256)

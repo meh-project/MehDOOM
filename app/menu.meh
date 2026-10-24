@@ -40,13 +40,48 @@ class Menu
 	CanSave:bool
 	Slots:[]string
 	Slot:int64
+	EditingSave:bool; NamedSave:bool; SaveText:string
+	saveWidths:[]int64
 	Episodes:int64; Commercial:bool; Episode:int64; Skill:int64; StartMap:string
 	ConfirmText:string; ConfirmAction:int64; returnScreen:int64; returnSelected:int64
 	HelpPages:[]string; HelpPage:int64; helpScreen:int64; helpSelected:int64
 	animation:float64
 	skull:int64
 	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Slots = ["EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT"]; self.Episode = 1; self.Skill = 3; self.Open() }
-	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = "" }
+	fn saveFont(resources:engine.Resources) error
+	{
+		if len(self.saveWidths) != 0 { ret nil }; self.saveWidths = new([]int64)
+		for code = 0; code < 96; code += 1
+		{
+			width:int64 = 8; if code == 32 { width = 4 }
+			else if code >= 33
+			{
+				name = "STCFN0" + code.str()
+				if resources.HasLump(name) { patch,e = resources.Patch(name); if e != nil { self.saveWidths = new([]int64); ret e }; width = patch.Width }
+			}
+			append(self.saveWidths,width)
+		}
+		ret nil
+	}
+	fn saveTextWidth(text:string) int64
+	{
+		width:int64 = 0; for code = strbytes(text) { if len(self.saveWidths) == 96 and code < 96 { width += self.saveWidths[int(code)] } else { width += 8 } }; ret width
+	}
+	fn saveNameEvent(event:window.Event) int64,bool
+	{
+		if event.Kind != window.KeyDown { ret ActionNone,false }
+		if event.Code == 53 { self.EditingSave = false; self.Status = ""; ret ActionNone,true }
+		if event.Code == 51 { if len(self.SaveText) == 0 { ret ActionNone,false }; self.SaveText = self.SaveText[0:len(self.SaveText) - 1]; ret ActionNone,true }
+		if event.Code == 36 or event.Code == 76
+		{
+			if event.Repeat { ret ActionNone,false }; self.EditingSave = false; self.Status = ""
+			if self.SaveText == "" { ret ActionNone,true }; self.NamedSave = true; ret ActionSave,true
+		}
+		if (event.Modifiers & (window.Command | window.Option | window.Control)) != 0 or len(self.SaveText) >= 23 or self.saveTextWidth(self.SaveText) >= 176 { ret ActionNone,false }
+		code = saveKeyCharacter(event.Code); if code < 32 or code > 95 { ret ActionNone,false }
+		character = bytes(1); character[0] = byte(code); self.SaveText += str(character); ret ActionNone,true
+	}
+	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = ""; self.EditingSave = false; self.NamedSave = false }
 	fn count() int64
 	{
 		if self.Screen == MenuSettings { ret 12 }
@@ -64,6 +99,7 @@ class Menu
 	}
 	fn Handle(event:window.Event) int64, bool
 	{
+		if self.EditingSave { ret self.saveNameEvent(event) }
 		if self.Screen == MenuHelp { ret self.helpEvent(event) }
 		if event.Kind == window.Scroll and self.Screen == MenuSettings and event.ScrollY != 0.0
 		{
@@ -185,7 +221,11 @@ class Menu
 		if self.Screen == MenuSave or self.Screen == MenuLoad
 		{
 			if self.Selected == 6 { self.Open(); ret ActionNone }; self.Slot = self.Selected
-			if self.Screen == MenuSave { ret ActionSave }; ret ActionLoad
+			if self.Screen == MenuSave
+			{
+				self.SaveText = self.Slots[self.Slot]; if self.SaveText == "EMPTY SLOT" or self.SaveText == "UNREADABLE SAVE" { self.SaveText = "" }
+				self.EditingSave = true; self.NamedSave = false; self.Status = "ENTER: SAVE   ESC: CANCEL"; ret ActionNone
+			}; ret ActionLoad
 		}
 		if self.Screen == MenuSettings
 		{
@@ -219,6 +259,7 @@ class Menu
 	}
 	fn Draw(background:engine.Framebuffer, resources:engine.Resources) error
 	{
+		e = self.saveFont(resources); if e != nil { ret e }
 		e = self.Frame.Resize(background.Width); if e != nil { ret e }; self.Frame.OriginX = (background.Width - 320) / 2
 		if self.Screen == MenuHelp
 		{
@@ -266,7 +307,9 @@ class Menu
 			for i = 0; i < 7; i += 1
 			{
 				label = "BACK"; if i < 6 { label = (i + 1).str() + "  " + self.Slots[i] }
+				if self.EditingSave and i == self.Slot { label = (i + 1).str() + "  " + self.SaveText }
 				e = DrawText(self.Frame,resources,label,52,50 + i * 16); if e != nil { ret e }
+				if self.EditingSave and i == self.Slot { e = DrawText(self.Frame,resources,"_",52 + self.saveTextWidth(label),50 + i * 16); if e != nil { ret e } }
 			}
 			e = self.drawSkull(resources,20,47 + self.Selected * 16); if e != nil { ret e }; ret DrawText(self.Frame,resources,self.Status,12,180)
 		}
@@ -306,4 +349,12 @@ fn DrawText(frame:engine.Framebuffer, resources:engine.Resources, text:string, x
 		if x + patch.Width > frame.Width - frame.OriginX { break }; frame.DrawPatch(patch, x, y); x += patch.Width
 	}
 	ret nil
+}
+
+// Vanilla name entry uses the physical, unshifted key and uppercases letters.
+fn saveKeyCharacter(key:uint64) int64
+{
+	codes = [0,1,2,3,4,5,6,7,8,9,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,37,38,39,40,41,42,43,44,45,46,47,49]
+	letters = strbytes("ASDFHGZXCVBQWERYT123465=97-80]OU[IPLJ'K;\\,/NM. ")
+	for i = 0; i < len(codes); i += 1 { if key == uint64(codes[i]) { ret int(letters[i]) } }; ret -1
 }

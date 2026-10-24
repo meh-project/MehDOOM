@@ -46,7 +46,7 @@ Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
 This is not yet a complete game. Advanced monster/boss behaviour (including
-arch-viles and the Icon of Sin), remaining map specials, automap, original
+arch-viles and the Icon of Sin), remaining map specials, original
 intermissions and finales, save/load and full acceptance checks remain.
 Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
@@ -85,6 +85,11 @@ Controls use held key state and fixed
 pauses the world and clears held controls. Walk over items to collect them;
 locked doors report the required key. New Game restarts the map selected at launch.
 Use E on an exit switch to advance; transitions currently load the next map directly.
+Tab toggles automap while the world continues running. Explored walls appear as
+you see them; the computer area map reveals unexplored walls. Use +/− or the
+mouse wheel to zoom, F to toggle following, arrows to pan with following off,
+G for grid, 0 for the complete map, M to mark and C to clear marks. WASD still moves
+the player; Escape pauses and opens the menu.
 Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
 2 pistol, 3 shotgun/super shotgun, 4 chaingun, 5 rockets, 6 plasma and 7 BFG;
 8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
@@ -150,6 +155,7 @@ mehc test mechanics_test.meh
 mehc test floors_test.meh
 mehc test teleport_test.meh
 mehc test campaign_test.meh
+mehc test automap_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh

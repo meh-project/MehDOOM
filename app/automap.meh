@@ -1,0 +1,33 @@
+@mod app
+@inc engine
+@inc window
+
+class MapControls
+{
+	keys:[]byte
+	fn init() { self.keys = bytes(128) }
+	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 } }
+	fn Handle(map:engine.Automap, event:window.Event) bool
+	{
+		if event.Kind == window.Scroll
+		{
+			if event.ScrollY != 0.0 { direction:int64 = -1; if event.ScrollY > 0.0 { direction = 1 }; for i = 0; i < 5; i += 1 { map.Zoom(direction) } }; ret true
+		}
+		if event.Kind != window.KeyDown and event.Kind != window.KeyUp { ret false }
+		code = int(event.Code); handled = false
+		for key = [3,5,46,8,29,24,27,123,124,125,126] { if code == key { handled = true; break } }
+		if !handled { ret false }
+		if event.Kind == window.KeyUp { self.keys[code] = 0; ret true }; if event.Repeat { ret true }; self.keys[code] = 1
+		if code == 3 { map.Follow = !map.Follow }
+		if code == 5 { map.Grid = !map.Grid }
+		if code == 46 { map.Mark() }; if code == 8 { map.Marks = new([]engine.Vertex) }
+		if code == 29 { map.Overview() }; ret true
+	}
+	fn Tick(map:engine.Automap) bool
+	{
+		changed = false
+		if self.keys[24] != 0 { map.Zoom(1); changed = true }; if self.keys[27] != 0 { map.Zoom(-1); changed = true }
+		dx = int(self.keys[124]) - int(self.keys[123]); dy = int(self.keys[126]) - int(self.keys[125])
+		if !map.Follow and (dx != 0 or dy != 0) { map.Pan(dx,dy); changed = true }; ret changed
+	}
+}

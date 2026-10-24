@@ -1,0 +1,46 @@
+@testinc engine
+@inc testsupport
+@inc test
+
+fn testAutomapDiscovery(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	tables = new engine.Tables; map = new engine.Automap(level,tables); frame = new engine.Framebuffer
+	view = engine.PlayerStartCamera(level); map.Scale = engine.FracUnit / 4
+	map.Draw(frame,view,false); t.expect(frame.Pixels[84 * 320 + 224] == 0,"unseen walls stay hidden")
+	map.Draw(frame,view,true); t.expect(frame.Pixels[84 * 320 + 224] == 99,"computer area map reveals unseen walls in grey")
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }
+	frame.Pixels[168 * 320] = 77; map.Draw(frame,view,false)
+	t.expect(frame.Pixels[84 * 320 + 224] == 176,"rendered walls become discovered red walls")
+	t.expect(frame.Pixels[168 * 320] == 77,"automap leaves the HUD intact")
+	line = level.Lines[2]; line.Flags = line.Flags | 128; level.Lines[2] = line; map.Draw(frame,view,true)
+	t.expect(frame.Pixels[84 * 320 + 224] == 0,"never-draw walls stay hidden even with area map")
+	line.Flags = 32; t.expect(map.wallColour(line,true) == -1,"area map does not expose unseen secret doors")
+	line.Flags = 32 | 256; t.expect(map.wallColour(line,true) == 176,"seen secret doors look like ordinary walls")
+}
+
+fn testAutomapNavigation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	map = new engine.Automap(level,new engine.Tables); view = engine.PlayerStartCamera(level); map.Toggle(view)
+	map.Pan(1,1); t.expect(map.X == view.X and map.Y == view.Y,"follow mode prevents panning")
+	map.Follow = false; map.Pan(1,-1); t.expect(map.X > 0 and map.Y < 0,"pan moves the map centre in world coordinates")
+	map.Mark(); t.expect(len(map.Marks) == 1 and map.Marks[0].X == map.X,"marks retain world positions")
+	scale = map.Scale; map.Zoom(1); t.expect(map.Scale > scale,"zoom increases magnification")
+	scale = map.Scale; x = map.X; map.Overview(); t.expect(map.Scale == map.minimum and map.X == 0 and map.Y == 0 and !map.Follow,"overview centres the complete map bounds"); map.Overview(); t.expect(map.Scale == scale and map.X == x,"overview restores previous zoom and position")
+	for i = 0; i < 1000; i += 1 { map.Zoom(-1) }; t.expect(map.Scale == map.minimum,"zoom out stops at map bounds")
+	for i = 0; i < 1000; i += 1 { map.Zoom(1) }; t.expect(map.Scale == 16 * engine.FracUnit,"zoom in has a finite limit")
+}
+
+fn testAutomapClipping(t:test.Tester)
+{
+	frame = new engine.Framebuffer
+	for line = [[-1000000,84,1000000,84],[160,-1000000,160,1000000],[-1000000,-1000000,1000000,1000000],[1000,1000,2000,2000],[-1,-1,-1,300]]
+	{
+		engine.MapLine(frame,line[0],line[1],line[2],line[3],176)
+	}
+	t.expect(frame.Pixels[84 * 320] == 176 and frame.Pixels[84 * 320 + 319] == 176,"clip long horizontal lines at both screen edges")
+	t.expect(frame.Pixels[160] == 176 and frame.Pixels[167 * 320 + 160] == 176,"clip vertical lines above the status bar")
+	t.expect(frame.Pixels[0] == 176 and frame.Pixels[167 * 320 + 167] == 176,"clip diagonal lines without leaving the framebuffer")
+	t.expect(frame.Pixels[168 * 320 + 160] == 0,"clipped lines cannot overwrite the HUD")
+}

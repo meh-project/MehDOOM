@@ -55,6 +55,22 @@ fn testMenuPauseAndRestart(t:test.Tester)
 	t.expect(!preview.Settings.FreeLook and preview.session.Player.Pitch == 0 and preview.SettingsDirty, "disabling free look centres the view and schedules persistence")
 }
 
+fn testAutomapControls(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	preview,e = new app.Preview(level,resources,new engine.Game); if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.Handle(menuKey(36)); changed,e = preview.Handle(menuKey(48)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.automap.Active and preview.WantsCapture(),"Tab opens automap during gameplay")
+	changed,e = preview.Handle(menuKey(3)); changed,e = preview.Handle(menuKey(124))
+	x = preview.automap.X; angle = preview.session.Player.Angle; frame = new Event; frame.Kind = Frame; frame.Delta = 0.1
+	changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.automap.X > x and preview.session.Player.Angle == angle,"unfollowed map pans with arrows without turning the player")
+	changed,e = preview.Handle(menuKey(53)); time = preview.session.Time; changed,e = preview.Handle(frame)
+	t.expect(preview.session.Time == time and !preview.WantsCapture(),"Escape from automap opens the menu and pauses")
+	changed,e = preview.Handle(menuKey(53)); changed,e = preview.Handle(menuKey(48)); if e != nil { t.fail(e.str()); ret }
+	t.expect(!preview.automap.Active and !preview.input.Read().Use,"Tab closes automap with clean controls")
+}
+
 fn testCampaignExitTransition(t:test.Tester)
 {
 	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for exit transitions"); ret }

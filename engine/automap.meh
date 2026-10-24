@@ -1,0 +1,115 @@
+@mod engine
+
+// Automap colours and wall rules adapted from Chocolate Doom am_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class Automap
+{
+	Active:bool; Follow:bool; Grid:bool
+	X:int64; Y:int64; Scale:int64
+	Marks:[]Vertex
+	level:Map; tables:Tables
+	minimum:int64; savedScale:int64; overview:bool
+	left:int64; right:int64; bottom:int64; top:int64
+	savedX:int64; savedY:int64; savedFollow:bool
+	fn init(level:Map, tables:Tables)
+	{
+		self.level = level; self.tables = tables; self.Follow = true; self.Marks = new([]Vertex)
+		left = level.Vertices[0].X; right = left; top = level.Vertices[0].Y; bottom = top
+		for v = level.Vertices { if v.X < left { left = v.X }; if v.X > right { right = v.X }; if v.Y < bottom { bottom = v.Y }; if v.Y > top { top = v.Y } }
+		self.left = left; self.right = right; self.bottom = bottom; self.top = top
+		width = (right - left) >> 16; height = (top - bottom) >> 16
+		self.minimum = clamp(300 * FracUnit / clamp(width,1,131072),1,16 * FracUnit)
+		scale = 148 * FracUnit / clamp(height,1,131072); if scale < self.minimum { self.minimum = clamp(scale,1,16 * FracUnit) }
+		self.Scale = clamp(FracUnit / 5,self.minimum,16 * FracUnit)
+	}
+	fn Toggle(view:Camera) { self.Active = !self.Active; if self.Active and self.Follow { self.X = view.X; self.Y = view.Y } }
+	fn Zoom(direction:int64)
+	{
+		if self.overview { self.Overview() }
+		if direction > 0 { self.Scale = clamp(self.Scale * 51 / 50,self.minimum,16 * FracUnit) }
+		else { self.Scale = clamp(self.Scale * 50 / 51,self.minimum,16 * FracUnit) }
+	}
+	fn Overview()
+	{
+		if self.overview { self.Scale = self.savedScale; self.X = self.savedX; self.Y = self.savedY; self.Follow = self.savedFollow; self.overview = false; ret }
+		self.savedScale = self.Scale; self.savedX = self.X; self.savedY = self.Y; self.savedFollow = self.Follow
+		self.Scale = self.minimum; self.X = (self.left + self.right) / 2; self.Y = (self.bottom + self.top) / 2; self.Follow = false; self.overview = true
+	}
+	fn Pan(dx:int64, dy:int64)
+	{
+		if !self.Follow { self.X = clamp(self.X + dx * 4 * FracUnit * FracUnit / self.Scale,self.left,self.right); self.Y = clamp(self.Y + dy * 4 * FracUnit * FracUnit / self.Scale,self.bottom,self.top) }
+	}
+	fn Mark() { point = new Vertex; point.X = self.X; point.Y = self.Y; if len(self.Marks) == 10 { self.Marks = new([]Vertex) }; append(self.Marks,point) }
+	fn Point(x:int64, y:int64) int64,int64 { ret 160 + (x - self.X) * self.Scale / FracUnit / FracUnit,84 - (y - self.Y) * self.Scale / FracUnit / FracUnit }
+	fn wallColour(line:Line, reveal:bool) int64
+	{
+		if (line.Flags & 128) != 0 { ret -1 }
+		if (line.Flags & 256) == 0 { if reveal and (line.Flags & 32) == 0 { ret 99 }; ret -1 }
+		if line.Back < 0 or (line.Flags & 32) != 0 { ret 176 }
+		if line.Special == 39 { ret 184 }
+		front = self.level.Sectors[self.level.Sides[line.Front].Sector]; back = self.level.Sectors[self.level.Sides[line.Back].Sector]
+		if front.Floor != back.Floor { ret 64 }; if front.Ceiling != back.Ceiling { ret 231 }; ret -1
+	}
+	fn Draw(frame:Framebuffer, view:Camera, reveal:bool)
+	{
+		for i = 0; i < 320 * 168; i += 1 { frame.Pixels[i] = 0 }
+		if self.Follow { self.X = view.X; self.Y = view.Y }
+		if self.Grid
+		{
+			span = 320 * FracUnit * FracUnit / self.Scale
+			for axis = 0; axis < 2; axis += 1
+			{
+				centre = self.X; if axis == 1 { centre = self.Y }; unit = 128 * FracUnit
+				start = (centre - span) / unit * unit
+				for at = start; at <= centre + span; at += unit
+				{
+					x,y = self.Point(at,at); if axis == 0 { MapLine(frame,x,0,x,167,104) } else { MapLine(frame,0,y,319,y,104) }
+				}
+			}
+		}
+		for line = self.level.Lines
+		{
+			colour = self.wallColour(line,reveal); if colour < 0 { continue }
+			a = self.level.Vertices[line.V1]; b = self.level.Vertices[line.V2]; x1,y1 = self.Point(a.X,a.Y); x2,y2 = self.Point(b.X,b.Y)
+			MapLine(frame,x1,y1,x2,y2,byte(colour))
+		}
+		// The original seven-line player arrow, in map units.
+		for segment = [[-9,0,18,0],[18,0,9,5],[18,0,9,-5],[-9,0,-14,5],[-9,0,-14,-5],[-14,5,-9,5],[-14,-5,-9,-5]]
+		{
+			cosine = self.tables.Cos(view.Angle); sine = self.tables.Sin(view.Angle)
+			x1,y1 = self.Point(view.X + segment[0] * cosine - segment[1] * sine,view.Y + segment[0] * sine + segment[1] * cosine)
+			x2,y2 = self.Point(view.X + segment[2] * cosine - segment[3] * sine,view.Y + segment[2] * sine + segment[3] * cosine)
+			MapLine(frame,x1,y1,x2,y2,209)
+		}
+		MapLine(frame,159,84,161,84,96)
+		for mark = self.Marks { x,y = self.Point(mark.X,mark.Y); MapLine(frame,x - 2,y,x + 2,y,231); MapLine(frame,x,y - 2,x,y + 2,231) }
+	}
+}
+
+fn mapOutcode(x:int64, y:int64) int64
+{
+	code:int64 = 0; if x < 0 { code = code | 1 }; if x > 319 { code = code | 2 }; if y < 0 { code = code | 4 }; if y > 167 { code = code | 8 }; ret code
+}
+
+// Clip before rasterising: zoomed or off-screen walls must take bounded work.
+fn MapLine(frame:Framebuffer, x1:int64, y1:int64, x2:int64, y2:int64, colour:byte)
+{
+	for
+	{
+		a = mapOutcode(x1,y1); b = mapOutcode(x2,y2); if (a | b) == 0 { break }; if (a & b) != 0 { ret }
+		code = a; if code == 0 { code = b }; x:int64 = 0; y:int64 = 0
+		if (code & 8) != 0 { y = 167; x = x1 + (x2 - x1) * (y - y1) / (y2 - y1) }
+		else if (code & 4) != 0 { y = 0; x = x1 + (x2 - x1) * (y - y1) / (y2 - y1) }
+		else if (code & 2) != 0 { x = 319; y = y1 + (y2 - y1) * (x - x1) / (x2 - x1) }
+		else { x = 0; y = y1 + (y2 - y1) * (x - x1) / (x2 - x1) }
+		if code == a { x1 = x; y1 = y } else { x2 = x; y2 = y }
+	}
+	dx = absolute(x2 - x1); dy = -absolute(y2 - y1); sx:int64 = 1; sy:int64 = 1
+	if x1 > x2 { sx = -1 }; if y1 > y2 { sy = -1 }; distance = dx + dy
+	for
+	{
+		frame.Pixels[y1 * 320 + x1] = colour; if x1 == x2 and y1 == y2 { break }; twice = 2 * distance
+		if twice >= dy { distance += dy; x1 += sx }; if twice <= dx { distance += dx; y1 += sy }
+	}
+}

@@ -10,6 +10,7 @@ extend class Renderer
 	{
 		self.DrawnRanges += 1
 		seg = self.level.Segs[index]; line = self.level.Lines[seg.Line]
+		line.Flags = line.Flags | 256; self.level.Lines[seg.Line] = line
 		sideIndex = line.Front; other = line.Back
 		if seg.Side == 1 { sideIndex = line.Back; other = line.Front }
 		if (line.Flags & 4) == 0 { other = -1 }

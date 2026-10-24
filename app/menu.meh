@@ -274,7 +274,8 @@ class Menu
 			row = i
 			if (self.HasGame and i >= 4) or (!self.HasGame and i == 3)
 			{
-				label = "LOAD GAME"; if self.HasGame and i == 4 { label = "SAVE GAME" }; e = DrawText(self.Frame,resources,label,97,64 + i * 16); if e != nil { ret e }; continue
+				label = "LOAD GAME"; name = "M_LOADG"; if self.HasGame and i == 4 { label = "SAVE GAME"; name = "M_SAVEG" }
+				e = self.choicePatch(resources,name,label,97,64 + i * 16); if e != nil { ret e }; continue
 			}
 			if self.HasGame { if i == 0 { e = DrawText(self.Frame, resources, "RESUME GAME", 97, 64); if e != nil { ret e }; continue }; row -= 1 }
 			name = "M_NGAME"; if row == 1 { name = "M_OPTION" }; if row == 2 { name = "M_QUITG" }

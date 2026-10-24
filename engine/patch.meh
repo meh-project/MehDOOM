@@ -68,6 +68,10 @@ class Framebuffer
 	}
 
 	fn DrawPatch(patch:Patch, x:int64, y:int64)
+	{ self.drawPatch(patch,x,y,false) }
+	fn DrawPatchFlipped(patch:Patch, x:int64, y:int64)
+	{ self.drawPatch(patch,x,y,true) }
+	fn drawPatch(patch:Patch, x:int64, y:int64, flip:bool)
 	{
 		x -= patch.Left; y -= patch.Top
 		// Clip before indexing. UI patches are small; transparent posts retain
@@ -78,7 +82,7 @@ class Framebuffer
 			for px = 0; px < patch.Width; px += 1
 			{
 				dx = x + px; if dx < 0 or dx >= ScreenWidth { continue }
-				source = py * patch.Width + px
+				sx = px; if flip { sx = patch.Width - 1 - px }; source = py * patch.Width + sx
 				if patch.Mask[source] != 0 { self.Pixels[dy * ScreenWidth + dx] = patch.Pixels[source] }
 			}
 		}

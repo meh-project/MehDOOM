@@ -53,6 +53,7 @@ fn Room() engine.Map, engine.Resources, error
 	for i = 0; i < 4096; i += 1 { floor[i] = 10; ceiling[i] = 20; floor2[i] = 40; ceiling2[i] = 50 }
 	lumpNames = ["PLAYPAL", "COLORMAP", "PNAMES", "TEXTURE1", "WALL", "FLOOR", "CEIL", "FLOOR2", "CEIL2", "TITLEPIC"]
 	payloads = [palette, colours, pnames, textures, patch, floor, ceiling, floor2, ceiling2, patch]
+	append(lumpNames,"FLOOR4_8"); append(payloads,floor)
 	menuPatch = bytes(50); _ = binary.PutU16LE(menuPatch, 0, 3); _ = binary.PutU16LE(menuPatch, 2, 5)
 	for x = 0; x < 3; x += 1
 	{
@@ -60,6 +61,7 @@ fn Room() engine.Map, engine.Resources, error
 		for y = 0; y < 5; y += 1 { menuPatch[at + 3 + y] = 200 }
 	}
 	for name = ["M_DOOM", "M_NGAME", "M_OPTION", "M_QUITG", "M_SKULL1", "M_SKULL2", "M_OPTTTL"] { append(lumpNames, name); append(payloads, menuPatch) }
+	append(lumpNames,"CREDIT"); append(payloads,menuPatch)
 	for name = ["WIMAP0","INTERPIC","WIF","WIENTER","WIOSTK","WIOSTI","WISCRT2","WITIME","WIPAR","WIPCNT","WICOLON","WISUCKS","WISPLAT","WIURH0"] { append(lumpNames,name); append(payloads,menuPatch) }
 	for i = 0; i < 10; i += 1 { append(lumpNames,"WINUM" + i.str()); append(payloads,menuPatch) }
 	for i = 0; i < 9; i += 1 { append(lumpNames,"WILV0" + i.str()); append(payloads,menuPatch) }

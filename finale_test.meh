@@ -1,0 +1,64 @@
+@testinc app
+@inc engine
+@inc test
+@inc os
+
+fn testFinaleRoutes(t:test.Tester)
+{
+	game = new engine.Game; game.Episodes = 4
+	for episode = 1; episode <= 4; episode += 1
+	{
+		script = engine.FinaleFor(game,"E" + episode.str() + "M8","")
+		t.expect(script != nil and len(script.Text) > 100 and script.Music == "VICTOR","episode endings select their original story and music")
+	}
+	t.expect(engine.FinaleFor(game,"E1M1","E1M2") == nil,"ordinary maps have no story screen")
+	game.Commercial = true
+	for pair = [["MAP06","MAP07"],["MAP11","MAP12"],["MAP20","MAP21"],["MAP30",""],["MAP15","MAP31"],["MAP31","MAP32"]]
+	{
+		script = engine.FinaleFor(game,pair[0],pair[1]); t.expect(script != nil and script.Text != "" and script.Cast == (pair[0] == "MAP30"),pair[0] + " DOOM II story routing and cast ending")
+	}
+	for pair = [["MAP01","MAP02"],["MAP15","MAP16"],["MAP31","MAP16"]] { t.expect(engine.FinaleFor(game,pair[0],pair[1]) == nil,"ordinary and non-secret exits bypass secret stories") }
+}
+
+fn testFinaleProgression(t:test.Tester)
+{
+	game = new engine.Game; game.Episodes = 4; catalog = new engine.ActorCatalog
+	screen = new app.Finale(engine.FinaleFor(game,"E1M8",""),catalog)
+	_ = screen.Advance(); t.expect(screen.stage == 0 and screen.ticks > len(screen.text) * 3,"first advance finishes the story text")
+	_ = screen.Advance(); t.expect(screen.stage == 1 and !screen.Done,"second advance shows episode artwork"); _ = screen.Advance(); t.expect(screen.Done,"episode art can return to the main menu")
+	screen = new app.Finale(engine.FinaleFor(game,"E3M8",""),catalog)
+	for i = 0; i < len(screen.text) * 3 + 251; i += 1 { _ = screen.Tick() }; t.expect(screen.stage == 1 and screen.MusicTrack() == "BUNNY","episode three automatically starts the bunny scroll and its music")
+	game.Commercial = true; screen = new app.Finale(engine.FinaleFor(game,"MAP06","MAP07"),catalog); _ = screen.Advance(); _ = screen.Advance(); t.expect(screen.Done,"mid-campaign story continues to the pending map")
+	screen = new app.Finale(engine.FinaleFor(game,"MAP30",""),catalog); _ = screen.Advance(); _ = screen.Advance()
+	t.expect(screen.stage == 2 and screen.MusicTrack() == "EVIL" and !screen.Done,"DOOM II ending starts the interactive cast")
+	_ = screen.Advance(); t.expect(screen.cast.Dead,"cast input plays the current monster death")
+	for i = 0; i < 300; i += 1 { _ = screen.Tick(); if screen.cast.Index != 0 { break } }; t.expect(screen.cast.Index == 1 and !screen.cast.Dead,"dead cast member advances to the next monster")
+}
+
+fn testIWADFinales(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for finale assets"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	catalog = new engine.ActorCatalog; pairs = [["E1M8",""],["E2M8",""],["E3M8",""],["E4M8",""]]
+	if game.Commercial { pairs = [["MAP06","MAP07"],["MAP11","MAP12"],["MAP20","MAP21"],["MAP30",""],["MAP15","MAP31"],["MAP31","MAP32"]] }
+	for pair = pairs
+	{
+		screen = new app.Finale(engine.FinaleFor(game,pair[0],pair[1]),catalog); _ = screen.Advance(); e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }
+		music,e = resources.Music(screen.MusicTrack()); if e != nil { t.fail(e.str()); ret }
+		_ = screen.Advance(); if screen.Script.Bunny { screen.ticks = 1205 }
+		if !screen.Done { e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }; music,e = resources.Music(screen.MusicTrack()); if e != nil { t.fail(e.str()); ret } }
+		t.expect(true,pair[0] + " story, background, artwork and music use valid IWAD assets")
+	}
+	if !game.Commercial { ret }
+	cast = new app.CastShow(catalog); frame = new engine.Framebuffer; sounds = new(map[string]bool)
+	for index = 0; index < 17; index += 1
+	{
+		for tick = 0; tick < 800; tick += 1
+		{
+			e = cast.Draw(frame,resources); if e != nil { t.fail(e.str()); ret }; sound = cast.Tick(); if tick == 100 { sound = cast.Kill() }
+			if sound != "" and !sounds[sound] { sample,e = resources.Sound(sound); if e != nil { t.fail(e.str()); ret }; sounds[sound] = true }
+			if cast.Index != index { break }
+		}
+		t.expect(cast.Index == (index + 1) % 17,"cast member animates, attacks and dies with valid sprites and sound effects")
+	}
+}

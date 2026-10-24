@@ -1,0 +1,38 @@
+@mod engine
+
+// Finale selection follows Chocolate Doom f_finale.c and G_WorldDone.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class FinaleScript
+{
+	Text:string; Flat:string; Music:string; Art:string
+	Bunny:bool; Cast:bool
+}
+
+fn FinaleFor(game:Game, current:string, next:string) FinaleScript
+{
+	index:int64 = -1
+	if !game.Commercial
+	{
+		if next != "" { ret nil }; index = int(current[1]) - 49
+	}
+	else
+	{
+		for i = 0; i < 6; i += 1
+		{
+			names = ["MAP06","MAP11","MAP20","MAP30","MAP15","MAP31"]
+			if current != names[i] { continue }; if i >= 4 and next != "MAP31" and next != "MAP32" { ret nil }; index = 4 + i
+		}
+		if index < 0 { ret nil }
+	}
+	flats = ["FLOOR4_8","SFLR6_1","MFLR8_4","MFLR8_3","SLIME16","RROCK14","RROCK07","RROCK17","RROCK13","RROCK19"]
+	texts = finaleTexts(); out = new FinaleScript; out.Text = texts[index]; out.Flat = flats[index]; out.Music = "READ_M"
+	if index < 4
+	{
+		art = ["CREDIT","VICTORY2","","ENDPIC"]; out.Art = art[index]; out.Bunny = index == 2; out.Music = "VICTOR"
+	}
+	out.Cast = index == 7; ret out
+}
+
+fn CastTypes() []string { ret ["MT_POSSESSED","MT_SHOTGUY","MT_CHAINGUY","MT_TROOP","MT_SERGEANT","MT_SKULL","MT_HEAD","MT_KNIGHT","MT_BRUISER","MT_BABY","MT_PAIN","MT_UNDEAD","MT_FATSO","MT_VILE","MT_SPIDER","MT_CYBORG","MT_PLAYER"] }
+fn CastName(index:int64) string { names = castNames(); ret names[index] }

@@ -82,6 +82,15 @@ fn testFitTitle(t:test.Tester)
 	t.expect(true, "classic title remains pixel-exact")
 }
 
+fn testFlippedPatch(t:test.Tester)
+{
+	patch,e = engine.DecodePatch(tinyPatch(),"flipped cast sprite"); if e != nil { t.fail(e.str()); ret }
+	frame = new engine.Framebuffer; frame.Clear(99); frame.DrawPatchFlipped(patch,1,1)
+	t.expect(frame.Pixels[0] == 99 and frame.Pixels[1] == 10 and frame.Pixels[320] == 30 and frame.Pixels[321] == 20,"flipped cast sprites preserve transparency and their patch anchor")
+	frame.Clear(99); frame.DrawPatchFlipped(patch,0,0)
+	t.expect(frame.Pixels[0] == 20 and frame.Pixels[1] == 99,"flipped sprites clip correctly at negative screen coordinates")
+}
+
 fn testClassicResources(t:test.Tester)
 {
 	path, ok = os.Getenv("MEHDOOM_TEST_IWAD")

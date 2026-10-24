@@ -23,11 +23,13 @@ Manual doors, tagged door switches and crossing-triggered doors update the
 world through stable sector thinker indices. Mouse turning and optional vertical
 free look, a DOOM-style main menu and persistent settings are available.
 Normal and secret exit switches and walkover exits advance using the
-original campaign routes, including returns from secret levels. Episode and
-campaign endings return to the main menu with a completion message.
+original campaign routes, including returns from secret levels.
 Intermissions show the original map backgrounds, animated statistics, elapsed
 time, par times and episode location screens, with their music and sound effects.
 Single-player kill totals include monster infighting.
+The original episode stories and artwork, episode-three bunny scroll, DOOM II
+mid-campaign and secret-level stories, and interactive cast ending are implemented.
+Finales use the original text, backgrounds, sprite states, music and sound effects.
 Normal and fast lifts, cycling platforms, platform stop/restart triggers,
 raised/lowered floors and stair builders are implemented. Grounded players ride
 moving floors; obstructed lifts reverse. Door and floor thinkers share their
@@ -49,7 +51,7 @@ Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
 This is not yet a complete game. Advanced monster/boss behaviour (including
-arch-viles and the Icon of Sin), remaining map specials, finales, save/load
+arch-viles and the Icon of Sin), remaining map specials, save/load
 and full acceptance checks remain.
 Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
@@ -90,6 +92,9 @@ locked doors report the required key. New Game restarts the map selected at laun
 Use E on an exit switch to finish the map. During intermission, press Enter,
 E, Space or left-click to finish the statistics count-up; press again to proceed
 to the next-map screen. It advances automatically, or another press skips the wait.
+The same controls reveal story text and proceed to the next story/art stage.
+In the DOOM II cast ending, they play the current monster's death animation.
+Escape opens the menu during intermissions and finales.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,
@@ -162,6 +167,7 @@ mehc test teleport_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh
+mehc test finale_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
@@ -196,7 +202,8 @@ The reference check requires the pinned Chocolate Doom source at
 `reference/chocolate-doom/`. It compiles an independent test oracle in `/tmp`
 and cleans it up afterwards. The game does not link the C engine. Literal
 lookup tables are reproducible with `bash tools/import-tables.sh`; original
-object and state tables with `bash tools/import-actors.sh`. Initialisers
+object and state tables with `bash tools/import-actors.sh`, and story text with
+`bash tools/import-finales.sh`. Initialisers
 are split into small chunks to accommodate the installed ARM64 compiler.
 `MEHDOOM_RENDER_ALL=1` checks every campaign map at eight view angles; otherwise
 the renderer test uses representative maps. Set `MEHDOOM_RENDER_DUMP` to an

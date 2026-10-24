@@ -24,6 +24,8 @@ class Preview
 	automap:engine.Automap
 	mapControls:MapControls
 	intermission:Intermission
+	finale:Finale
+	pendingLevel:string
 	secretVisited:bool
 	clock:TicClock
 	active:bool
@@ -55,13 +57,14 @@ class Preview
 	fn Listener() engine.Camera { ret self.session.Player.Camera() }
 	fn MusicTrack() string
 	{
+		if self.finale != nil { ret self.finale.MusicTrack() }
 		if self.intermission != nil { if self.game.Commercial { ret "DM2INT" }; ret "INTER" }
 		ret engine.MusicName(self.game,self.current,self.Menu.HasGame)
 	}
 	fn AudioActive() bool { ret self.active }
 	fn TakeSounds() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; append(self.Sounds,event) }
-	fn WantsCapture() bool { ret self.captured and self.active and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil }
+	fn WantsCapture() bool { ret self.captured and self.active and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
 
 	fn Handle(event:window.Event) bool, error
 	{
@@ -87,9 +90,18 @@ class Preview
 			if event.Kind == window.KeyDown or event.Kind == window.MouseDown { self.Menu.Open(); ret self.redraw() }
 			ret false, nil
 		}
+		if self.finale != nil
+		{
+			if advancePressed(event)
+			{
+				name = self.finale.Advance(); if name != "" { self.menuSound(name) }
+				if self.finale.Done { ret self.finishFinale() }; ret self.redraw()
+			}
+			ret false,nil
+		}
 		if self.intermission != nil
 		{
-			if (event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14 or event.Code == 49)) or (event.Kind == window.MouseDown and event.Code == 0)
+			if advancePressed(event)
 			{
 				name = self.intermission.Advance(); if name != "" { self.menuSound(name) }
 				if self.intermission.Done { ret self.advanceLevel() }; ret self.redraw()
@@ -128,6 +140,11 @@ class Preview
 		}
 		if !self.Menu.HasGame { ret false, nil }
 		ticks = self.clock.Advance(event.Delta); changed = false
+		if self.finale != nil
+		{
+			for i = 0; i < ticks; i += 1 { sound = self.finale.Tick(); if sound != "" { self.menuSound(sound) }; if self.finale.Done { ret self.finishFinale() } }
+			if ticks > 0 { ret self.redraw() }; ret false,nil
+		}
 		if self.intermission != nil
 		{
 			for i = 0; i < ticks; i += 1 { sound = self.intermission.Tick(); if sound != "" { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
@@ -162,7 +179,7 @@ class Preview
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
-			self.Menu.Screen = MenuClosed; self.clearInput(); self.captured = self.intermission == nil; self.captureRequested = self.captured
+			self.Menu.Screen = MenuClosed; self.clearInput(); self.captured = self.intermission == nil and self.finale == nil; self.captureRequested = self.captured
 			self.fpsElapsed = 0.0; self.presented = 0
 		}
 		if action == ActionSetting
@@ -180,6 +197,7 @@ class Preview
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		self.intermission = nil
+		self.finale = nil; self.pendingLevel = ""
 		self.session.ConfigureGame(self.skill,self.game.Commercial); if gear != nil { self.session.Gear = gear; self.session.initWeapon() }; ret nil
 	}
 
@@ -188,6 +206,10 @@ class Preview
 		name, e = engine.NextMap(self.game, self.current, self.session.Exit == 2)
 		if e != nil { ret false, e }
 		self.releaseInput(); self.automap.Active = false
+		if !self.game.Commercial and name == ""
+		{
+			self.finale = new Finale(engine.FinaleFor(self.game,self.current,name),self.session.Catalog); self.pendingLevel = name; ret self.redraw()
+		}
 		if !self.game.Commercial and self.current[3] == 57 { self.secretVisited = true }
 		self.intermission = new Intermission(self.session.Statistics(),self.game,self.current,name); self.intermission.SecretVisited = self.secretVisited
 		ret self.redraw()
@@ -195,6 +217,17 @@ class Preview
 	fn advanceLevel() bool,error
 	{
 		name = self.intermission.Next; self.intermission = nil; self.AudioReset = true
+		script = engine.FinaleFor(self.game,self.current,name)
+		if script != nil { self.releaseInput(); self.finale = new Finale(script,self.session.Catalog); self.pendingLevel = name; ret self.redraw() }
+		ret self.enterLevel(name)
+	}
+	fn finishFinale() bool,error
+	{
+		name = self.pendingLevel; self.finale = nil; self.pendingLevel = ""; ret self.enterLevel(name)
+	}
+	fn enterLevel(name:string) bool,error
+	{
+		self.AudioReset = true
 		if name == ""
 		{
 			self.releaseInput(); self.Menu.HasGame = false; self.Menu.Open()
@@ -213,7 +246,11 @@ class Preview
 	fn redraw() bool, error
 	{
 		base = self.title
-		if self.intermission != nil
+		if self.finale != nil
+		{
+			e = self.finale.Draw(self.resources); if e != nil { ret false,e }; base = self.finale.Frame
+		}
+		else if self.intermission != nil
 		{
 			e = self.intermission.Draw(self.resources); if e != nil { ret false,e }; base = self.intermission.Frame
 		}
@@ -252,7 +289,7 @@ class Preview
 		else
 		{
 			self.Frame = base
-			if self.Menu.HasGame and self.intermission == nil
+			if self.Menu.HasGame and self.intermission == nil and self.finale == nil
 			{
 				if self.Settings.ShowFPS { e = DrawText(base, self.resources, self.fps.str() + " FPS", 260, 0); if e != nil { ret false, e } }
 				if !self.captured { e = DrawText(base, self.resources, "CLICK TO LOOK AROUND", 70, 188); if e != nil { ret false, e } }
@@ -285,7 +322,7 @@ class Preview
 	fn Draw(canvas:window.Canvas, texture:window.Texture) error
 	{
 		palette:int64 = 0
-		if self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil
+		if self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil
 		{
 			gear = self.session.Gear
 			if gear.Damage > 0 { palette = 1 + gear.Damage / 8; if palette > 8 { palette = 8 } }

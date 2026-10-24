@@ -53,7 +53,8 @@ fn testIWADIntermissions(t:test.Tester)
 			path,dump = os.Getenv("MEHDOOM_INTERMISSION_DUMP")
 			if dump and stage == 1 and (name == "E1M1" or name == "MAP01")
 			{
-				e = screen.Frame.Convert(resources.Palettes,0); img,e = image.New(320,200); pixels = img.Pixels()
+				e = screen.Frame.Convert(resources.Palettes,0); if e != nil { t.fail(e.str()); ret }
+				img,e = image.New(320,200); if e != nil { t.fail(e.str()); ret }; pixels = img.Pixels()
 				for i = 0; i < len(pixels); i += 1 { pixels[i] = screen.Frame.RGBA[i] }; data,e = canvaspng.Encode(img)
 				if e == nil { e = os.Writefile(path,str(data)) }; if e != nil { t.fail(e.str()); ret }
 			}

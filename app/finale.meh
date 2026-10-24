@@ -1,0 +1,78 @@
+@mod app
+@inc engine
+@inc strings
+@inc window
+
+fn advancePressed(event:window.Event) bool
+{
+	ret (event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14 or event.Code == 49)) or (event.Kind == window.MouseDown and event.Code == 0)
+}
+
+// Story, art and cast presentation adapted from Chocolate Doom f_finale.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class Finale
+{
+	Frame:engine.Framebuffer; Done:bool
+	Script:engine.FinaleScript
+	stage:int64; ticks:int64; text:string
+	cast:CastShow
+	catalog:engine.ActorCatalog
+	bunnyA:engine.Framebuffer; bunnyB:engine.Framebuffer
+	fn init(script:engine.FinaleScript, catalog:engine.ActorCatalog)
+	{
+		self.Script = script; self.catalog = catalog; self.Frame = new engine.Framebuffer; self.text = strings.ToUpper(script.Text)
+	}
+	fn MusicTrack() string { if self.stage == 2 { ret "EVIL" }; if self.stage == 1 and self.Script.Bunny { ret "BUNNY" }; ret self.Script.Music }
+	fn Advance() string
+	{
+		if self.stage == 2 { ret self.cast.Kill() }
+		if self.stage == 1 { self.Done = true; ret "" }
+		if (self.ticks - 10) / 3 < len(self.text) { self.ticks = len(self.text) * 3 + 10; ret "" }
+		if self.Script.Cast { self.stage = 2; self.cast = new CastShow(self.catalog) }
+		else if self.Script.Art != "" or self.Script.Bunny { self.stage = 1; self.ticks = 0 }
+		else { self.Done = true }; ret ""
+	}
+	fn Tick() string
+	{
+		self.ticks += 1
+		if self.stage == 2 { ret self.cast.Tick() }
+		if self.stage == 0 and (self.Script.Art != "" or self.Script.Bunny) and self.ticks > len(self.text) * 3 + 250 { self.stage = 1; self.ticks = 0 }
+		if self.stage == 1 and self.Script.Bunny and self.ticks >= 1185 and self.ticks <= 1210 and (self.ticks - 1180) % 5 == 0 { ret "PISTOL" }; ret ""
+	}
+	fn Draw(resources:engine.Resources) error
+	{
+		if self.stage == 2 { ret self.cast.Draw(self.Frame,resources) }
+		self.Frame.Clear(0)
+		if self.stage == 1
+		{
+			if self.Script.Bunny { ret self.bunny(resources) }
+			patch,e = resources.Patch(self.Script.Art); if e != nil { ret e }; self.Frame.DrawPatch(patch,(320 - patch.Width) / 2 + patch.Left,patch.Top); ret nil
+		}
+		flat,e = resources.Flat(self.Script.Flat); if e != nil { ret e }
+		for y = 0; y < 200; y += 1 { for x = 0; x < 320; x += 1 { self.Frame.Pixels[y * 320 + x] = flat[(y & 63) * 64 + (x & 63)] } }
+		count = (self.ticks - 10) / 3; if count < 0 { ret nil }; if count > len(self.text) { count = len(self.text) }
+		row:int64 = 10
+		for line = strings.Split(self.text[0:count],"\n") { e = DrawText(self.Frame,resources,line,10,row); if e != nil { ret e }; row += 11; if row >= 200 { break } }; ret nil
+	}
+	fn bunny(resources:engine.Resources) error
+	{
+		if self.bunnyA == nil
+		{
+			p1,e = resources.Patch("PFUB2"); if e != nil { ret e }; p2,e = resources.Patch("PFUB1"); if e != nil { ret e }
+			self.bunnyA = new engine.Framebuffer; self.bunnyB = new engine.Framebuffer
+			self.bunnyA.DrawPatch(p1,(320 - p1.Width) / 2 + p1.Left,p1.Top); self.bunnyB.DrawPatch(p2,(320 - p2.Width) / 2 + p2.Left,p2.Top)
+		}
+		scroll = 320 - (self.ticks - 230) / 2; if scroll < 0 { scroll = 0 }; if scroll > 320 { scroll = 320 }
+		for y = 0; y < 200; y += 1
+		{
+			for x = 0; x < 320; x += 1 { at = x + scroll; if at < 320 { self.Frame.Pixels[y * 320 + x] = self.bunnyA.Pixels[y * 320 + at] } else { self.Frame.Pixels[y * 320 + x] = self.bunnyB.Pixels[y * 320 + at - 320] } }
+		}
+		if self.ticks >= 1130
+		{
+			stage:int64 = 0; if self.ticks >= 1180 { stage = (self.ticks - 1180) / 5; if stage > 6 { stage = 6 } }
+			patch,e = resources.Patch("END" + stage.str()); if e != nil { ret e }; self.Frame.DrawPatch(patch,108,68)
+		}
+		ret nil
+	}
+}

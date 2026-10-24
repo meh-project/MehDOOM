@@ -207,6 +207,9 @@ monster creation, telefragging and death sequence are implemented. Their stable
 entity links and timers survive save/load. Invisible boss destinations stay hidden.
 Arch-vile corpse selection, raw position checks, resurrection states and shadow
 facing match 4,096 C searches, including crushed ghost monsters and low ceilings.
+Six fire actions match another 4,096 C cases with controlled sight and empty
+blast surroundings. Initial X-for-Y placement, corpse tracking, target-mass launch,
+missing fire links, sounds and random draws retain the original rules.
 Monster melee uses original species radii and matches 4,096 C decisions even
 when body dimensions change; resurrected ghosts retain exact save continuation.
 Nightmare uses faster demon states and fireballs, immediate initial monster
@@ -466,6 +469,7 @@ bash tools/check-projectile-actions-reference.sh
 bash tools/check-brain-reference.sh
 bash tools/check-telefrag-reference.sh
 bash tools/check-vile-reference.sh
+bash tools/check-vile-fire-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh
 bash tools/check-sound-position-reference.sh

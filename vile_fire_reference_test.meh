@@ -1,0 +1,31 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testVileFireReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_VILE_FIRE_REFERENCE"); if !ok { t.skip("run bash tools/check-vile-fire-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete vile fire reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Reject = bytes(1); world = level.Sectors[0]; world.Floor = -64 * engine.FracUnit; world.Ceiling = 1024 * engine.FracUnit; level.Sectors[0] = world
+	s = new engine.Session(level,new engine.Tables); s.Gear.Health = 0
+	types = ["MT_TROOP","MT_BRUISER","MT_BABY","MT_PLAYER"]; xs = [-192,0,128]; ys = [16,96,-128]; zs = [0,32,160]; healths = [100,0,-10]; actions = ["A_VileTarget","A_Fire","A_StartFire","A_FireCrackle","A_VileAttack","A_VileStart"]
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 27 { t.fail("invalid vile fire columns"); ret }; expected = new([]int64)
+		for i = 0; i < 26; i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid vile fire integer"); ret }; append(expected,value) }
+		s.Actors = new([]engine.Actor); s.Sounds = new([]engine.SoundEvent)
+		caster = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],-128 * engine.FracUnit,-64 * engine.FracUnit,0); caster.Flags = 32; caster.Ambush = true; caster.Angle = n % 16 * (engine.Angle90 / 4)
+		victim = s.spawnActor(s.Catalog.TypeNames[types[n / 6 % 4]],xs[n / 24 % 3] * engine.FracUnit,ys[n / 72 % 3] * engine.FracUnit,0); victim.Z = zs[n / 216 % 3] * engine.FracUnit; victim.Health = healths[n / 648 % 3]; victim.Angle = n / 7 % 16 * (engine.Angle90 / 4); victim.Flags = 0; if n / 13 % 2 != 0 { victim.Flags = 0x40000 }; victim.MomZ = (n / 17 % 3 - 1) * engine.FracUnit
+		fire = s.spawnActor(s.Catalog.TypeNames["MT_FIRE"],-32 * engine.FracUnit,64 * engine.FracUnit,8 * engine.FracUnit); caster.Target = 0; if n / 19 % 4 != 0 { caster.Target = victim.ID }; caster.Owner = 0; if n / 23 % 2 != 0 { caster.Owner = fire.ID }; fire.Owner = caster.ID; fire.Target = caster.Target
+		s.level.Reject[0] = 1; if n / 29 % 2 != 0 { s.level.Reject[0] = 0 }; _ = s.random.Restore((n * 37 + n / 7) % 256,0)
+		actor = caster; if n % 6 >= 1 and n % 6 <= 3 { actor = fire }; s.actorAction(actor,actions[n % 6]); play,misc = s.random.State(); sounds = s.TakeSounds()
+		actual = [n,caster.Angle,caster.Flags,play,caster.Owner,victim.MomZ,len(s.Actors) - 3,len(sounds),fire.X,fire.Y,fire.Z,fire.State,fire.Tics,fire.Flags,fire.Owner,fire.Target]
+		if len(s.Actors) == 4 { m = s.Actors[3]; for value = [m.X,m.Y,m.Z,m.State,m.Tics,m.Flags,m.LastLook,m.Owner,m.Target] { append(actual,value) } } else { for i = 0; i < 9; i += 1 { append(actual,0) } }
+		origin:int64 = 0; name = "-"; if len(sounds) > 0 { origin = sounds[0].Source; name = sounds[0].Name }; append(actual,origin)
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("vile fire case {} field {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+		if name != strings.ToUpper(parts[26]) { t.fail(format("vile fire case {} sound differs",n)); ret }
+	}
+	t.expect(true,"4096 C cases match six fire actions, initial X-for-Y placement, sight blocking, dead/null targets, shadow facing, mass-based launch, missing fire links, sound origins, tracking and random draws")
+}

@@ -38,27 +38,28 @@ extend class Session
 	}
 	fn vileTarget(actor:Actor)
 	{
-		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }; self.faceTarget(actor)
-		fire = self.spawnActor(self.Catalog.TypeNames["MT_FIRE"],target.X,target.Y,target.Z)
+		if actor.Target == 0 { ret }; self.faceTarget(actor); target = self.targetInfo(actor.Target)
+		// Retain the original initial X-for-Y placement before A_Fire's sight check.
+		fire = self.spawnActor(self.Catalog.TypeNames["MT_FIRE"],target.X,target.X,target.Z); fire.Z = target.Z
 		// Owner is the stable fire link on a vile, and the caster on its fire.
 		actor.Owner = fire.ID; fire.Owner = actor.ID; fire.Target = actor.Target; fire.LastOwner = actor.ID; self.vileFire(fire)
 	}
 	fn vileFire(fire:Actor)
 	{
-		if fire.Owner <= 0 or fire.Owner > len(self.Actors) { ret }; caster = self.Actors[fire.Owner - 1]; target = self.targetInfo(fire.Target)
-		if target.Health <= 0 or !self.visibility.Check(self.targetInfo(caster.ID),target) { ret }
+		if fire.Target == 0 or fire.Owner <= 0 or fire.Owner > len(self.Actors) { ret }; caster = self.Actors[fire.Owner - 1]; target = self.targetInfo(fire.Target)
+		if !self.visibility.Check(self.targetInfo(caster.ID),target) { ret }
 		angle = self.Player.Angle; if fire.Target > 0 { angle = self.Actors[fire.Target - 1].Angle }
-		fire.X = target.X + 24 * self.tables.Cos(angle); fire.Y = target.Y + 24 * self.tables.Sin(angle); fire.Z = target.Z
+		fire.X = Fixed(target.X + 24 * self.tables.Cos(angle)); fire.Y = Fixed(target.Y + 24 * self.tables.Sin(angle)); fire.Z = target.Z
 		self.linkActor(fire)
 	}
 	fn vileAttack(actor:Actor)
 	{
-		if self.targetInfo(actor.Target).Health <= 0 { ret }; self.faceTarget(actor); if !self.seesTarget(actor) { ret }
+		if actor.Target == 0 { ret }; self.faceTarget(actor); if !self.visibility.Check(self.targetInfo(actor.ID),self.targetInfo(actor.Target)) { ret }
 		self.actorSound(actor,"BAREXP"); self.hurtTarget(actor,20)
 		if actor.Target == -1 { self.Player.MomZ = 10 * FracUnit }
 		else { victim = self.Actors[actor.Target - 1]; victim.MomZ = 1000 * FracUnit / self.Catalog.Types[victim.Type].Mass }
 		if actor.Owner <= 0 or actor.Owner > len(self.Actors) { ret }; fire = self.Actors[actor.Owner - 1]; if fire.Removed { ret }
-		target = self.targetInfo(actor.Target); fire.X = target.X - 24 * self.tables.Cos(actor.Angle); fire.Y = target.Y - 24 * self.tables.Sin(actor.Angle)
+		target = self.targetInfo(actor.Target); fire.X = Fixed(target.X - 24 * self.tables.Cos(actor.Angle)); fire.Y = Fixed(target.Y - 24 * self.tables.Sin(actor.Angle))
 		self.radiusAttack(fire,70)
 	}
 }

@@ -13,13 +13,13 @@ fn testPlayerHeightReference(t:test.Tester)
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); p = s.Player
 	for row = rows
 	{
-		parts = strings.Split(row," "); if len(parts) != 19 { t.fail("invalid player height reference row"); ret }; v = new([]int64)
+		parts = strings.Split(row," "); if len(parts) != 20 { t.fail("invalid player height reference row"); ret }; v = new([]int64)
 		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid player height reference integer"); ret }; append(v,value) }
 		p.Dead = v[0] != 0; s.Time = v[1]; p.Z = v[2]; p.MomZ = v[3]; p.Floor = v[4]; p.Ceiling = v[5]; p.Height = v[6]
 		p.MomX = v[7]; p.MomY = v[8]; p.ViewHeight = v[9]; p.ViewDelta = v[10]; s.Gear.Damage = v[11]
 		if p.Dead { s.deathThink() } else { p.calcHeight(s.Time) }; landing:int64 = 0
 		if p.Z != p.Floor or p.MomZ != 0 { if p.moveZ() { landing = 1 } }
-		actual = [p.Z,p.MomZ,p.ViewHeight,p.ViewDelta,p.ViewZ,s.Gear.Damage,landing]
+		actual = [p.Z,p.MomZ,p.ViewHeight,p.ViewDelta,p.ViewZ,s.Gear.Damage,landing,p.Bob]
 		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 12] { t.fail(format("player height {}, part {}: expected {}, got {}",row,i,v[i + 12],actual[i])); ret } }
 	}
 	t.expect(true,"3840 C camera and vertical steps match live/dead bobbing, step smoothing, gravity, clipping and strict hard-landing threshold")

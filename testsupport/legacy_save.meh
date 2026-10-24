@@ -69,6 +69,7 @@ fn WithoutPlayerAnimation(data:[]byte, level:engine.Map, identity:string) []byte
 
 fn WithoutActorCeilings(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
+	data,e = WithoutWeaponPose(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 15 { ret data,nil }; if r.Version != 16 { ret bytes(0),error("legacy fixture requires save version sixteen") }
 	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); s = new engine.Session(level.CopyWorld(),new engine.Tables); s.loadPlayer(r); s.loadWorld(r)
@@ -76,4 +77,14 @@ fn WithoutActorCeilings(data:[]byte, level:engine.Map, identity:string) []byte,e
 	if r.Error != nil { ret bytes(0),r.Error }; if r.at - start != count * 30 * 8 { ret bytes(0),error("update legacy fixture actor plane layout") }
 	out = binary.Clone(data[0:start]); for i = 0; i < count; i += 1 { at = start + i * 30 * 8; out = binary.Concat(out,data[at:at + 29 * 8]) }
 	out = binary.Concat(out,data[r.at:len(data) - 4]); out[8] = 15; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutWeaponPose removes the version-seventeen cached bob and horizontal pose.
+fn WithoutWeaponPose(data:[]byte, level:engine.Map, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 16 { ret data,nil }; if r.Version != 17 { ret bytes(0),error("legacy fixture requires save version seventeen") }
+	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); s = new engine.Session(level.CopyWorld(),new engine.Tables); s.loadPlayer(r)
+	if r.Error != nil { ret bytes(0),r.Error }; out = binary.Concat(data[0:r.at - 16],data[r.at:len(data) - 4])
+	out[8] = 16; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

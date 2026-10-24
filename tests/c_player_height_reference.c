@@ -48,7 +48,7 @@ int main(void)
 			onground=mo.z<=mo.floorz;
 			if(dead)P_DeathThink(&p);else P_CalcHeight(&p);
 			if(mo.z!=mo.floorz || mo.momz)P_ZMovement(&mo);
-			printf("%d %d %d %d %d %d %d\n",mo.z,mo.momz,p.viewheight,p.deltaviewheight,p.viewz,p.damagecount,sounds);
+			printf("%d %d %d %d %d %d %d %d\n",mo.z,mo.momz,p.viewheight,p.deltaviewheight,p.viewz,p.damagecount,sounds,p.bob);
 		}
 	}
 	return 0;

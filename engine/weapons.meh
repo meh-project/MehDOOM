@@ -20,7 +20,7 @@ extend class Session
 {
 	fn initWeapon()
 	{
-		info = weaponInfo(self.Catalog,self.Gear.Weapon); self.WeaponState = info.Ready; self.WeaponTics = 1; self.WeaponY = 32 * FracUnit
+		info = weaponInfo(self.Catalog,self.Gear.Weapon); self.WeaponState = info.Ready; self.WeaponTics = 1; self.WeaponX = FracUnit; self.WeaponY = 32 * FracUnit
 	}
 	fn hasWeaponAmmo(weapon:int64) bool
 	{
@@ -43,10 +43,10 @@ extend class Session
 			if weapon == 3 and self.Commercial and gear.Weapons[9] != 0 and gear.Weapon != 9 { weapon = 9 }
 			if gear.Weapons[weapon] != 0 and weapon != gear.Weapon { gear.PendingWeapon = weapon }
 		}
-		before = self.WeaponState; oldY = self.WeaponY; flash = self.FlashState
+		before = self.WeaponState; oldX = self.WeaponX; oldY = self.WeaponY; flash = self.FlashState
 		if self.WeaponTics > 0 { self.WeaponTics -= 1; if self.WeaponTics == 0 { self.setWeaponState(self.Catalog.States[self.WeaponState].Next) } }
 		if self.FlashTics > 0 { self.FlashTics -= 1; if self.FlashTics == 0 { self.setFlash(self.Catalog.States[self.FlashState].Next) } }
-		ret before != self.WeaponState or oldY != self.WeaponY or flash != self.FlashState
+		ret before != self.WeaponState or oldX != self.WeaponX or oldY != self.WeaponY or flash != self.FlashState
 	}
 	fn setFlash(index:int64)
 	{
@@ -83,9 +83,12 @@ extend class Session
 			if gear.PendingWeapon != 0 or gear.Health <= 0 { self.setWeaponState(info.Down); ret }
 			if self.firing
 			{
-				if !self.attackHeld or (gear.Weapon != 5 and gear.Weapon != 7) { self.attackHeld = true; self.fireWeapon() }
+				if !self.attackHeld or (gear.Weapon != 5 and gear.Weapon != 7) { self.attackHeld = true; self.fireWeapon(); ret }
 			}
-			else { self.attackHeld = false }; ret
+			else { self.attackHeld = false }
+			angle = (128 * self.Time) & 8191
+			self.WeaponX = Fixed(FracUnit + FixedMul(self.Player.Bob,self.tables.Sine[angle + 2048]))
+			self.WeaponY = Fixed(32 * FracUnit + FixedMul(self.Player.Bob,self.tables.Sine[angle & 4095])); ret
 		}
 		if action == "A_Lower"
 		{

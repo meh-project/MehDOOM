@@ -332,10 +332,7 @@ class Preview
 			e = self.world.RenderActors(self.session.Player.Camera(),self.session.Actors,self.session.Catalog); if e != nil { ret false, e }; base = self.world.Frame
 			if !self.automap.Active and self.resources.HasLump("PISGA0")
 			{
-				bob = engine.Fixed(engine.FixedMul(self.session.Player.MomX,self.session.Player.MomX) + engine.FixedMul(self.session.Player.MomY,self.session.Player.MomY)) >> 2
-				if bob > 16 * engine.FracUnit { bob = 16 * engine.FracUnit }
-				x = 1 + (engine.FixedMul(bob,self.world.Projection.Tables.Sine[(128 * self.session.Time + 2048) & 8191]) >> 16)
-				y = (self.session.WeaponY >> 16) + (engine.FixedMul(bob,self.world.Projection.Tables.Sine[(128 * self.session.Time) & 4095]) >> 16)
+				x = self.session.WeaponX >> 16; y = self.session.WeaponY >> 16
 				e = self.world.DrawWeapon(self.session.Catalog,self.session.WeaponState,y,x,gear.Invisible); if e != nil { ret false,e }
 				e = self.world.DrawWeapon(self.session.Catalog,self.session.FlashState,y,x,gear.Invisible); if e != nil { ret false,e }
 			}

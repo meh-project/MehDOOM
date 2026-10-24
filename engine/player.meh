@@ -15,6 +15,7 @@ class Player
 	MomX:int64; MomY:int64; MomZ:int64
 	Floor:int64; Ceiling:int64
 	ViewZ:int64; ViewHeight:int64; ViewDelta:int64
+	Bob:int64
 	UseDown:bool
 	Reaction:int64
 	Attacker:int64
@@ -180,8 +181,7 @@ class Player
 
 	fn calcHeight(time:int64)
 	{
-		bob = Fixed(FixedMul(self.MomX, self.MomX) + FixedMul(self.MomY, self.MomY)) >> 2
-		if bob > 16 * FracUnit { bob = 16 * FracUnit }
+		self.Bob = self.movementBob(); bob = self.Bob
 		if self.Z > self.Floor { self.ViewZ = Fixed(self.Z + self.ViewHeight); ret }
 		bob = FixedMul(bob / 2, self.tables.Sine[(409 * time) & 8191])
 		if !self.Dead
@@ -193,5 +193,10 @@ class Player
 		}
 		self.ViewZ = Fixed(self.Z + self.ViewHeight + bob)
 		if self.ViewZ > Fixed(self.Ceiling - 4 * FracUnit) { self.ViewZ = Fixed(self.Ceiling - 4 * FracUnit) }
+	}
+	fn movementBob() int64
+	{
+		bob = Fixed(FixedMul(self.MomX,self.MomX) + FixedMul(self.MomY,self.MomY)) >> 2
+		if bob > 16 * FracUnit { bob = 16 * FracUnit }; ret bob
 	}
 }

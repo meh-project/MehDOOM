@@ -59,6 +59,10 @@ matches 1,050 position, momentum and angle samples from the pinned C routines.
 Player step smoothing, landing recovery, live/dead camera bobbing and vertical
 clipping match 3,840 pinned C steps. Hard falls emit the original landing grunt
 at the vertical thinker phase; mid-air saves preserve its timing and recovery.
+Weapon sway uses the camera's cached bob at the original ready-action phase,
+retaining its fixed-point position through attacks, lowering and raising.
+These pose actions match 8,192 pinned C cases across all nine weapons; saves
+retain the pose and cached bob, with migration for earlier formats.
 World sprites, solid decorations, original object animations, pickups, keys and
 the original status bar are implemented. The face animates glances, weapon-pickup
 grins, directional damage, sustained firing, invulnerability and death using the
@@ -396,6 +400,7 @@ bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh
 bash tools/check-player-height-reference.sh
+bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh

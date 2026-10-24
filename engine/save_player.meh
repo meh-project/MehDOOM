@@ -14,6 +14,7 @@ extend class Session
 		w.Bool(self.firing); w.Bool(self.attackHeld)
 		w.Int(p.Attacker)
 		w.Bool(p.JustAttacked)
+		w.Values([p.Bob,self.WeaponX])
 	}
 	fn loadPlayer(r:SaveReader)
 	{
@@ -36,5 +37,13 @@ extend class Session
 		self.firing = r.Bool(); self.attackHeld = r.Bool()
 		if r.Version >= 5 { p.Attacker = r.Range(-1,65536) }
 		if r.Version >= 8 { p.JustAttacked = r.Bool() }
+		if r.Version >= 17 { p.Bob = r.Int(); self.WeaponX = r.Int() }
+		else
+		{
+			// Older builds applied sway during drawing, including attacks and switches.
+			p.Bob = p.movementBob(); angle = (128 * self.Time) & 8191
+			self.WeaponX = Fixed(FracUnit + FixedMul(p.Bob,self.tables.Sine[(angle + 2048) & 8191]))
+			self.WeaponY = Fixed(self.WeaponY + FixedMul(p.Bob,self.tables.Sine[angle & 4095]))
+		}
 	}
 }

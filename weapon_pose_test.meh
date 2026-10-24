@@ -1,0 +1,56 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testWeaponPoseReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_WEAPON_POSE_REFERENCE"); if !ok { t.skip("run bash tools/check-weapon-pose-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 8192 { t.fail("incomplete weapon pose reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables
+	bobs = [0,1,engine.FracUnit / 4,4 * engine.FracUnit,16 * engine.FracUnit,-16 * engine.FracUnit]
+	heights = [32 * engine.FracUnit,47 * engine.FracUnit + 1,96 * engine.FracUnit,127 * engine.FracUnit,140 * engine.FracUnit]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 8 { t.fail("invalid weapon pose reference row"); ret }; values = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid weapon pose reference integer"); ret }; append(values,value) }
+		n = values[0]; s = new engine.Session(level,tables); s.Commercial = true; s.Gear.Weapon = (n / 3) % 9 + 1
+		for i = 1; i < 10; i += 1 { s.Gear.Weapons[i] = 1 }; for i = 0; i < 4; i += 1 { s.Gear.Ammo[i] = 100 }
+		s.Player.State = s.Catalog.StateNames["S_PLAY_ATK1"]; s.Player.Bob = bobs[(n / 7) % 6]; s.Time = n * 17
+		branch = (n / 27) % 6; action = n % 3; s.firing = branch == 1 or branch == 2; s.attackHeld = branch == 2 or branch == 5
+		if branch == 3 { s.Gear.PendingWeapon = s.Gear.Weapon % 9 + 1 }; if branch == 4 { s.Gear.Health = 0; s.Player.Dead = true }
+		if action == 1 and s.Gear.PendingWeapon == 0 and s.Gear.Health > 0 { s.Gear.PendingWeapon = s.Gear.Weapon }
+		s.WeaponX = ((n % 7) - 3) * engine.FracUnit + 13; s.WeaponY = heights[(n / 5) % 5]; info = engine.weaponInfo(s.Catalog,s.Gear.Weapon)
+		s.WeaponState = info.Ready; name = "A_WeaponReady"; if action == 1 { s.WeaponState = info.Down; name = "A_Lower" }; if action == 2 { s.WeaponState = info.Up; name = "A_Raise" }; s.WeaponTics = 1
+		s.weaponAction(name); held:int64 = 0; if s.attackHeld { held = 1 }
+		actual = [s.WeaponX,s.WeaponY,s.Gear.Weapon,s.Gear.PendingWeapon,held,s.WeaponState,s.WeaponTics]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != values[i + 1] { t.fail(format("weapon pose {}, part {}: expected {}, got {}",row,i,values[i + 1],actual[i])); ret } }
+	}
+	t.expect(true,"8192 C actions match retained weapon pose, ready sway, fire/hold behaviour, raising, lowering and switches across all nine weapons")
+}
+
+fn testWeaponPoseSimulationAndSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); p = s.Player
+	p.MomX = 4 * engine.FracUnit; s.Time = 7; _ = s.Tick(new engine.TicInput)
+	t.expect(p.Bob == 4 * engine.FracUnit and p.Bob != p.movementBob(),"weapon bob retains the camera phase's momentum before thinker friction")
+	x = s.WeaponX; y = s.WeaponY; input = new engine.TicInput; input.Fire = true; _ = s.Tick(input)
+	t.expect(s.WeaponX == x and s.WeaponY == y,"firing retains the last ready pose instead of recalculating sway during rendering")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("pose fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"pose fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.WeaponX == x and loaded.Session.WeaponY == y and loaded.Session.Player.Bob == p.Bob,"save/load preserves retained fixed-point weapon coordinates and cached bob")
+	for tick = 0; tick < 100; tick += 1
+	{
+		input.Forward = 1; input.Fire = tick < 40; if tick == 45 { s.Gear.Weapons[3] = 1; loaded.Session.Gear.Weapons[3] = 1; input.Weapon = 3 } else { input.Weapon = 0 }
+		_ = s.Tick(input); _ = loaded.Session.Tick(input)
+		if s.WeaponX != loaded.Session.WeaponX or s.WeaponY != loaded.Session.WeaponY or p.Bob != loaded.Session.Player.Bob { t.fail("weapon pose changed after saving during an attack"); ret }
+	}
+	first,e = s.SaveGame("pose fixture",false,map); if e != nil { t.fail(e.str()); ret }; second,e = loaded.Session.SaveGame("pose fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"attacking, moving and switching continue identically after loading")
+	legacy,e = testsupport.WithoutWeaponPose(data,level,"pose fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"pose fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	q = old.Session.Player; bob = q.movementBob(); angle = (128 * old.Session.Time) & 8191
+	t.expect(q.Bob == bob and old.Session.WeaponX == engine.FracUnit + engine.FixedMul(bob,s.tables.Sine[(angle + 2048) & 8191]) and old.Session.WeaponY == y + engine.FixedMul(bob,s.tables.Sine[angle & 4095]),"version-sixteen saves reconstruct their previous drawing-time sway")
+}

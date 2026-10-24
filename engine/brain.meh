@@ -1,0 +1,61 @@
+@mod engine
+
+// Icon of Sin actions translated from Chocolate Doom p_enemy.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn brainSpit(actor:Actor)
+	{
+		actor.Reaction = actor.Reaction ^ 1; if self.Skill <= 2 and actor.Reaction == 0 { ret }
+		targets = new([]Actor); targetType = self.Catalog.TypeNames["MT_BOSSTARGET"]
+		for other = self.Actors { if !other.Removed and other.Type == targetType { append(targets,other) } }
+		// Early version-one saves omitted invisible destination actors. Recover
+		// those from the immutable map without changing existing entity IDs.
+		if len(targets) == 0
+		{
+			bit:int64 = 2; if self.Skill <= 2 { bit = 1 }; if self.Skill >= 4 { bit = 4 }
+			for thing = self.level.Things { if thing.Type == 87 and (thing.Flags & 16) == 0 and (thing.Flags & bit) != 0 { append(targets,self.spawnActor(targetType,thing.X,thing.Y,0)) } }
+		}
+		if len(targets) == 0
+		{
+			if actor.MoveCount != -1 { self.Message = self.level.Name + ": NO BOSS SPAWN TARGETS"; self.messageTime = 4 * 35; eprintln("mehdoom: " + self.Message) }; actor.MoveCount = -1; ret
+		}
+		if actor.MoveCount < 0 { actor.MoveCount = 0 }; target = targets[actor.MoveCount % len(targets)]; actor.MoveCount = (actor.MoveCount + 1) % len(targets)
+		angle = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y); distance = approxDistance(target.X - actor.X,target.Y - actor.Y)
+		cube = self.launchMissile("MT_SPAWNSHOT",actor.X,actor.Y,actor.Z + 32 * FracUnit,angle,FixedDiv(target.Z - actor.Z,distance),actor.ID); cube.Target = target.ID
+		travel = distance / self.Catalog.Types[cube.Type].Speed
+		if cube.MomY != 0 { travel = (target.Y - actor.Y) / cube.MomY }
+		cube.Reaction = travel / self.Catalog.States[cube.State].Tics; if cube.Reaction < 1 { cube.Reaction = 1 }; self.sound("BOSPIT",0,0,0)
+	}
+	fn spawnFly(cube:Actor)
+	{
+		cube.Reaction -= 1; if cube.Reaction > 0 { ret }
+		if cube.Target <= 0 or cube.Target > len(self.Actors) { cube.Removed = true; ret }; target = self.Actors[cube.Target - 1]
+		fog = self.spawnActor(self.Catalog.TypeNames["MT_SPAWNFIRE"],target.X,target.Y,target.Z); self.actorSound(fog,"TELEPT")
+		roll = self.random.Play(); name = "MT_BRUISER"
+		thresholds = [50,90,120,130,160,162,172,192,222,246]
+		names = ["MT_TROOP","MT_SERGEANT","MT_SHADOWS","MT_PAIN","MT_HEAD","MT_VILE","MT_UNDEAD","MT_BABY","MT_FATSO","MT_KNIGHT"]
+		for i = 0; i < len(thresholds); i += 1 { if roll < thresholds[i] { name = names[i]; break } }
+		monster = self.spawnActor(self.Catalog.TypeNames[name],target.X,target.Y,target.Z); monster.Target = -1
+		if self.Gear.Health > 0 and self.seesTarget(monster) { monster.Alert = true; self.setActorState(monster,self.Catalog.Types[monster.Type].See) } else { monster.Target = 0 }
+		// Spawn cubes telefrag solid occupants, including other monsters.
+		for other = self.Actors
+		{
+			if other == monster or other.Removed or other.Health <= 0 or (other.Flags & 4) == 0 { continue }
+			if absolute(other.X - monster.X) < other.Radius + monster.Radius and absolute(other.Y - monster.Y) < other.Radius + monster.Radius { self.damageActor(other,10000,monster.ID) }
+		}
+		if absolute(self.Player.X - monster.X) < PlayerRadius + monster.Radius and absolute(self.Player.Y - monster.Y) < PlayerRadius + monster.Radius { self.damagePlayer(10000,monster.ID) }
+		cube.Removed = true; cube.State = 0
+	}
+	fn brainExplosion(x:int64, y:int64)
+	{
+		rocket = self.spawnActor(self.Catalog.TypeNames["MT_ROCKET"],x,y,128 + self.random.Play() * 2 * FracUnit)
+		rocket.MomZ = self.random.Play() * 512; rocket.Flags = rocket.Flags & ~0x10000
+		self.setActorState(rocket,self.Catalog.StateNames["S_BRAINEXPLODE1"]); rocket.Tics -= self.random.Play() & 7; if rocket.Tics < 1 { rocket.Tics = 1 }
+	}
+	fn brainScream(actor:Actor)
+	{
+		for x = actor.X - 196 * FracUnit; x < actor.X + 320 * FracUnit; x += 8 * FracUnit { self.brainExplosion(x,actor.Y - 320 * FracUnit) }; self.sound("BOSDTH",0,0,0)
+	}
+}

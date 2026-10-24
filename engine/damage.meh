@@ -5,10 +5,11 @@
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 extend class Session
 {
+	fn playerDeathSound(health:int64) string { if self.Commercial and health < -50 { ret "PDIEHI" }; ret "PLDETH" }
 	fn damagePlayer(damage:int64, owner:int64)
 	{
-		gear = self.Gear; if gear.Health <= 0 or gear.Invulnerable > 0 { ret }
-		if self.Skill == 1 { damage /= 2 }; if damage <= 0 { ret }
+		gear = self.Gear; if gear.Health <= 0 { ret }
+		if self.Skill == 1 { damage /= 2 }; if damage <= 0 or (damage < 1000 and gear.Invulnerable > 0) { ret }
 		if gear.ArmorType != 0
 		{
 			saved = damage / 3; if gear.ArmorType == 2 { saved = damage / 2 }; if saved > gear.Armor { saved = gear.Armor }
@@ -17,7 +18,7 @@ extend class Session
 		gear.Health -= damage; gear.Damage += damage; if gear.Damage > 100 { gear.Damage = 100 }
 		if gear.Health <= 0
 		{
-			gear.Health = 0; self.Player.MomX = 0; self.Player.MomY = 0; self.Player.MomZ = 0; self.sound("PLDETH",0,0,0)
+			sound = self.playerDeathSound(gear.Health); gear.Health = 0; self.Player.MomX = 0; self.Player.MomY = 0; self.Player.MomZ = 0; self.sound(sound,0,0,0)
 			self.Message = "YOU DIED - ENTER TO RESTART"; self.messageTime = -1
 		}
 		else { self.sound("PLPAIN",0,0,0) }

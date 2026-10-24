@@ -31,7 +31,7 @@ extend class Session
 		{
 			if (thing.Flags & 16) != 0 or (thing.Flags & bit) == 0 { continue }
 			typeID = self.Catalog.Numbers[thing.Type]; if typeID == 0 { continue }
-			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 { continue }
+			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 and kind.Name != "MT_BOSSTARGET" { continue }
 			actor = self.spawnActor(typeID - 1,thing.X,thing.Y,0)
 			if (actor.Flags & 0x400000) != 0 { self.totalKills += 1 }; if (actor.Flags & 0x800000) != 0 { self.totalItems += 1 }
 			actor.Angle = Angle((thing.Angle / 45) * (Angle90 / 2)); actor.Ambush = (thing.Flags & 8) != 0

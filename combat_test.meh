@@ -21,6 +21,18 @@ fn testPistolCombat(t:test.Tester)
 	t.expect(found,"former human drops a collectable ammunition clip")
 	t.expect((enemy.Flags & 2) == 0,"finished death animation leaves a non-blocking corpse")
 }
+
+fn testPlayerDeathSounds(t:test.Tester)
+{
+	for commercial = [false,true]
+	{
+		for damage = [130,180]
+		{
+			s = combatRoom(t); if s == nil { ret }; s.Commercial = commercial; s.damagePlayer(damage,0); sounds = s.TakeSounds(); name = "PLDETH"
+			if commercial and damage == 180 { name = "PDIEHI" }; t.expect(len(sounds) == 1 and sounds[0].Name == name,"severe DOOM II deaths use the alternate player scream")
+		}
+	}
+}
 fn testCombatOcclusionAndArmor(t:test.Tester)
 {
 	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
@@ -29,7 +41,7 @@ fn testCombatOcclusionAndArmor(t:test.Tester)
 	t.expect(hit.Actor == 0,"closed doors block hitscan attacks")
 	session.Gear.Armor = 100; session.Gear.ArmorType = 1; session.damagePlayer(30,enemy.ID)
 	t.expect(session.Gear.Health == 80 and session.Gear.Armor == 90,"green armour absorbs one third of incoming damage")
-	session.Gear.Invulnerable = 35; session.damagePlayer(1000,enemy.ID); t.expect(session.Gear.Health == 80,"invulnerability prevents damage")
+	session.Gear.Invulnerable = 35; session.damagePlayer(999,enemy.ID); t.expect(session.Gear.Health == 80,"invulnerability prevents ordinary damage")
 	session.Gear.Invulnerable = 0; session.damagePlayer(1000,enemy.ID)
 	t.expect(session.Gear.Health == 0 and session.Message == "YOU DIED - ENTER TO RESTART","fatal damage enters the death state with restart feedback")
 }

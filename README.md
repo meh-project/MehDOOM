@@ -50,9 +50,11 @@ attack; projectile enemies, lost souls and several DOOM II attacks are also wire
 Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
-This is not yet a complete game. Advanced monster/boss behaviour (including
-arch-viles and the Icon of Sin), remaining map specials and full acceptance
-checks remain.
+Arch-vile fire attacks and corpse resurrection, and the Icon of Sin's spawn cubes,
+monster creation, telefragging and death sequence are implemented. Their stable
+entity links and timers survive save/load. Invisible boss destinations stay hidden.
+This is not yet a complete game. Remaining map specials, monster refinements,
+screen transitions, menu completeness and full acceptance checks remain.
 Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
@@ -188,6 +190,7 @@ mehc test inspector_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test inspector_test.meh
 mehc test actors_test.meh
 mehc test combat_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test advanced_monsters_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test combat_wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test sound_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test actors_test.meh

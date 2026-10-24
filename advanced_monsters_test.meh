@@ -1,0 +1,123 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc os
+
+fn monsterRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "MAP30"
+	s = new engine.Session(level,new engine.Tables); s.Commercial = true; ret s
+}
+
+fn resumeMonsterFixture(s:engine.Session) engine.SavedGame,error
+{
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { ret nil,e }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); ret engine.restoreSave(r,info,s.level.CopyWorld())
+}
+
+fn testArchvileResurrection(t:test.Tester)
+{
+	s = monsterRoom(t); if s == nil { ret }
+	corpse = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); s.damageActor(corpse,70,-1); corpse.MomX = 0; corpse.MomY = 0
+	for i = 0; i < 100; i += 1 { _ = s.tickActors() }
+	vile = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],180 * engine.FracUnit,0,0); vile.MoveDirection = 4; vile.Target = -1
+	s.vileChase(vile); kind = s.Catalog.Types[corpse.Type]
+	t.expect(corpse.Health == kind.Health and corpse.Height == kind.Height and (corpse.Flags & 0x100000) == 0,"arch-vile restores a nearby resting corpse to its original health, height and flags")
+	t.expect(vile.State == s.Catalog.StateNames["S_VILE_HEAL1"] and s.Gear.Kills == 1,"resurrection plays the heal sequence without erasing previous kills")
+	s.damageActor(corpse,70,-1); corpse.MomX = 0; corpse.MomY = 0; vile.Removed = true; for i = 0; i < 100; i += 1 { _ = s.tickActors() }
+	blocker = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],corpse.X,corpse.Y,0); vile.Removed = false; vile.MoveDirection = 4; s.vileChase(vile)
+	t.expect(corpse.Health <= 0,"solid occupants prevent corpse resurrection")
+}
+
+fn testArchvileFire(t:test.Tester)
+{
+	s = monsterRoom(t); if s == nil { ret }; vile = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,0,0); vile.Target = -1
+	s.vileTarget(vile); fire = s.Actors[vile.Owner - 1]
+	t.expect(fire.Owner == vile.ID and fire.Target == -1 and fire.X > 23 * engine.FracUnit and fire.X < 25 * engine.FracUnit,format("hellfire links/facing: owner {}, target {}, x {}, y {}",fire.Owner,fire.Target,fire.X,fire.Y))
+	s.Player.Y = 32 * engine.FracUnit; s.vileFire(fire); t.expect(engine.absolute(fire.Y - s.Player.Y) < engine.FracUnit,"hellfire follows a visible moving victim")
+	s.Player.Y = 0; s.vileFire(fire); loaded,e = resumeMonsterFixture(s); if e != nil { t.fail(e.str()); ret }; s.vileAttack(vile)
+	t.expect(s.Gear.Health == 17 and s.Player.MomZ == 10 * engine.FracUnit,format("arch-vile direct/blast damage and launch: health {}, momentum {}",s.Gear.Health,s.Player.MomZ))
+	loaded.Session.vileAttack(loaded.Session.Actors[vile.ID - 1]); map = new engine.Automap(s.level,s.tables)
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"arch-vile caster/fire/victim links survive save/load without changing the attack")
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; blocked = new engine.Session(level,new engine.Tables)
+	vile = blocked.spawnActor(blocked.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,0,0); vile.Target = -1; blocked.vileTarget(vile); blocked.vileAttack(vile)
+	t.expect(blocked.Gear.Health == 100,"taking cover behind a closed door blocks the arch-vile blast")
+}
+
+fn testBrainCubesAndSave(t:test.Tester)
+{
+	s = monsterRoom(t); if s == nil { ret }; original = s.level.CopyWorld(); s.Gear.Invulnerable = 10000
+	brain = s.spawnActor(s.Catalog.TypeNames["MT_BOSSSPIT"],0,160 * engine.FracUnit,0)
+	target = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],128 * engine.FracUnit,-128 * engine.FracUnit,0)
+	s.brainSpit(brain); cube = s.Actors[len(s.Actors) - 1]
+	t.expect(cube.Type == s.Catalog.TypeNames["MT_SPAWNSHOT"] and cube.Target == target.ID and cube.Reaction > 0,"Icon of Sin emits a timed cube aimed at a stable spawn target")
+	for i = 0; i < 10; i += 1 { _ = s.Tick(new engine.TicInput) }
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,original)
+	if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 100; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"spawn targets and moving brain cubes preserve exact save/load continuation")
+	spawned = false; for actor = s.Actors { if (actor.Flags & 0x400000) != 0 and actor.Owner == 0 { spawned = true } }
+	t.expect(cube.Removed and spawned,"arriving cube creates a monster and removes itself")
+	// Force an occupied destination and verify telefragging ignores invulnerability.
+	s.Player.X = target.X; s.Player.Y = target.Y; s.Gear.Invulnerable = 10000
+	cube = s.spawnActor(s.Catalog.TypeNames["MT_SPAWNSHOT"],0,0,0); cube.Target = target.ID; cube.Reaction = 1; s.spawnFly(cube)
+	t.expect(s.Gear.Health == 0,"spawn cubes telefrag a player even with invulnerability")
+}
+
+fn testBrainDeath(t:test.Tester)
+{
+	s = monsterRoom(t); if s == nil { ret }; brain = s.spawnActor(s.Catalog.TypeNames["MT_BOSSBRAIN"],128 * engine.FracUnit,128 * engine.FracUnit,0)
+	s.damageActor(brain,1000,-1); t.expect(len(s.Actors) > 50,"brain death starts its explosion cascade")
+	for i = 0; i < 150 and s.Exit == 0; i += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(s.Exit == 1,"brain death completes MAP30 through the normal campaign exit")
+}
+
+fn testBrainDestinationRecovery(t:test.Tester)
+{
+	s = monsterRoom(t); if s == nil { ret }; brain = s.spawnActor(s.Catalog.TypeNames["MT_BOSSSPIT"],0,160 * engine.FracUnit,0)
+	thing = new engine.Thing; thing.Type = 87; thing.Flags = 7; thing.X = 128 * engine.FracUnit; thing.Y = -128 * engine.FracUnit; append(s.level.Things,thing)
+	s.brainSpit(brain); cube = s.Actors[len(s.Actors) - 1]
+	t.expect(brain.ID == 1 and cube.Target == 2 and s.Actors[1].Type == s.Catalog.TypeNames["MT_BOSSTARGET"],"older saves recover invisible destinations without renumbering existing entities")
+}
+
+fn testHiddenBossActors(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
+	_ = s.spawnActor(s.Catalog.TypeNames["MT_BOSSSPIT"],128 * engine.FracUnit,0,0)
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e == nil { e = renderer.RenderActors(s.Player.Camera(),s.Actors,s.Catalog) }
+	t.expect(e == nil,"NOSECTOR boss actors remain invisible and need no visible sprite resources")
+}
+
+fn testIWADAdvancedMonsterAssets(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD to DOOM II for advanced monster assets"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if !game.Commercial { t.skip("DOOM II assets"); ret }
+	level,e = engine.LoadMap(wad,"MAP30"); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,true); found = false
+	for actor = s.Actors { if actor.Type == s.Catalog.TypeNames["MT_BOSSTARGET"] { found = true } }; t.expect(found,"MAP30 retains invisible boss spawn destinations")
+	seen = new(map[string]bool)
+	for actor = s.Actors
+	{
+		if actor.Type == s.Catalog.TypeNames["MT_BOSSSPIT"] { s.brainSpit(actor); break }
+	}
+	for tick = 0; tick < 160; tick += 1
+	{
+		_ = s.Tick(new engine.TicInput)
+		for sound = s.TakeSounds() { if !seen[sound.Name] { sample,e = resources.Sound(sound.Name); if e != nil { t.fail(e.str()); ret }; seen[sound.Name] = true } }
+		for actor = s.Actors { if actor.Removed or actor.State == 0 or (actor.Flags & 8) != 0 { continue }; state = s.Catalog.States[actor.State]; frame,e = resources.Sprite(state.Sprite,state.Frame,1); if e != nil { t.fail(e.str()); ret } }
+	}
+	t.expect(true,"MAP30 cubes, spawn effects and monster sprites and sounds use valid IWAD assets")
+	s = monsterRoom(t); if s == nil { ret }; s.Gear.Invulnerable = 10000
+	vile = s.spawnActor(s.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,0,0); vile.Target = -1; vile.Alert = true
+	s.setActorState(vile,s.Catalog.Types[vile.Type].Missile); found = false
+	for tick = 0; tick < 100; tick += 1
+	{
+		_ = s.Tick(new engine.TicInput)
+		for sound = s.TakeSounds() { if !seen[sound.Name] { sample,e = resources.Sound(sound.Name); if e != nil { t.fail(e.str()); ret }; seen[sound.Name] = true } }
+		for actor = s.Actors { if actor.Removed or actor.State == 0 { continue }; if actor.Type == s.Catalog.TypeNames["MT_FIRE"] { found = true }; state = s.Catalog.States[actor.State]; frame,e = resources.Sprite(state.Sprite,state.Frame,1); if e != nil { t.fail(e.str()); ret } }
+	}
+	t.expect(found,"arch-vile attacks use valid hellfire sprite and sound assets")
+}

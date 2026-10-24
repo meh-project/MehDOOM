@@ -32,7 +32,7 @@ extend class Renderer
 		e = self.Render(view); if e != nil { ret e }
 		for actor = actors
 		{
-			if actor.Removed or actor.State == 0 { continue }
+			if actor.Removed or actor.State == 0 or (actor.Flags & 8) != 0 { continue }
 			e = self.drawActor(actor,catalog.States[actor.State]); if e != nil { ret e }
 		}
 		ret nil

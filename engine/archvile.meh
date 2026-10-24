@@ -1,0 +1,54 @@
+@mod engine
+
+// Arch-vile resurrection and fire attacks translated from p_enemy.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn vileChase(actor:Actor)
+	{
+		if actor.MoveDirection < 8
+		{
+			xspeed = [65536,47000,0,-47000,-65536,-47000,0,47000]; yspeed = [0,47000,65536,47000,0,-47000,-65536,-47000]
+			speed = self.Catalog.Types[actor.Type].Speed; x = actor.X + speed * xspeed[actor.MoveDirection]; y = actor.Y + speed * yspeed[actor.MoveDirection]
+			for corpse = self.Actors
+			{
+				kind = self.Catalog.Types[corpse.Type]
+				if corpse.Removed or (corpse.Flags & 0x100000) == 0 or corpse.Tics != -1 or kind.Raise == 0 { continue }
+				range = kind.Radius + actor.Radius; if absolute(corpse.X - x) > range or absolute(corpse.Y - y) > range { continue }
+				corpse.MomX = 0; corpse.MomY = 0; height = corpse.Height * 4
+				check = self.collision.CheckBody(corpse.X,corpse.Y,corpse.Z,corpse.Radius,height,corpse.ID)
+				if !check.Fits { continue }
+				if self.Gear.Health > 0 and absolute(corpse.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(corpse.Y - self.Player.Y) < corpse.Radius + PlayerRadius { continue }
+				actor.Angle = self.tables.PointAngle(actor.X,actor.Y,corpse.X,corpse.Y); self.setActorState(actor,self.Catalog.StateNames["S_VILE_HEAL1"])
+				self.actorSound(corpse,"SLOP"); self.setActorState(corpse,kind.Raise)
+				corpse.Height = height; corpse.Flags = kind.Flags; corpse.Health = kind.Health; corpse.Target = 0; corpse.Alert = false; corpse.Heard = false; ret
+			}
+		}
+		self.chaseActor(actor)
+	}
+	fn vileTarget(actor:Actor)
+	{
+		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }; self.faceTarget(actor)
+		fire = self.spawnActor(self.Catalog.TypeNames["MT_FIRE"],target.X,target.Y,target.Z)
+		// Owner is the stable fire link on a vile, and the caster on its fire.
+		actor.Owner = fire.ID; fire.Owner = actor.ID; fire.Target = actor.Target; fire.LastOwner = actor.ID; self.vileFire(fire)
+	}
+	fn vileFire(fire:Actor)
+	{
+		if fire.Owner <= 0 or fire.Owner > len(self.Actors) { ret }; caster = self.Actors[fire.Owner - 1]; target = self.targetInfo(fire.Target)
+		if target.Health <= 0 or !self.sight(caster.X,caster.Y,caster.Z + caster.Height * 3 / 4,target.X,target.Y,target.Z + target.Height / 2) { ret }
+		angle = self.Player.Angle; if fire.Target > 0 { angle = self.Actors[fire.Target - 1].Angle }
+		fire.X = target.X + 24 * self.tables.Cos(angle); fire.Y = target.Y + 24 * self.tables.Sin(angle); fire.Z = target.Z
+	}
+	fn vileAttack(actor:Actor)
+	{
+		if self.targetInfo(actor.Target).Health <= 0 { ret }; self.faceTarget(actor); if !self.seesTarget(actor) { ret }
+		self.actorSound(actor,"BAREXP"); self.hurtTarget(actor,20)
+		if actor.Target == -1 { self.Player.MomZ = 10 * FracUnit }
+		else { victim = self.Actors[actor.Target - 1]; victim.MomZ = 1000 * FracUnit / self.Catalog.Types[victim.Type].Mass }
+		if actor.Owner <= 0 or actor.Owner > len(self.Actors) { ret }; fire = self.Actors[actor.Owner - 1]; if fire.Removed { ret }
+		target = self.targetInfo(actor.Target); fire.X = target.X - 24 * self.tables.Cos(actor.Angle); fire.Y = target.Y - 24 * self.tables.Sin(actor.Angle)
+		self.radiusAttack(fire,70)
+	}
+}

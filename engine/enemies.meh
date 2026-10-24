@@ -113,10 +113,19 @@ extend class Session
 			if (!actor.Heard or actor.Ambush) and (!visible or (angle > Angle90 and angle < Angle270 and approxDistance(self.Player.X - actor.X,self.Player.Y - actor.Y) > 64 * FracUnit)) { actor.Target = 0; ret }
 			actor.Alert = true; self.actorSound(actor,kind.SeeSound); self.setActorState(actor,kind.See); ret
 		}
-		if action == "A_Chase" or action == "A_VileChase" { self.chaseActor(actor); ret }
+		if action == "A_Chase" { self.chaseActor(actor); ret }
+		if action == "A_VileChase" { self.vileChase(actor); ret }
+		if action == "A_VileStart" { self.actorSound(actor,"VILATK"); ret }
+		if action == "A_VileTarget" { self.vileTarget(actor); ret }
+		if action == "A_VileAttack" { self.vileAttack(actor); ret }
+		if action == "A_Fire" or action == "A_StartFire" or action == "A_FireCrackle"
+		{
+			if action == "A_StartFire" { self.actorSound(actor,"FLAMST") }; if action == "A_FireCrackle" { self.actorSound(actor,"FLAME") }; self.vileFire(actor); ret
+		}
 		if action == "A_FaceTarget" { self.faceTarget(actor); ret }
 		if action == "A_Pain" { self.actorSound(actor,kind.PainSound); ret }
 		if action == "A_Scream" { self.actorSound(actor,kind.DeathSound); ret }
+		if action == "A_PlayerScream" { self.actorSound(actor,self.playerDeathSound(actor.Health)); ret }
 		if action == "A_XScream" { self.actorSound(actor,"SLOP"); ret }
 		if action == "A_Fall" { actor.Flags = (actor.Flags & ~2) | 0x400; ret }
 		if action == "A_Explode" { self.radiusAttack(actor,128); ret }
@@ -158,6 +167,13 @@ extend class Session
 			self.enemyMissile(actor,"MT_FATSHOT",first); self.enemyMissile(actor,"MT_FATSHOT",second); ret
 		}
 		if action == "A_BFGSpray" { self.bfgSpray(actor); ret }
+		if action == "A_BrainAwake" { actor.MoveCount = 0; actor.Reaction = 0; self.sound("BOSSIT",0,0,0); ret }
+		if action == "A_BrainPain" { self.sound("BOSPN",0,0,0); ret }
+		if action == "A_BrainScream" { self.brainScream(actor); ret }
+		if action == "A_BrainExplode" { self.brainExplosion(actor.X + self.random.Sub() * 2048,actor.Y); ret }
+		if action == "A_BrainDie" { self.Exit = 1; ret }
+		if action == "A_BrainSpit" { self.brainSpit(actor); ret }
+		if action == "A_SpawnSound" or action == "A_SpawnFly" { if action == "A_SpawnSound" { self.actorSound(actor,"BOSCUB") }; self.spawnFly(actor); ret }
 		if action == "A_PainAttack" { self.faceTarget(actor); self.painSkull(actor,actor.Angle); ret }
 		if action == "A_PainDie" { actor.Flags = actor.Flags & ~2; for offset = [Angle90,Angle180,Angle270] { self.painSkull(actor,actor.Angle + offset) }; ret }
 	}

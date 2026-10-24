@@ -23,7 +23,7 @@ extend class Session
 			a.State = r.Range(0,len(self.Catalog.States) - 1); a.Tics = r.Range(-1,2147483647); a.Removed = r.Bool(); a.Ambush = r.Bool(); a.Alert = r.Bool()
 			a.Reaction = r.Range(0,2147483647); a.MoveDirection = r.Range(0,8); a.MoveCount = r.Int(); a.MomX = r.Int(); a.MomY = r.Int(); a.MomZ = r.Int()
 			a.Owner = r.Range(-1,count); a.Target = r.Range(-1,count); a.LastOwner = r.Range(-1,count); a.Heard = r.Bool(); a.Floor = r.Int()
-			if !a.Removed and a.State == 0 { r.Reject("live actor has no state") }; append(self.Actors,a)
+			if !a.Removed and a.State == 0 and self.Catalog.Types[a.Type].Spawn != 0 { r.Reject("live actor has no state") }; append(self.Actors,a)
 		}
 		self.collision.Actors = self.Actors
 	}

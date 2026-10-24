@@ -54,6 +54,9 @@ facing and apply the original 18-tick arrival pause, with animated teleport fog.
 Gun-triggered doors and floor switches respond to hitscan impacts. Monsters open
 ordinary doors and use permitted crossing triggers and teleporters. Players can
 telefrag occupied destinations; monsters can do so in the Icon of Sin arena.
+Teleport occupancy uses the original padded block bounds and live column/head
+order. With controlled death callbacks, 4,096 C cases check victim order, random
+draws, re-linking, oversized targets, player radii and shootable zero-health bodies.
 A six-second movement sequence
 matches 1,050 position, momentum and angle samples from the pinned C routines.
 Player step smoothing, landing recovery, live/dead camera bobbing and vertical
@@ -461,6 +464,7 @@ bash tools/check-monster-reference.sh
 bash tools/check-monster-actions-reference.sh
 bash tools/check-projectile-actions-reference.sh
 bash tools/check-brain-reference.sh
+bash tools/check-telefrag-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh

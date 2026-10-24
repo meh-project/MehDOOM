@@ -27,16 +27,28 @@ extend class Session
 		// P_TeleportMove clears numspechit before checking or telefragging things.
 		self.collision.contacts.Clear()
 		stomp = owner == -1 or self.level.Name == "MAP30"
-		for other = self.Actors
+		if self.level.BlockWidth > 0 and self.level.BlockHeight > 0
 		{
-			if other.ID == owner or other.Removed or other.Health <= 0 or (other.Flags & 4) == 0 { continue }
-			if absolute(x - other.X) >= radius + other.Radius or absolute(y - other.Y) >= radius + other.Radius { continue }
-			if !stomp { ret false }; self.damageActor(other,10000,owner)
+			self.syncBlockLinks(); cursor = new SectorCursor(positionBlockBox(self.level,x,y,radius),self.collision.blocks)
+			for id = cursor.Next(); id != 0; id = cursor.Next() { if !self.teleportStomp(id,x,y,radius,owner,stomp) { ret false } }; ret true
 		}
-		if owner != -1 and self.PlayerAlive() and absolute(x - self.Player.X) < radius + PlayerRadius and absolute(y - self.Player.Y) < radius + PlayerRadius
+		// Synthetic rooms without BLOCKMAP use their fixture allocation order.
+		for id = -1; id <= len(self.Actors); id += 1 { if id != 0 and !self.teleportStomp(id,x,y,radius,owner,stomp) { ret false } }; ret true
+	}
+	fn teleportStomp(id:int64, x:int64, y:int64, radius:int64, owner:int64, stomp:bool) bool
+	{
+		if id == owner { ret true }; other:Actor; targetX:int64; targetY:int64; targetRadius:int64
+		if id == -1
 		{
-			if !stomp { ret false }; self.damagePlayer(10000,owner)
+			if !self.PlayerAlive() { ret true }; targetX = self.Player.X; targetY = self.Player.Y; targetRadius = self.Player.Radius
 		}
+		else
+		{
+			other = self.Actors[id - 1]; if other.Removed or (other.Flags & 4) == 0 { ret true }; targetX = other.X; targetY = other.Y; targetRadius = other.Radius
+		}
+		distance = Fixed(radius + targetRadius)
+		if absolute(Fixed(x - targetX)) >= distance or absolute(Fixed(y - targetY)) >= distance { ret true }
+		if !stomp { ret false }; if id == -1 { self.damagePlayer(10000,owner) } else { self.damageActor(other,10000,owner) }
 		ret true
 	}
 	fn teleportActor(actor:Actor, tag:int64) bool

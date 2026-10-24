@@ -1,0 +1,35 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+
+fn testTelefragReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TELEFRAG_REFERENCE"); if !ok { t.skip("run bash tools/check-telefrag-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete telefrag reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64); for i = 0; i < 16; i += 1 { append(level.Blocks,[0,1,2,3]) }
+	xs = [-300,-128,-1,0,127,255,300]; ys = [-300,-128,32,127,255,300]; offsets = [-128,-64,-32,-1,0,1,32,64,128]; radii = [0,8,16,32,64,128]; flags = [0,4,6,20,12]; healths = [100,0,-1]; tables = new engine.Tables
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 22 { t.fail("invalid telefrag columns"); ret }; expected = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid telefrag integer"); ret }; append(expected,value) }
+		level.Name = "MAP01"; if n / 19 % 2 != 0 { level.Name = "MAP30" }; s = new engine.Session(level,tables); s.Commercial = true
+		// Match the oracle's controlled death service and expose its visit order.
+		death = len(s.Catalog.States); s.Catalog.addState("TEST_TELEFRAG_DEATH","TROO",0,4,"A_Scream",death); kind = s.Catalog.Types[s.Catalog.TypeNames["MT_TROOP"]]; kind.Death = death; kind.XDeath = death; kind.DeathSound = "CLAW"
+		playerDeath = len(s.Catalog.States); s.Catalog.addState("TEST_TELEFRAG_PLAYER","PLAY",0,4,"",playerDeath); kind = s.Catalog.Types[s.Catalog.TypeNames["MT_PLAYER"]]; kind.Death = playerDeath; kind.XDeath = playerDeath
+		x = xs[n % 7] * engine.FracUnit; y = ys[n / 7 % 6] * engine.FracUnit; p = s.Player; p.X = x + offsets[n / 3 % 9] * engine.FracUnit; p.Y = y + offsets[n / 5 % 9] * engine.FracUnit; p.Radius = n / 11 % 4 * 8 * engine.FracUnit; p.Tics = 10; s.Gear.Health = 0; if n / 13 % 3 != 0 { s.Gear.Health = 100 }; s.syncBlockLinks()
+		for i = 1; i < 8; i += 1
+		{
+			ax = x + offsets[(n / (i + 1) + i) % 9] * engine.FracUnit; ay = y + offsets[(n / (i + 2) + i * 2) % 9] * engine.FracUnit; if i == 1 { ax = -128 * engine.FracUnit; ay = ax }
+			a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],ax,ay,0); a.Radius = radii[(n + i) % 6] * engine.FracUnit; a.Flags = 4; a.Health = 100; if i != 1 { a.Flags = flags[(n / (i + 3) + i) % 5]; a.Health = healths[(n / (i + 2) + i) % 3] }; a.Flags = a.Flags | 8 | 0x400000; a.Tics = 10; s.linkActor(a)
+		}
+		if n % 8 == 0 { s.collision.blocks.Link(-1,p.X,p.Y,0) } else { s.linkActor(s.Actors[n % 8 - 1]) }
+		owner:int64 = -1; radius = p.Radius; if n / 17 % 2 != 0 { owner = 1; radius = s.Actors[0].Radius }
+		s.collision.contacts.Set([0,1,2]); _ = s.random.Restore((n * 37 + n / 7) % 256,0); fits = s.teleportSpot(x,y,radius,owner); play,misc = s.random.State(); trace:int64 = 0; for sound = s.TakeSounds() { trace = trace * 10 + sound.Source - 10000 }
+		fit:int64 = 0; if fits { fit = 1 }; actual = [n,fit,trace,play,s.Gear.Health,p.Tics,s.collision.contacts.Count,s.Gear.Kills]
+		for a = s.Actors { append(actual,a.Health); append(actual,a.Tics) }
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("telefrag case {} part {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+	}
+	t.expect(true,"4096 C cases match padded column/head order, re-links, block boundaries, oversized targets, shootable zero-health occupants, player radii, MAP30 stomping, death order/randomness and contact clearing")
+}

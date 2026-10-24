@@ -32,7 +32,7 @@ extend class Session
 		if id == -1
 		{
 			if self.clipPlayerHeight() { ret true }; p = self.Player
-			if self.Gear.Health <= 0 { p.Height = 0; p.Radius = 0; ret true }
+			if self.Gear.Health <= 0 { self.setPlayerState(self.Catalog.StateNames["S_GIBS"]); p.Height = 0; p.Radius = 0; ret true }
 			if !self.PlayerAlive() { ret true }
 			if crush and (self.Time & 3) == 0 { self.damagePlayer(10,0); self.crushBlood(p.X,p.Y,p.Z + p.Height / 2) }; ret false
 		}

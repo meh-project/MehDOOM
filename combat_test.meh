@@ -26,10 +26,13 @@ fn testPlayerDeathSounds(t:test.Tester)
 {
 	for commercial = [false,true]
 	{
-		for damage = [130,180]
+		for damage = [130,180,201]
 		{
-			s = combatRoom(t); if s == nil { ret }; s.Commercial = commercial; s.damagePlayer(damage,0); sounds = s.TakeSounds(); name = "PLDETH"
-			if commercial and damage == 180 { name = "PDIEHI" }; t.expect(len(sounds) == 1 and sounds[0].Name == name,"severe DOOM II deaths use the alternate player scream")
+			s = combatRoom(t); if s == nil { ret }; s.Commercial = commercial; s.damagePlayer(damage,0); sounds = s.TakeSounds()
+			t.expect(len(sounds) == 0,"death starts silently before the scream animation frame")
+			for tick = 0; tick < 12; tick += 1 { _ = s.Tick(new engine.TicInput) }; sounds = s.TakeSounds(); name = "PLDETH"
+			if commercial and damage == 180 { name = "PDIEHI" }; if damage == 201 { name = "SLOP" }
+			t.expect(len(sounds) == 1 and sounds[0].Name == name,"the death frame chooses the original normal, severe or gibbing sound")
 		}
 	}
 }

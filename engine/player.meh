@@ -22,6 +22,7 @@ class Player
 	Cheats:int64
 	Dead:bool
 	Height:int64; Radius:int64
+	State:int64; Tics:int64; DeathHealth:int64
 	turnHeld:int64
 	tables:Tables
 	collision:Collision
@@ -88,6 +89,7 @@ class Player
 
 	fn Move(input:TicInput, session:Session)
 	{
+		hadMotion = self.MomX != 0 or self.MomY != 0
 		self.MomX = clamp(self.MomX, -30 * FracUnit, 30 * FracUnit)
 		self.MomY = clamp(self.MomY, -30 * FracUnit, 30 * FracUnit)
 		xmove = self.MomX; ymove = self.MomY
@@ -109,7 +111,7 @@ class Player
 		}
 		if friction
 		{
-			if absolute(self.MomX) < 0x1000 and absolute(self.MomY) < 0x1000 and input.Forward == 0 and input.Side == 0 { self.MomX = 0; self.MomY = 0 }
+			if absolute(self.MomX) < 0x1000 and absolute(self.MomY) < 0x1000 and input.Forward == 0 and input.Side == 0 { self.MomX = 0; self.MomY = 0; if hadMotion and session != nil { session.stopPlayerWalk() } }
 			else { self.MomX = FixedMul(self.MomX, 0xe800); self.MomY = FixedMul(self.MomY, 0xe800) }
 		}
 		if self.Z != self.Floor or self.MomZ != 0 { self.moveZ() }

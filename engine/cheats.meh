@@ -56,7 +56,7 @@ class Cheats
 		if self.sequences[0].Key(key)
 		{
 			s.Player.Cheats = s.Player.Cheats ^ CheatGod
-			if (s.Player.Cheats & CheatGod) != 0 { s.Gear.Health = 100; s.cheatMessage("DEGREELESSNESS MODE ON") }
+			if (s.Player.Cheats & CheatGod) != 0 { s.Gear.Health = 100; if s.Player.Dead { s.Player.DeathHealth = 100 }; s.cheatMessage("DEGREELESSNESS MODE ON") }
 			else { s.cheatMessage("DEGREELESSNESS MODE OFF") }; changed = true
 		}
 		else if self.sequences[1].Key(key) { s.cheatArsenal(false); changed = true }
@@ -110,7 +110,7 @@ extend class Session
 	{
 		g = self.Gear
 		if power == 0 { if g.Invulnerable == 0 { g.Invulnerable = 30 * 35 } else { g.Invulnerable = 1 } }
-		if power == 1 { if g.Strength == 0 { g.Strength = 1; if g.Health < 100 { g.Health = 100 } } else { g.Strength = 0 } }
+		if power == 1 { if g.Strength == 0 { g.Strength = 1; if g.Health < 100 { g.Health = 100; if self.Player.Dead { self.Player.DeathHealth = 100 } } } else { g.Strength = 0 } }
 		if power == 2 { if g.Invisible == 0 { g.Invisible = 60 * 35 } else { g.Invisible = 1 } }
 		if power == 3 { if g.Suit == 0 { g.Suit = 60 * 35 } else { g.Suit = 1 } }
 		if power == 4 { g.Map = true }

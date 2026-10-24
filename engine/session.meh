@@ -57,7 +57,7 @@ class Session
 		self.ceilings = new([]CeilingMotion); self.sectorCeiling = integers(len(level.Sectors),0)
 		self.lights = new([]LightMotion)
 		self.thinkers = new([]SectorThinker); self.random = new Random
-		self.Catalog = new ActorCatalog; self.Gear = new Inventory; self.Skill = 3; self.spawnThings()
+		self.Catalog = new ActorCatalog; self.Gear = new Inventory; self.initPlayerState(); self.Skill = 3; self.spawnThings()
 		self.initWeapon()
 		self.ResetFace()
 		self.sectorLines = new([][]int64); self.buttons = new([]Button)
@@ -81,7 +81,7 @@ class Session
 		self.initSpecials()
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
-		if self.PlayerAlive() { self.Player.Input(input, self.Time) }
+		if self.PlayerAlive() { self.playerInput(input) }
 		else { self.Player.JustAttacked = false; dirty = self.Gear.Damage > 0; input = new TicInput; self.deathThink() }
 		wasAlive = self.PlayerAlive()
 		dirty = self.sectorEffects() or dirty

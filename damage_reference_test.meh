@@ -24,7 +24,7 @@ fn testDamageReference(t:test.Tester)
 		inflictor = s.spawnActor(s.Catalog.TypeNames["MT_TROOPSHOT"],position[0] * engine.FracUnit,position[1] * engine.FracUnit,0)
 		source = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],192 * engine.FracUnit,96 * engine.FracUnit,0); owner = source.ID; if mode == 6 { owner = -1 }
 		_ = s.random.Restore(values[3],0)
-		s.hurtPlayer(damage,owner,inflictor.ID); pain:int64 = 0; for sound = s.TakeSounds() { if sound.Name == "PLPAIN" { pain += 1 } }; play,misc = s.random.State()
+		s.hurtPlayer(damage,owner,inflictor.ID); pain:int64 = 0; if p.State == s.Catalog.StateNames["S_PLAY_PAIN"] { pain = 1 }; play,misc = s.random.State()
 		actual = [p.MomX,p.MomY,g.Health,g.Armor,g.ArmorType,g.Damage,pain,p.Attacker,p.Reaction,play]
 		for i = 0; i < len(actual); i += 1 { if actual[i] != values[i + 4] { t.fail(format("damage mode {}, direction {}, damage {}, seed {}, part {}: expected {}, got {}",mode,values[1],damage,values[3],i,values[i + 4],actual[i])); ret } }
 		t.expect(true,"player thrust, armour, invulnerability, exit-sector survival, pain, fatal hits and randomness match pinned C")

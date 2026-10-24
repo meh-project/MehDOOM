@@ -1,0 +1,92 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn testPlayerStateReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_PLAYER_STATE_REFERENCE"); if !ok { t.skip("run bash tools/check-player-state-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 13608 { t.fail("incomplete player-state reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; tables = new engine.Tables; s:engine.Session
+	damages = [0,1,10,99,100,130,150,151,180,200,201,10000,10,180]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 14 { t.fail("invalid player-state reference row"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid player-state reference integer"); ret }; append(v,value) }
+		if v[3] == -1 { s = new engine.Session(level.CopyWorld(),tables); s.Commercial = v[0] != 0; _ = s.random.Restore(v[2],0); s.damagePlayer(damages[v[1]],0) }
+		else
+		{
+			if v[1] == 12 and (v[3] == 2 or v[3] == 4 or v[3] == 6) { s.damagePlayer(10,0) }
+			if v[1] == 13 and v[3] == 1 { cheats = new engine.Cheats; for key = strbytes("iddqd") { _ = cheats.Key(int(key),s) } }
+			if s.Player.Dead { _ = s.tickWeapon(new engine.TicInput) }; _ = s.tickPlayerState()
+		}
+		sound:int64 = 0
+		for event = s.TakeSounds()
+		{
+			if event.Name == "PLPAIN" { sound = 1 } else if event.Name == "PLDETH" { sound = 2 } else if event.Name == "PDIEHI" { sound = 3 } else if event.Name == "SLOP" { sound = 4 }
+			else { t.fail("unexpected player-state sound " + event.Name); ret }
+		}
+		p = s.Player; health = s.Gear.Health; dead:int64 = 0; if p.Dead { dead = 1; health = p.DeathHealth }; play,misc = s.random.State()
+		actual = [p.State,p.Tics,health,s.Gear.Health,sound,play,s.WeaponY,s.WeaponState,s.WeaponTics,dead]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 4] { t.fail(format("player state {}, part {}: expected {}, got {}",row,i,v[i + 4],actual[i])); ret } }
+	}
+	t.expect(true,"13608 original C ticks match pain/death states, delayed cries, gibbing, repeated pain, random death durations, weapon lowering and postmortem god mode")
+}
+
+fn testPlayerMovementAndAttackStates(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); states = s.Catalog.StateNames
+	input = new engine.TicInput; input.Forward = 1; _ = s.Tick(input)
+	t.expect(s.Player.State == states["S_PLAY_RUN1"] and s.Player.Tics == 3,"movement starts the four-tick walking cycle before the body thinker")
+	for i = 0; i < 3; i += 1 { _ = s.Tick(input) }; t.expect(s.Player.State == states["S_PLAY_RUN2"] and s.Player.Tics == 4,"walking advances through the original body frames")
+	input.Forward = 0; for i = 0; i < 70; i += 1 { _ = s.Tick(input) }; t.expect(s.Player.State == states["S_PLAY"] and s.Player.Tics == -1,"stopping clears walking frames to the static standing state")
+	input.Fire = true; _ = s.Tick(input); t.expect(s.Player.State == states["S_PLAY_ATK1"],"weapon wind-up enters the first player attack state")
+	for i = 0; i < 4; i += 1 { _ = s.Tick(input) }; t.expect(s.Player.State == states["S_PLAY_ATK2"] and s.Player.Tics == 5,"gunfire enters the bright attack frame before the same tick's body thinker")
+	input.Fire = false; for i = 0; i < 30; i += 1 { _ = s.Tick(input) }; t.expect(s.Player.State == states["S_PLAY"],"weapon ready returns attack frames to standing")
+	s.Player.Reaction = 18; input.Forward = 1; _ = s.Tick(input); t.expect(s.Player.State == states["S_PLAY"],"teleport reaction prevents starting the walking animation")
+	s.setPlayerState(states["S_PLAY_RUN1"]); s.Player.MomX = 0; s.Player.MomY = 0; input.Forward = 0; _ = s.Tick(input)
+	t.expect(s.Player.State == states["S_PLAY_RUN1"] and s.Player.Tics == 3,"zero momentum skips XY movement rather than resetting a walking frame")
+	s.Player.State = states["S_PLAY_ATK1"]; s.Gear.Weapon = 8; s.Gear.Weapons[8] = 1; s.Gear.PendingWeapon = 2; s.WeaponState = states["S_SAW"]; _ = s.TakeSounds(); s.weaponAction("A_WeaponReady"); sounds = s.TakeSounds()
+	t.expect(s.Player.State == states["S_PLAY"] and s.WeaponState == states["S_SAWDOWN"] and len(sounds) == 1 and sounds[0].Name == "SAWIDL","chainsaw ready restores standing and emits its idle sound before beginning a pending switch")
+}
+
+fn testDeathInterruptsAttacks(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); input = new engine.TicInput; input.Fire = true
+	_ = s.Tick(input); ammo = s.Gear.Ammo[0]; s.damagePlayer(130,0)
+	for i = 0; i < 50; i += 1 { _ = s.Tick(input) }
+	t.expect(s.Gear.Ammo[0] == ammo and s.WeaponY == 128 * engine.FracUnit,"dying during pistol wind-up interrupts the attack and leaves the weapon lowered")
+	s = new engine.Session(level,new engine.Tables); s.damagePlayer(130,0); sector = level.Sectors[0]; sector.Ceiling = 0; level.Sectors[0] = sector; _ = s.clipSectorThing(-1,false)
+	for i = 0; i < 50; i += 1 { _ = s.tickPlayerState() }
+	t.expect(s.Player.State == s.Catalog.StateNames["S_GIBS"] and s.Player.Tics == -1 and len(s.TakeSounds()) == 0,"crushing the body before its scream frame cancels the pending death cry")
+}
+
+fn testPlayerStateSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "MAP01"; s = new engine.Session(level,new engine.Tables); s.Commercial = true; s.damagePlayer(180,0)
+	for i = 0; i < 3; i += 1 { _ = s.Tick(new engine.TicInput) }; map = new engine.Automap(level,s.tables)
+	data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Player.State == s.Player.State and loaded.Session.Player.Tics == s.Player.Tics and loaded.Session.Player.DeathHealth == -80 and len(loaded.Session.TakeSounds()) == 0,"loading retains the pending death frame, timer and raw body health without running its action")
+	cries:int64 = 0
+	for i = 0; i < 90; i += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput); first = s.TakeSounds(); second = loaded.Session.TakeSounds()
+		if len(first) != len(second) { t.fail("player cry timing changed after loading"); ret }; for j = 0; j < len(first); j += 1 { if first[j].Name != second[j].Name { t.fail("player cry changed after loading"); ret }; if first[j].Name == "PDIEHI" { cries += 1 } }
+		left,e = s.SaveGame("fixture",false,map); right,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); if e != nil or !binary.Equal(left,right) { t.fail("player animation continuation changed after loading"); ret }
+	}
+	t.expect(cries == 1,"the pending death cry occurs exactly once at the same tick after loading")
+	s.WeaponState = s.Catalog.StateNames["S_PISTOL1"]; s.WeaponTics = 2; s.WeaponY = 32 * engine.FracUnit
+	oldData,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; legacy,e = testsupport.WithoutPlayerAnimation(oldData,"fixture"); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 80; i += 1 { _ = old.Session.Tick(new engine.TicInput) }; t.expect(len(old.Session.TakeSounds()) == 0 and old.Session.Gear.Ammo[0] == 50 and old.Session.WeaponY == 128 * engine.FracUnit,"older dead saves cancel unfinished attacks and resume at the completed death state without replaying a cry")
+	header = new engine.SaveReader(data); info = engine.readSaveInfo(header,"fixture")
+	for entry = [[24,1],[16,100]]
+	{
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,header.at - entry[0],entry[1]); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); rejected,e = engine.restoreSave(r,info,level.CopyWorld()); t.expect(e != nil,"save loader rejects invalid player states and timers even with a correct checksum")
+	}
+}

@@ -115,6 +115,11 @@ Monster retaliation delays, same-species hitscan infighting, arch-vile retaliati
 rules and lost-soul damage reactions are implemented. Death retains momentum,
 lowers the viewpoint, turns towards the killer and closes automap; damage links
 and retaliation counters survive save/load with migration of older saves.
+Player walking, attack, pain and death body states use the original timers.
+Pain sounds and normal/severe/gibbing death cries occur on their original frames;
+death immediately interrupts weapon attacks and lowers the gun. Body states,
+pending sound timing and raw death health survive save/load without replaying
+actions. These rules match 13,608 ticks of the pinned C thinkers and actions.
 Projectile launch angles, integer vertical aim, spawn half-steps, initial impacts,
 timing and random draws match 960 pinned C samples. Player missiles autoaim to
 either side of the crosshair; revenants use the raised muzzle and mancubi use the
@@ -370,6 +375,7 @@ bash tools/check-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-player-body-reference.sh
+bash tools/check-player-state-reference.sh
 bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
 bash tools/check-door-reference.sh

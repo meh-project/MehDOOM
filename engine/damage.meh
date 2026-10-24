@@ -28,12 +28,14 @@ extend class Session
 		if gear.Health <= 0
 		{
 			p.Dead = true; p.Height /= 4
-			// P_KillMobj randomises the first player death state's duration.
-			_ = self.random.Play()
-			sound = self.playerDeathSound(gear.Health); gear.Health = 0; self.sound(sound,0,0,0)
+			p.DeathHealth = gear.Health; gear.Health = 0
+			self.setWeaponState(weaponInfo(self.Catalog,gear.Weapon).Down)
+			kind = self.Catalog.Types[self.Catalog.TypeNames["MT_PLAYER"]]; state = kind.Death
+			if p.DeathHealth < -kind.Health and kind.XDeath != 0 { state = kind.XDeath }; self.setPlayerState(state)
+			p.Tics -= self.random.Play() & 3; if p.Tics < 1 { p.Tics = 1 }
 			self.Message = "YOU DIED - ENTER TO RESTART"; self.messageTime = -1
 		}
-		else { if self.random.Play() < 255 { self.sound("PLPAIN",0,0,0) }; p.Reaction = 0 }
+		else { kind = self.Catalog.Types[self.Catalog.TypeNames["MT_PLAYER"]]; if self.random.Play() < kind.PainChance { self.setPlayerState(kind.Pain) }; p.Reaction = 0 }
 	}
 	fn damageActor(actor:Actor, damage:int64, owner:int64)
 	{ self.hurtActor(actor,damage,owner,owner) }

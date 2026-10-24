@@ -1,0 +1,54 @@
+@mod engine
+
+// Player body states follow p_user.c, p_mobj.c, p_inter.c and p_pspr.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn initPlayerState() { self.setPlayerState(self.Catalog.StateNames["S_PLAY"]) }
+	fn setPlayerState(index:int64)
+	{
+		p = self.Player; state = self.Catalog.States[index]; p.State = index; p.Tics = state.Tics
+		if state.Action == "A_Pain" { sound = self.Catalog.Types[self.Catalog.TypeNames["MT_PLAYER"]].PainSound; if sound != "" { self.sound(sound,0,0,0) } }
+		if state.Action == "A_PlayerScream" { self.sound(self.playerDeathSound(p.DeathHealth),0,0,0) }
+		if state.Action == "A_XScream" { self.sound("SLOP",0,0,0) }
+		// A_Fall has no further work: player bodies lose solidity at death.
+	}
+	fn tickPlayerState() bool
+	{
+		p = self.Player; if p.Tics <= 0 { ret false }; p.Tics -= 1
+		if p.Tics != 0 { ret false }; self.setPlayerState(self.Catalog.States[p.State].Next); ret true
+	}
+	fn playerInput(input:TicInput)
+	{
+		p = self.Player; moving = input.Forward != 0 or input.Side != 0 or p.JustAttacked; reacting = p.Reaction > 0
+		p.Input(input,self.Time)
+		if moving and !reacting and p.State == self.Catalog.StateNames["S_PLAY"] { self.setPlayerState(self.Catalog.StateNames["S_PLAY_RUN1"]) }
+	}
+	fn stopPlayerWalk()
+	{
+		state = self.Player.State; first = self.Catalog.StateNames["S_PLAY_RUN1"]
+		if state >= first and state < first + 4 { self.initPlayerState() }
+	}
+	fn loadPlayerState(r:SaveReader, info:SaveInfo)
+	{
+		p = self.Player
+		if r.Version < 15
+		{
+			// Older saves already played their death cry and had no body clock.
+			if p.Dead
+			{
+				p.State = self.Catalog.StateNames["S_PLAY_DIE7"]; if p.Height == 0 { p.State = self.Catalog.StateNames["S_GIBS"] }; p.Tics = -1; p.DeathHealth = self.Gear.Health
+				down = weaponInfo(self.Catalog,self.Gear.Weapon).Down; if self.WeaponState != down { self.setWeaponState(down) }
+			}; ret
+		}
+		index = info.PlayerState; first = self.Catalog.StateNames["S_PLAY"]; last = self.Catalog.StateNames["S_PLAY_XDIE9"]; gibs = self.Catalog.StateNames["S_GIBS"]
+		if (index < first or index > last) and index != gibs { r.Reject("invalid player animation state"); ret }
+		state = self.Catalog.States[index]
+		if (state.Tics == -1 and info.PlayerTics != -1) or (state.Tics != -1 and (info.PlayerTics < 1 or info.PlayerTics > state.Tics)) { r.Reject("invalid player animation timer"); ret }
+		if !p.Dead and (index >= self.Catalog.StateNames["S_PLAY_DIE1"] or index == gibs) { r.Reject("living player has a death animation"); ret }
+		if (p.Height == 0) != (index == gibs) { r.Reject("player gib state does not match body dimensions"); ret }
+		// Restore without running an entry action or consuming random numbers.
+		p.State = index; p.Tics = info.PlayerTics; p.DeathHealth = info.DeathHealth
+	}
+}

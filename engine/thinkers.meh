@@ -53,6 +53,6 @@ extend class Session
 	{
 		check = self.Player.positionCheck(self.Player.X,self.Player.Y,false); self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
 		self.teleported = false; self.crossingChanged = false; self.Player.Move(input,self)
-		ret self.collectPickups() or self.crossingChanged
+		dirty = self.collectPickups() or self.crossingChanged; ret self.tickPlayerState() or dirty
 	}
 }

@@ -86,12 +86,12 @@ fn testPlayerSizeSaves(t:test.Tester)
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld())
 	t.expect(e == nil and loaded.Session.Player.Height == 0 and loaded.Session.Player.Radius == 0,"save/load preserves flattened corpse dimensions")
 	header = new engine.SaveReader(data); info = engine.readSaveInfo(header,"fixture")
-	for offset = [16,8]
+	for offset = [40,32]
 	{
 		bad = binary.Clone(data); _ = binary.PutU32LE(bad,header.at - offset,1); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 		info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"save decoder rejects invalid body dimensions even with a correct checksum")
 	}
-	bad = binary.Clone(data); _ = binary.PutU32LE(bad,header.at - 24,0); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,header.at - 48,0); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 	info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"save decoder rejects a living player with flattened corpse dimensions")
 	cheats = new engine.Cheats; for key = strbytes("iddqd") { _ = cheats.Key(int(key),s) }; data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld())

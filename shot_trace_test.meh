@@ -13,7 +13,7 @@ fn testShotBlockReference(t:test.Tester)
 fn checkShotReference(t:test.Tester, variable:string, blocks:bool)
 {
 	path,ok = os.Getenv(variable); if !ok { t.skip("run bash tools/check-shot-reference.sh"); ret }
-	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete shot reference samples"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 10240 { t.fail("incomplete shot reference samples"); ret }
 	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
 	if blocks
 	{
@@ -24,25 +24,29 @@ fn checkShotReference(t:test.Tester, variable:string, blocks:bool)
 	first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); second = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0)
 	s.Catalog.Types[first.Type].PainChance = 0
 	ranges = [64 * engine.FracUnit + 1,64 * engine.FracUnit,128 * engine.FracUnit,256 * engine.FracUnit,2048 * engine.FracUnit]; origins = [-192,-128,-1,0,64]
-	for n = 0; n < 8192; n += 1
+	for n = 0; n < len(rows); n += 1
 	{
 		sector = level.Sectors[1]; sector.Floor = (n / 5 % 4) * 32 * engine.FracUnit; sector.Ceiling = (n / 7 % 5 + 1) * 32 * engine.FracUnit; level.Sectors[1] = sector
 		line = level.Lines[6]; line.Flags = 4; if n / 11 % 4 == 0 { line.Flags = 0 }; level.Lines[6] = line
 		p = s.Player; p.X = origins[n / 13 % 5] * engine.FracUnit; p.Y = (n / 17 % 5 - 2) * 16 * engine.FracUnit; p.Z = (n % 3) * 24 * engine.FracUnit
 		first.X = (64 + n % 4 * 32) * engine.FracUnit; first.Y = (n % 5 - 2) * 12 * engine.FracUnit; first.Z = (n / 19 % 3) * 32 * engine.FracUnit; first.Height = (n / 23 % 3 + 1) * 16 * engine.FracUnit; first.Radius = 20 * engine.FracUnit
 		second.X = (-64 + n % 3 * 64) * engine.FracUnit; second.Y = 32 * engine.FracUnit; second.Z = 32 * engine.FracUnit; second.Height = 56 * engine.FracUnit; second.Radius = 32 * engine.FracUnit; second.Flags = 0; if n / 29 % 2 != 0 { second.Flags = 4 }
+		if n >= 8192 { sector.Floor = -128 * engine.FracUnit; level.Sectors[1] = sector; first.Height = 56 * engine.FracUnit; first.Z = -14 * engine.FracUnit }
 		angle = (n % 16) * (engine.Angle90 / 4); range = ranges[n / 31 % 5]; slope = (n / 3 % 9 - 4) * engine.FracUnit / 8; autoaim = n % 2 != 0; if autoaim { slope = 0 }
 		if blocks { s.collision.blocks = new engine.BlockLinks(level); s.collision.blocks.Link(-1,p.X,p.Y,0); s.linkActor(first); s.linkActor(second) }
 		hit = s.shotTarget(p.X,p.Y,p.Z + 36 * engine.FracUnit,angle,range,slope,-1,autoaim); wall:int64 = 0; if hit.Wall { wall = 1 }
 		p.Angle = angle; aimAngle,bulletSlope = s.playerAim(); bullet = s.shotTarget(p.X,p.Y,p.Z + 36 * engine.FracUnit,aimAngle,1024 * engine.FracUnit,0,-1,true)
 		actual = [hit.Actor,wall,hit.Line,hit.Distance,hit.Slope,hit.X,hit.Y,hit.Z,bulletSlope,bullet.Actor]; parts = strings.Split(rows[n]," ")
+		if len(parts) != 15 { t.fail("invalid shot reference columns"); ret }
 		first.Health = 100000; second.Health = 100000; first.State = s.Catalog.Types[first.Type].See; second.State = first.State
 		ball = new engine.Actor; ball.Owner = -1; ball.Angle = angle; _ = s.random.Restore(n % 256,0); s.bfgSpray(ball); play,misc = s.random.State()
 		for value = [100000 - first.Health,100000 - second.Health,len(s.Actors) - 2,play] { append(actual,value) }
+		effects:int64 = 2166136261
+		for i = 2; i < len(s.Actors); i += 1 { effect = s.Actors[i]; for value = [effect.X,effect.Y,effect.Z] { effects = ((effects ^ engine.Angle(value)) * 16777619) & 0xffffffff } }; append(actual,effects)
 		s.Actors = s.Actors[0:2]; s.schedule = s.schedule[0:3]
 		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("shot sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
 	}
-	t.expect(true,"8192 ordered aim, shot, bullet-slope and BFG cases match pinned C geometry, damage and random progression")
+	t.expect(true,"10240 ordered aim, shot, bullet-slope and BFG cases match pinned C geometry, damage, effect placement and random progression")
 }
 
 fn testAutoaimOverRaisedFloor(t:test.Tester)
@@ -63,4 +67,20 @@ fn testOverlappingTargetIntersections(t:test.Tester)
 	narrow = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0)
 	hit = s.shotTarget(0,0,36 * engine.FracUnit,0,256 * engine.FracUnit,0,-1,false)
 	t.expect(hit.Actor == wide.ID and hit.Distance < 128 * engine.FracUnit,"overlapping targets resolve by their original diagonal intersection rather than centre distance")
+}
+
+fn testBFGExplosionAtZeroHeight(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	sector = level.Sectors[1]; sector.Floor = -128 * engine.FracUnit; sector.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = sector
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -128 * engine.FracUnit; s.Player.Y = 0; s.Player.Z = 0
+	target = s.spawnActor(s.Catalog.TypeNames["MT_HEAD"],128 * engine.FracUnit,0,-14 * engine.FracUnit); target.Height = 56 * engine.FracUnit; target.Health = 10000
+	kind = s.Catalog.Types[target.Type]; kind.PainChance = 0; target.State = kind.See
+	ball = new engine.Actor; ball.Owner = -1; s.bfgSpray(ball)
+	t.expect(len(s.Actors) > 1 and target.Health < 10000,"BFG secondary rays strike a floating target above a lowered floor")
+	for i = 1; i < len(s.Actors); i += 1
+	{
+		effect = s.Actors[i]; if effect.Type != s.Catalog.TypeNames["MT_EXTRABFG"] or effect.Z != 0 { t.fail("BFG explosions must retain world height zero instead of spawning on the lowered floor"); ret }
+	}
+	t.expect(true,"all secondary explosions retain their explicit zero height")
 }

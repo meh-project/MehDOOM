@@ -41,7 +41,8 @@ extend class Session
 			angle = Angle(actor.Angle - Angle90 / 2 + (Angle90 / 40) * ray)
 			hit = self.shotTarget(origin.X,origin.Y,origin.Z + origin.Height / 2 + 8 * FracUnit,angle,1024 * FracUnit,0,actor.Owner,true)
 			if hit.Actor <= 0 { continue }; damage:int64 = 0
-			target = self.Actors[hit.Actor - 1]; _ = self.spawnActor(self.Catalog.TypeNames["MT_EXTRABFG"],target.X,target.Y,target.Z + target.Height / 4)
+			target = self.Actors[hit.Actor - 1]; z = Fixed(target.Z + (target.Height >> 2))
+			effect = self.spawnActor(self.Catalog.TypeNames["MT_EXTRABFG"],target.X,target.Y,z); effect.Z = z
 			for roll = 0; roll < 15; roll += 1 { damage += (self.random.Play() & 7) + 1 }
 			self.damageActor(target,damage,actor.Owner)
 		}

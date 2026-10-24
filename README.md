@@ -106,9 +106,11 @@ Blood and puff effects match 4,096 pinned C samples for jitter, animation, timin
 and random draws. Impacts precede pain/death processing, punches omit wall sparks,
 and sky walls suppress puffs. Zero-damage traces leave targets unprovoked.
 Hitscan uses ordered line and actor-diagonal intersections, clips autoaim through
-openings and backs impact points away from their surfaces. An 8,192-scene C
-comparison covers traversal, three-angle bullet aiming and BFG spray damage/random
-progression; another 8,192 scenes use the original BLOCKMAP walker and iterators.
+openings and backs impact points away from their surfaces. A 10,240-scene C
+comparison covers traversal, three-angle bullet aiming, BFG spray damage/random
+progression and the ordered secondary-explosion positions, including height zero
+above a lowered floor. Another 10,240 scenes use the original BLOCKMAP walker
+and iterators; both retain their original 8,192 scenes.
 Loaded maps use the original cell stepping and per-cell actor order, including
 movement re-linking and exact intersection ties. A further 4,096 C cases check
 cell visits and block-list changes. Saves preserve spatial order; older saves

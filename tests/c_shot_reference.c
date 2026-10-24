@@ -55,10 +55,14 @@ static fixed_t impactx,impacty,impactz;
 static void P_SpawnPuff(fixed_t x,fixed_t y,fixed_t z) { impactx=x;impacty=y;impactz=z; }
 static void P_SpawnBlood(fixed_t x,fixed_t y,fixed_t z,int damage) { P_SpawnPuff(x,y,z); }
 static int bfgmode,bfgdamage[3],bfgcount;
+static uint32_t bfgeffects;
 // BFG targets stay alive with zero pain chance. Retain their one pain draw so
 // the actual spray routine's allocation/damage random ordering is observable.
 static void P_DamageMobj(mobj_t *mo,mobj_t *source,mobj_t *inflictor,int damage) { if(bfgmode){bfgdamage[mo->id]+=damage;P_Random();} }
-static mobj_t *P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,int type) { static mobj_t effect;P_Random();bfgcount++;return &effect; }
+static mobj_t *P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,int type) {
+ static mobj_t effect;P_Random();bfgcount++;
+ bfgeffects=(bfgeffects^(uint32_t)x)*16777619u;bfgeffects=(bfgeffects^(uint32_t)y)*16777619u;bfgeffects=(bfgeffects^(uint32_t)z)*16777619u;return &effect;
+}
 #include "shot-traverse.inc"
 static fixed_t bulletslope;
 #include "bullet-reference.inc"
@@ -86,13 +90,14 @@ int main(int argc,char **argv) {
  }
  lines[6].frontsector=&sectors[1];lines[6].backsector=&sectors[0];lines[6].sidenum[1]=1;
  int ranges[]={64*FRACUNIT+1,64*FRACUNIT,128*FRACUNIT,256*FRACUNIT,2048*FRACUNIT},origins[]={-192,-128,-1,0,64};
- for(int n=0;n<8192;n++) {
+ for(int n=0;n<10240;n++) {
   bfgmode=0;
   sectors[0]=(sector_t){0,128*FRACUNIT,0};sectors[1]=(sector_t){(n/5%4)*32*FRACUNIT,(n/7%5+1)*32*FRACUNIT,0};
   lines[6].flags=n/11%4==0?0:ML_TWOSIDED;
   things[0]=(mobj_t){origins[n/13%5]*FRACUNIT,(n/17%5-2)*16*FRACUNIT,(n%3)*24*FRACUNIT,56*FRACUNIT,16*FRACUNIT,MF_SHOOTABLE,-1};
   things[1]=(mobj_t){(64+n%4*32)*FRACUNIT,(n%5-2)*12*FRACUNIT,(n/19%3)*32*FRACUNIT,(n/23%3+1)*16*FRACUNIT,20*FRACUNIT,MF_SHOOTABLE,1};
   things[2]=(mobj_t){(-64+n%3*64)*FRACUNIT,32*FRACUNIT,32*FRACUNIT,56*FRACUNIT,32*FRACUNIT,n/29%2?MF_SHOOTABLE:0,2};
+  if(n>=8192){sectors[1].floorheight=-128*FRACUNIT;things[1].height=56*FRACUNIT;things[1].z=-14*FRACUNIT;}
   memset(blocklinks,0,sizeof(blocklinks));for(int i=0;i<3;i++){things[i].flags|=MF_NOSECTOR;P_SetThingPosition(&things[i]);}
   angle_t angle=(angle_t)(n%16)*(ANG90/4);fixed_t range=ranges[n/31%5],slope=(n/3%9-4)*FRACUNIT/8;
   int actor=0,wall=0,line=-1;fixed_t fraction=FRACUNIT;
@@ -107,8 +112,8 @@ int main(int argc,char **argv) {
   }
   printf("%d %d %d %d %d %d %d %d",actor,wall,line,FixedMul(range,fraction),slope,impactx,impacty,impactz);
   things[0].angle=angle;P_BulletSlope(&things[0]);printf(" %d %d",bulletslope,linetarget?linetarget->id:0);
-  bfgmode=1;bfgdamage[1]=bfgdamage[2]=bfgcount=0;M_ClearRandom();for(int i=0;i<n%256;i++)P_Random();
+  bfgmode=1;bfgdamage[1]=bfgdamage[2]=bfgcount=0;bfgeffects=2166136261u;M_ClearRandom();for(int i=0;i<n%256;i++)P_Random();
   mobj_t ball={0};ball.angle=angle;ball.target=&things[0];A_BFGSpray(&ball);
-  printf(" %d %d %d %d\n",bfgdamage[1],bfgdamage[2],bfgcount,prndindex);
+  printf(" %d %d %d %d %u\n",bfgdamage[1],bfgdamage[2],bfgcount,prndindex,bfgeffects);
  }
 }

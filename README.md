@@ -72,8 +72,11 @@ Occupied respawn points retry later. Spawn points and respawn counters survive
 save/load, including migration of existing MehDOOM saves.
 Revenant missiles keep tracking living targets through occlusion and leave rising
 puff and smoke trails, with bounded turning and deterministic save continuation.
+Original paired-column screen melts join new games, restarts, loads, intermissions,
+stories and finale art. Their pixels, timing and random progression match 480 C
+samples. Simulation pauses during transitions; menus remain usable over them.
 This is not yet a complete game. Remaining map specials, monster refinements,
-screen transitions, menu completeness and full acceptance checks remain.
+menu completeness and full acceptance checks remain.
 Complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
@@ -203,6 +206,7 @@ mehc test teleport_test.meh
 mehc test shoot_specials_test.meh
 mehc test nightmare_test.meh
 mehc test tracer_test.meh
+mehc test transitions_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh
@@ -237,6 +241,7 @@ bash tools/check-movement-reference.sh
 bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
 bash tools/check-light-reference.sh
+bash tools/check-melt-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

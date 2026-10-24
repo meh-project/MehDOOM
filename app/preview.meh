@@ -35,6 +35,8 @@ class Preview
 	fpsElapsed:float64
 	presented:int64
 	fps:int64
+	wipe:engine.Melt; wipeRandom:engine.Random
+	presentedFrame:engine.Framebuffer; presentedKey:string; hasPresented:bool; levelRevision:int64
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
@@ -47,6 +49,7 @@ class Preview
 		self.input = new HeldInput; self.clock = new TicClock; self.active = true
 		self.mapControls = new MapControls
 		self.Sounds = new([]engine.SoundEvent)
+		self.wipeRandom = new engine.Random; self.presentedFrame = new engine.Framebuffer
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
@@ -103,6 +106,7 @@ class Preview
 		{
 			self.Menu.Open(); self.releaseInput(); self.menuSound("SWTCHN"); ret self.redraw()
 		}
+		if self.wipe != nil { ret false,nil }
 		if !self.Menu.HasGame
 		{
 			if event.Kind == window.KeyDown or event.Kind == window.MouseDown { self.Menu.Open(); ret self.redraw() }
@@ -152,6 +156,13 @@ class Preview
 	{
 		if event.Delta <= 0.0 { self.releaseInput(); ret false, nil }
 		if !self.active { self.clock.Reset(); ret false, nil }
+		if self.wipe != nil
+		{
+			ticks = self.clock.Advance(event.Delta); changed = self.Menu.Animate(event.Delta)
+			if ticks > 0 { self.wipe.Advance(ticks); changed = true }
+			if self.wipe.Done { self.wipe = nil; self.clearInput(); ret self.redraw() }
+			if changed { ret self.showWipe() }; ret false,nil
+		}
 		if self.Menu.Screen != MenuClosed
 		{
 			if self.Menu.Animate(event.Delta) { ret self.redraw() }; ret false, nil
@@ -197,6 +208,7 @@ class Preview
 		if action == ActionQuit { self.QuitRequested = true; self.releaseInput(); ret true, nil }
 		if action == ActionNewGame
 		{
+			self.wipe = nil
 			self.AudioReset = true
 			self.secretVisited = false
 			level = self.initial.CopyWorld(); e:error
@@ -222,6 +234,7 @@ class Preview
 	{
 		world,e = new engine.Renderer(level,self.resources,engine.SkyName(self.game,level.Name)); if e != nil { ret e }
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
+		self.levelRevision += 1
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		self.intermission = nil
 		self.finale = nil; self.pendingLevel = ""
@@ -323,7 +336,7 @@ class Preview
 				if !self.captured { e = DrawText(base, self.resources, "CLICK TO LOOK AROUND", 70, 188); if e != nil { ret false, e } }
 			}
 		}
-		ret true, nil
+		if self.wipe != nil { ret self.showWipe() }; ret true, nil
 	}
 
 	// SyncPlatform applies explicit capture/fullscreen actions and notices native
@@ -349,6 +362,7 @@ class Preview
 
 	fn Draw(canvas:window.Canvas, texture:window.Texture) error
 	{
+		e = self.preparePresentation(); if e != nil { ret e }
 		palette:int64 = 0
 		if self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil
 		{
@@ -363,6 +377,6 @@ class Preview
 		if e == nil { e = canvas.Begin(window.RGBA(0.0, 0.0, 0.0, 1.0)) }
 		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }
 		if e == nil { e = canvas.Present() }
-		if e == nil { self.presented += 1 }; ret e
+		if e == nil { self.presented += 1; self.rememberPresentation() }; ret e
 	}
 }

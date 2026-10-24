@@ -1,0 +1,106 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc os
+@impl objc windowOpen "window/window.m"
+
+fn transitionKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+fn transitionFrame(seconds:float64) Event { event = new Event; event.Kind = Frame; event.Delta = seconds; ret event }
+
+fn presentFixture(preview:app.Preview) error
+{
+	e = preview.preparePresentation(); if e == nil { preview.rememberPresentation() }; ret e
+}
+
+fn finishTransition(preview:app.Preview) error
+{
+	for i = 0; i < 80 and preview.TransitionActive(); i += 1
+	{
+		changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); if e != nil { ret e }; e = presentFixture(preview); if e != nil { ret e }
+	}
+	if preview.TransitionActive() { ret error("transition failed to finish") }; ret nil
+}
+
+fn transitionRoom(t:test.Tester) app.Preview
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret nil }; ret preview
+}
+
+fn testTransitionTimingAndInput(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }; before = binary.Clone(preview.Frame.Pixels)
+	e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }; target = binary.Clone(preview.Frame.Pixels); e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive() and binary.Equal(preview.Frame.Pixels,before),"state change starts a melt from the actual previous presentation")
+	changed,e = preview.Handle(transitionKey(13)); motion = new Event; motion.Kind = RelativeMotion; motion.RelativeX = 100.0; changed,e = preview.Handle(motion)
+	changed,e = preview.Handle(transitionFrame(0.2)); e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.Time == 0 and preview.input.Read().Forward == 0 and preview.input.mouseX == 0.0,"simulation and gameplay inputs remain frozen during the wipe")
+	t.expect(!binary.Equal(preview.Frame.Pixels,before) and !binary.Equal(preview.Frame.Pixels,target),"intermediate presentation contains the progressing melt")
+	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.Time == 0 and binary.Equal(preview.Frame.Pixels,target),"finished transition reveals the frozen destination without advancing game ticks")
+	changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); t.expect(e == nil and preview.session.Time == 1 and preview.session.Player.X == 0,"simulation resumes with one fresh tick and no carried input or catch-up burst")
+	changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); t.expect(e == nil and !preview.TransitionActive(),"ordinary redraws do not start additional melts")
+}
+
+fn testTransitionMenusAndFocus(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; e = presentFixture(preview); e = preview.StartLaunch(); e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.Handle(transitionKey(53)); start = preview.wipe.positions[0]; changed,e = preview.Handle(transitionFrame(0.2)); e = presentFixture(preview)
+	t.expect(e == nil and preview.Menu.Screen == app.MenuMain and preview.Frame != preview.wipe.Frame and preview.wipe.positions[0] > start and preview.session.Time == 0,"menus remain usable and drawn over an advancing wipe while the world stays frozen")
+	changed,e = preview.Handle(transitionKey(53)); t.expect(e == nil and preview.Frame == preview.wipe.Frame,"closing the menu restores the unobscured melt")
+	event = new Event; event.Kind = Activation; event.Code = 0; changed,e = preview.Handle(event); start = preview.wipe.positions[0]; changed,e = preview.Handle(transitionFrame(10.0))
+	t.expect(e == nil and preview.wipe.positions[0] == start and !preview.WantsCapture(),"focus loss freezes transition timing and restores the pointer")
+	event.Code = 1; changed,e = preview.Handle(event); changed,e = preview.Handle(transitionFrame(0.01))
+	t.expect(e == nil and preview.wipe.positions[0] == start and !preview.WantsCapture(),"focus return discards suspended time and does not silently recapture")
+	e = finishTransition(preview); t.expect(e == nil and preview.session.Time == 0,"resumed transition finishes with simulation still frozen")
+}
+
+fn testRestartDuringTransition(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; e = presentFixture(preview); e = preview.StartLaunch(); e = presentFixture(preview)
+	changed,e = preview.Handle(transitionFrame(0.2)); e = presentFixture(preview); before = binary.Clone(preview.Frame.Pixels)
+	e = preview.StartLaunch(); e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive() and binary.Equal(preview.Frame.Pixels,before),"a replacement level wipes from the last partial presentation rather than a stale framebuffer")
+	e = finishTransition(preview); t.expect(e == nil and preview.session.Time == 0,"replacement wipe releases previous transition storage and finishes normally")
+}
+
+fn testEpisodeFinaleWipes(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; preview.initial.Name = "E1M8"
+	e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	preview.session.Exit = 1; changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive() and preview.finale != nil and preview.intermission == nil,"episode boss exit melts directly into its story")
+	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 2; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive() and preview.finale.stage == 1 and preview.finale.ticks == 0,"story-to-art change has its own melt before advancing art time")
+	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive() and !preview.Menu.HasGame and preview.Menu.Screen == app.MenuMain,"episode completion melts back to the title and menu")
+	e = finishTransition(preview); t.expect(e == nil and preview.Menu.Status == "EPISODE COMPLETE" and !preview.WantsCapture(),"title transition finishes without starting gameplay or capturing the pointer")
+}
+
+fn testIWADTransitionRoutes(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for real campaign transitions"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	name = "E1M1"; if game.Commercial { name = "MAP06" }; level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	e = preview.StartLaunch(); e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	preview.session.Exit = 1; changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive() and preview.intermission != nil,"leaving a played level melts into intermission")
+	changed,e = preview.Handle(transitionKey(36)); t.expect(e == nil and preview.intermission.state == 1,"advance inputs cannot skip through a running transition")
+	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 3; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.TransitionActive(),"intermission melts into its next level or campaign story")
+	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	if game.Commercial
+	{
+		t.expect(preview.finale != nil and preview.current == "MAP06","DOOM II story destination stays frozen until presented")
+		for i = 0; i < 2; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+		t.expect(preview.TransitionActive() and preview.current == "MAP07","campaign story melts into the routed following map")
+		e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
+	}
+	t.expect(preview.session.Time == 0 and preview.WantsCapture(),"campaign transition ends on a fresh playable map with capture")
+}

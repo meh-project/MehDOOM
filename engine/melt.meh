@@ -1,0 +1,43 @@
+@mod engine
+@inc binary
+
+// Two-pixel column melts translated from Chocolate Doom f_wipe.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class Melt
+{
+	Frame:Framebuffer; Done:bool
+	positions:[]int64; start:[]byte; end:[]byte
+	fn init(before:Framebuffer, after:Framebuffer, random:Random)
+	{
+		self.start = binary.Clone(before.Pixels); self.end = binary.Clone(after.Pixels)
+		self.Frame = new Framebuffer; self.Frame.Pixels = binary.Clone(self.start)
+		// Vanilla allocates and randomises 320 entries, then moves 160 pairs.
+		self.positions = integers(320,0); self.positions[0] = 0 - random.Misc() % 16
+		for i = 1; i < 320; i += 1 { self.positions[i] = clamp(self.positions[i - 1] + random.Misc() % 3 - 1,-15,0) }
+	}
+	fn Advance(ticks:int64)
+	{
+		if self.Done or ticks <= 0 { ret }; done = true
+		for tick = 0; tick < ticks; tick += 1
+		{
+			for i = 0; i < 160; i += 1
+			{
+				y = self.positions[i]
+				if y < 0 { self.positions[i] += 1; done = false }
+				else if y < 200 { dy:int64 = 8; if y < 16 { dy = y + 1 }; self.positions[i] = clamp(y + dy,0,200); done = false }
+			}
+		}
+		for column = 0; column < 160; column += 1
+		{
+			top = self.positions[column]; if top < 0 { top = 0 }
+			for row = 0; row < 200; row += 1
+			{
+				at = row * 320 + column * 2
+				if row < top { self.Frame.Pixels[at] = self.end[at]; self.Frame.Pixels[at + 1] = self.end[at + 1] }
+				else { source = (row - top) * 320 + column * 2; self.Frame.Pixels[at] = self.start[source]; self.Frame.Pixels[at + 1] = self.start[source + 1] }
+			}
+		}
+		self.Done = done
+	}
+}

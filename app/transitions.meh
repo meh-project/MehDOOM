@@ -1,0 +1,37 @@
+@mod app
+@inc engine
+
+extend class Preview
+{
+	fn TransitionActive() bool { ret self.wipe != nil }
+	fn screenKey() string
+	{
+		if !self.Menu.HasGame { ret "TITLE" }
+		if self.finale != nil { ret "FINALE:" + self.current + ":" + self.finale.stage.str() }
+		if self.intermission != nil { ret "INTERMISSION:" + self.current }
+		ret "LEVEL:" + self.current + ":" + self.levelRevision.str()
+	}
+	fn preparePresentation() error
+	{
+		key = self.screenKey()
+		if self.hasPresented and key != self.presentedKey
+		{
+			self.wipe = new engine.Melt(self.presentedFrame,self.Frame,self.wipeRandom); self.clearInput()
+		}
+		self.presentedKey = key
+		if self.wipe != nil { changed,e = self.showWipe(); ret e }; ret nil
+	}
+	fn rememberPresentation()
+	{
+		for i = 0; i < 64000; i += 1 { self.presentedFrame.Pixels[i] = self.Frame.Pixels[i] }; self.hasPresented = true
+	}
+	fn showWipe() bool,error
+	{
+		self.Frame = self.wipe.Frame
+		if self.Menu.Screen != MenuClosed
+		{
+			e = self.Menu.Draw(self.Frame,self.resources); if e != nil { ret false,e }; self.Frame = self.Menu.Frame
+		}
+		ret true,nil
+	}
+}

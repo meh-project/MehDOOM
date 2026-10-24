@@ -55,6 +55,12 @@ fn testTitlePresentation(t:test.Tester)
 			event.Kind = KeyUp; released, releaseError = preview.Handle(event); if e == nil { e = releaseError }
 		}
 		if e == nil and changed { e = preview.Draw(canvas, texture) }
+		for step = 0; step < 80 and e == nil and preview.TransitionActive(); step += 1
+		{
+			frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; advanced,frameError = preview.Handle(frame); e = frameError
+			if e == nil { e = preview.Draw(canvas,texture) }
+			if e == nil and step % 8 == 0 { e = NativeIndexedFrame(application.handle,preview.Frame.RGBA) }
+		}
 		if e == nil { e = NativeIndexedFrame(application.handle, preview.Frame.RGBA) }
 		if e != nil { t.fail(e.str()); break }
 		t.expect(changed, "Enter, turning and Escape update the presented frame")

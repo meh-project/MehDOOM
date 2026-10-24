@@ -1,0 +1,43 @@
+@testinc engine
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn meltFrames() engine.Framebuffer,engine.Framebuffer
+{
+	before = new engine.Framebuffer; after = new engine.Framebuffer
+	for i = 0; i < 64000; i += 1 { before.Pixels[i] = byte((i * 13 + i / 320 * 7) & 255); after.Pixels[i] = byte((i * 3 + i / 320 * 11 + 91) & 255) }; ret before,after
+}
+
+fn meltHash(frame:engine.Framebuffer) int64
+{
+	out:int64 = 2166136261; for pixel = frame.Pixels { out = ((out ^ int(pixel)) * 16777619) & 0xffffffff }; ret out
+}
+
+fn testMeltReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MELT_REFERENCE"); if !ok { t.skip("run bash tools/check-melt-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 480 { t.fail("incomplete melt reference samples"); ret }
+	before,after = meltFrames()
+	for scenario = 0; scenario < 8; scenario += 1
+	{
+		random = new engine.Random; for i = 0; i < scenario * 31; i += 1 { _ = random.Misc() }; melt = new engine.Melt(before,after,random)
+		for step = 0; step < 60; step += 1
+		{
+			melt.Advance(scenario % 3 + 1); play,misc = random.State(); done:int64 = 0; if melt.Done { done = 1 }; actual = [scenario,step,done,meltHash(melt.Frame),misc]
+			for i = 0; i < 160; i += 1 { append(actual,melt.positions[i]) }
+			parts = strings.Split(rows[scenario * 60 + step]," "); if len(parts) != len(actual) { t.fail("malformed melt reference row"); ret }
+			for i = 0; i < len(actual); i += 1 { expected,ok = parseInt(parts[i]); if !ok or expected != actual[i] { t.fail(format("melt scenario {}, step {}, part {}: expected {}, got {}",scenario,step,i,expected,actual[i])); ret } }
+			t.expect(play == 0,"melt pixels, paired columns, timing and cosmetic randomness match pinned C without advancing gameplay randomness")
+		}
+	}
+}
+
+fn testMeltSnapshotOwnership(t:test.Tester)
+{
+	before,after = meltFrames(); start = binary.Clone(before.Pixels); target = binary.Clone(after.Pixels); melt = new engine.Melt(before,after,new engine.Random)
+	before.Clear(0); after.Clear(0); t.expect(binary.Equal(melt.Frame.Pixels,start),"melt owns a snapshot of both mutable framebuffer inputs")
+	melt.Advance(0); t.expect(!melt.Done and binary.Equal(melt.Frame.Pixels,start),"zero elapsed ticks leave the transition unchanged")
+	for i = 0; i < 60; i += 1 { melt.Advance(1) }; t.expect(melt.Done and binary.Equal(melt.Frame.Pixels,target),"completed melt reveals the entire frozen destination")
+}

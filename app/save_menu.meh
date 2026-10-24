@@ -28,6 +28,7 @@ extend class Preview
 		e = world.RenderActors(saved.Session.Player.Camera(),saved.Session.Actors,saved.Session.Catalog); if e != nil { ret e }
 		// Commit together only after the saved state and its resources validate.
 		self.world = world; self.session = saved.Session; self.automap = saved.Automap; self.current = saved.Info.Map; self.skill = saved.Info.Skill; self.secretVisited = saved.Info.SecretVisited
+		self.wipe = nil; self.levelRevision += 1
 		self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Sounds = new([]engine.SoundEvent)
 		self.Menu.HasGame = true; self.Menu.Skill = self.skill
 		if !self.game.Commercial { self.Menu.Episode = int(self.current[1]) - 48 }

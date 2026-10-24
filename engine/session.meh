@@ -189,8 +189,8 @@ class Session
 				if self.level.Sectors[sector].Tag == line.Tag { changed = self.startDoor(sector, kind, speed) or changed }
 			}
 		}
+		if !repeat and (changed or crossed) { line.Special = 0; self.level.Lines[index] = line }
 		if !changed { ret false }
-		if !repeat { line.Special = 0; self.level.Lines[index] = line }
 		if !crossed and !manual { self.switchTexture(line.Front, repeat) }
 		ret true
 	}

@@ -94,6 +94,26 @@ fn testDoorSwitch(t:test.Tester)
 	t.expect(renderer.sides[line.Front].Top.Name == "SW1TEST", "renderer refreshes the restored button texture")
 }
 
+fn testBusyDoorTriggerConsumption(t:test.Tester)
+{
+	for codes = [[2,3,4,16,108,109,110],[86,75,90,76,105,106,107],[29,103,50,111,112,113]]
+	{
+		for special = codes
+		{
+			level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }
+			sector = level.Sectors[1]; sector.Tag = 42; level.Sectors[1] = sector
+			s = new engine.Session(level,new engine.Tables); _ = s.startDoor(1,0,2 * engine.FracUnit)
+			line = level.Lines[6]; line.Special = special; line.Tag = 42; level.Lines[6] = line
+			crossed = special != 29 and special != 103 and special != 50 and special != 111 and special != 112 and special != 113
+			once = special == 2 or special == 3 or special == 4 or special == 16 or special == 108 or special == 109 or special == 110
+			expected = special; if once { expected = 0 }
+			t.expect(!s.activate(6,crossed) and level.Lines[6].Special == expected and len(s.doors) == 1,"busy door consumes only one-shot crossing special " + special.str())
+			line = level.Lines[6]; line.Special = special; line.Tag = 99; level.Lines[6] = line
+			t.expect(!s.activate(6,crossed) and level.Lines[6].Special == expected,"missing tagged target retains switches and retriggers but consumes W1 " + special.str())
+		}
+	}
+}
+
 fn testCrossingDoorTrigger(t:test.Tester)
 {
 	level, resources, e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }

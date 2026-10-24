@@ -44,20 +44,12 @@ class Inventory
 
 extend class Session
 {
-	fn collectPickups() bool
+	fn touchPickup(actor:Actor)
 	{
-		dirty = false
-		if !self.PlayerAlive() or (self.Player.Cheats & CheatNoclip) != 0 { ret dirty }
-		for actor = self.Actors
-		{
-			if actor.Removed or (actor.Flags & 1) == 0 { continue }
-			if absolute(actor.X - self.Player.X) >= actor.Radius + PlayerRadius or absolute(actor.Y - self.Player.Y) >= actor.Radius + PlayerRadius { continue }
-			if actor.Z - self.Player.Z > PlayerHeight or actor.Z - self.Player.Z < -8 * FracUnit { continue }
-			if !self.pickup(actor) { continue }
-			self.removeActor(actor); self.Gear.Bonus = 6
-			if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; dirty = true
-		}
-		ret dirty
+		delta = Fixed(actor.Z - self.Player.Z)
+		if self.Gear.Health <= 0 or delta > self.Player.Height or delta < -8 * FracUnit { ret }
+		if !self.pickup(actor) { ret }; self.removeActor(actor); self.Gear.Bonus = Fixed(self.Gear.Bonus + 6)
+		if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; self.pickupChanged = true
 	}
 	fn pickup(actor:Actor) bool
 	{
@@ -69,7 +61,11 @@ extend class Session
 		}
 		for row = [[5,0],[6,1],[13,2],[40,3],[39,4],[38,5]]
 		{
-			if number == row[0] { if gear.Keys[row[1]] != 0 { ret false }; gear.Keys[row[1]] = 1; accepted = true; message = "PICKED UP A KEY" }
+			if number == row[0]
+			{
+				if gear.Keys[row[1]] == 0 { gear.Keys[row[1]] = 1; gear.Bonus = 6; message = "PICKED UP A KEY" }
+				accepted = true
+			}
 		}
 		for row = [[2001,3,1,8],[2002,4,0,20],[2003,5,3,2],[2004,6,2,40],[2006,7,2,40],[2005,8,0,0],[82,9,1,8]]
 		{
@@ -103,6 +99,7 @@ extend class Session
 		if number == 2025 { gear.Suit = 60 * 35; accepted = true; message = "RADIATION SHIELDING SUIT"; sound = "GETPOW" }
 		if number == 2026 { if gear.Map { ret false }; gear.Map = true; accepted = true; message = "COMPUTER AREA MAP"; sound = "GETPOW" }
 		if number == 2045 { gear.Infrared = 120 * 35; accepted = true; message = "LIGHT AMPLIFICATION VISOR"; sound = "GETPOW" }
-		if !accepted { ret false }; self.Message = message; self.messageTime = 4 * 35; self.sound(sound,0,0,0); ret true
+		if !accepted { ret false }
+		if message != "" { self.Message = message; self.messageTime = 4 * 35 }; self.sound(sound,0,0,0); ret true
 	}
 }

@@ -31,7 +31,7 @@ extend class Session
 		else if r.Bool() { g.Strength = 768 } // Older saves retained strength without a tint timer.
 		g.Map = r.Bool()
 		g.Invulnerable = r.Range(0,2147483647); g.Invisible = r.Range(0,2147483647); g.Suit = r.Range(0,2147483647); g.Infrared = r.Range(0,2147483647)
-		g.Bonus = r.Range(0,100); g.Damage = r.Range(0,100); g.Kills = r.Range(0,2147483647); g.Items = r.Range(0,2147483647); g.Secrets = r.Range(0,2147483647)
+		g.Bonus = r.Range(0,2147483647); g.Damage = r.Range(0,100); g.Kills = r.Range(0,2147483647); g.Items = r.Range(0,2147483647); g.Secrets = r.Range(0,2147483647)
 		last = len(self.Catalog.States) - 1
 		self.WeaponState = r.Range(0,last); self.WeaponTics = r.Range(-1,2147483647); self.WeaponY = r.Int(); self.FlashState = r.Range(0,last); self.FlashTics = r.Range(-1,2147483647); self.ExtraLight = r.Range(0,2); self.refire = r.Range(0,2147483647)
 		self.firing = r.Bool(); self.attackHeld = r.Bool()

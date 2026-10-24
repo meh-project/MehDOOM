@@ -38,6 +38,7 @@ fn testStepsAndGravity(t:test.Tester)
 	_ = session.Tick(new engine.TicInput)
 	t.expect(session.Player.Z == 24 * engine.FracUnit and session.Player.ViewHeight < 41 * engine.FracUnit, "step up with eye-height smoothing")
 	back.Floor = 0; level.Sectors[1] = back
+	_ = session.clipPlayerHeight()
 	for i = 0; i < 30; i += 1 { _ = session.Tick(new engine.TicInput) }
 	t.expect(session.Player.Z == 0 and session.Player.MomZ == 0, "gravity settles the player after a drop")
 	back.Ceiling = 55 * engine.FracUnit; level.Sectors[1] = back

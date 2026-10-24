@@ -51,8 +51,7 @@ extend class Session
 	}
 	fn tickPlayerBody(input:TicInput) bool
 	{
-		check = self.Player.positionCheck(self.Player.X,self.Player.Y,false); self.Player.Floor = check.Floor; self.Player.Ceiling = check.Ceiling
 		self.teleported = false; self.crossingChanged = false; self.Player.Move(input,self)
-		dirty = self.collectPickups() or self.crossingChanged; ret self.tickPlayerState() or dirty
+		dirty = self.pickupChanged or self.crossingChanged; ret self.tickPlayerState() or dirty
 	}
 }

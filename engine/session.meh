@@ -42,6 +42,7 @@ class Session
 	teleported:bool
 	// Scratch state for the current movement batch; never retained across ticks.
 	crossingChanged:bool
+	pickupChanged:bool
 	crossingDepth:int64
 	buttons:[]Button
 	messageTime:int64
@@ -78,6 +79,7 @@ class Session
 	fn Tick(input:TicInput) bool
 	{
 		if self.Exit != 0 { ret false }
+		self.pickupChanged = false
 		self.initSpecials()
 		before = self.Player.Camera(); dirty = false
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
@@ -88,7 +90,7 @@ class Session
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use
 		dirty = self.tickWeapon(input) or dirty
 		if wasAlive { dirty = self.Gear.Tick() or dirty }
-		dirty = self.runThinkers(input) or dirty
+		dirty = self.runThinkers(input) or self.pickupChanged or dirty
 		dirty = self.scrollWalls() or dirty
 		for i = 0; i < len(self.buttons); i += 1
 		{

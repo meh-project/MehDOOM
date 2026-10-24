@@ -142,6 +142,13 @@ original signed substeps, friction, missile impacts and sky-wall removal.
 Lost-soul floor bounces follow the Ultimate DOOM and DOOM II rules. These paths
 match 6,318 pinned C physics steps. Missiles check things in live block-list order;
 cached actor ceilings survive save/load and are reconstructed for older saves.
+Ordinary movement also checks live block-list contacts before lines. Pickups occur
+within each position attempt, including blocked moves and movement substeps,
+using the player's current height before vertical motion. Moving sectors can
+touch pickups during player clipping; stationary bodies do not run extra queries.
+These contact and health-bonus paths match 4,096 pinned C cases. Bonus flashes
+accumulate across pickups and survive saving above one hundred ticks; duplicate
+single-player keys disappear without posting another pickup message.
 Monster missile decisions, forced retaliation, ambush wake-up and player-search
 cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
 cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
@@ -403,6 +410,7 @@ bash tools/check-automap-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh
+bash tools/check-position-contacts-reference.sh
 bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh

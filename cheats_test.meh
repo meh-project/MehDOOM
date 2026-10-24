@@ -71,10 +71,10 @@ fn testNoclipMovement(t:test.Tester)
 	t.expect(!s.Player.TryMove(250 * engine.FracUnit,0),"ordinary movement is blocked at the room boundary")
 	typeCheat(cheats,s,"idspispopd"); t.expect(s.Player.TryMove(250 * engine.FracUnit,0) and s.Player.TryMove(300 * engine.FracUnit,0),"noclip crosses one-sided walls and the map boundary")
 	s.Player.X = 0; s.Player.Y = 0; pickup = s.spawnActor(s.Catalog.Numbers[2007] - 1,0,0,0); s.Gear.Ammo[0] = 1
-	_ = s.collectPickups(); t.expect(!pickup.Removed and s.Gear.Ammo[0] == 1,"noclip skips thing contacts including ammo pickups")
+	_ = s.playerPositionCheck(0,0,false); t.expect(!pickup.Removed and s.Gear.Ammo[0] == 1,"noclip skips thing contacts including ammo pickups")
 	attacker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); s.damagePlayer(10,attacker.ID)
 	t.expect(s.Gear.Health == 90 and s.Player.MomX == 0 and s.Player.MomY == 0,"noclip suppresses incoming thrust while retaining damage")
-	typeCheat(cheats,s,"idspispopd"); _ = s.collectPickups(); t.expect(pickup.Removed and s.Gear.Ammo[0] > 1,"disabling noclip restores pickup contacts")
+	typeCheat(cheats,s,"idspispopd"); _ = s.playerPositionCheck(0,0,false); t.expect(pickup.Removed and s.Gear.Ammo[0] > 1,"disabling noclip restores pickup contacts")
 	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); typeCheat(cheats,s,"idspispopd")
 	line = level.Lines[2]; line.Special = 52; level.Lines[2] = line
 	t.expect(s.Player.tryMoveInSession(8 * engine.FracUnit,0,s) and s.Exit == 0 and s.collision.contacts.Count == 0,"noclip skips special-line collection and crossing triggers")

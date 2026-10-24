@@ -66,6 +66,8 @@ fn testPlayerThinkPhaseOrdering(t:test.Tester)
 	s.Catalog.Types[imp.Type].Melee = 0; _ = s.Tick(new engine.TicInput); missile = s.Actors[len(s.Actors) - 1]
 	t.expect(missile.Type == s.Catalog.TypeNames["MT_TROOPSHOT"] and missile.X < 118 * engine.FracUnit,"missiles spawned by monster thinkers move after their initial half-step in that same tick")
 	s = thinkerRoom(t); if s == nil { ret }; item = s.spawnActor(s.Catalog.Numbers[2007] - 1,0,0,0); _ = s.Tick(new engine.TicInput)
+	t.expect(!item.Removed,"a stationary body does not perform an extra position query to collect overlapping items")
+	s.Player.MomX = 1; _ = s.Tick(new engine.TicInput)
 	t.expect(item.Removed and s.Gear.Bonus == 6,"player-body pickups retain their full bonus timer after the earlier player-think timer phase")
 	s.Gear.Bonus = 1; _ = s.TakeSounds(); dirty = s.Tick(new engine.TicInput); t.expect(dirty and s.Gear.Bonus == 0,"the last palette-effect timer tick still requests a redraw")
 }

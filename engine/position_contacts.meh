@@ -1,0 +1,45 @@
+@mod engine
+
+// Ordinary thing contacts follow p_map.c P_CheckPosition/PIT_CheckThing.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+fn positionBlockBox(level:Map, x:int64, y:int64, radius:int64) SectorBlockBox
+{
+	box = new SectorBlockBox
+	box.Left = Fixed(x - radius - level.BlockX - 32 * FracUnit) >> 23; box.Right = Fixed(x + radius - level.BlockX + 32 * FracUnit) >> 23
+	box.Bottom = Fixed(y - radius - level.BlockY - 32 * FracUnit) >> 23; box.Top = Fixed(y + radius - level.BlockY + 32 * FracUnit) >> 23; ret box
+}
+
+extend class Session
+{
+	fn basePositionCheck(x:int64, y:int64) MoveCheck
+	{
+		self.collision.contacts.Clear(); sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]
+		check = new MoveCheck; check.CeilingLine = -1; check.Floor = sector.Floor; check.Dropoff = sector.Floor; check.Ceiling = sector.Ceiling; ret check
+	}
+	fn playerPositionCheck(x:int64, y:int64, moving:bool) MoveCheck
+	{
+		p = self.Player; if (p.Cheats & CheatNoclip) != 0 { ret p.positionCheck(x,y,moving) }
+		check = self.basePositionCheck(x,y); if !self.positionThingsFit(-1,x,y,p.Radius) { ret check }
+		ret self.collision.CheckGeometry(x,y,p.Z,p.Radius,p.Height,0,moving)
+	}
+	fn positionThingsFit(mover:int64, x:int64, y:int64, radius:int64) bool
+	{
+		if self.level.BlockWidth > 0 and self.level.BlockHeight > 0
+		{
+			self.syncBlockLinks(); cursor = new SectorCursor(positionBlockBox(self.level,x,y,radius),self.collision.blocks)
+			for id = cursor.Next(); id != 0; id = cursor.Next() { if self.positionThingBlocks(mover,id,x,y,radius) { ret false } }; ret true
+		}
+		// Synthetic rooms without BLOCKMAP retain their fixture allocation order.
+		for id = -1; id <= len(self.Actors); id += 1 { if id != 0 and self.positionThingBlocks(mover,id,x,y,radius) { ret false } }; ret true
+	}
+	fn positionThingBlocks(mover:int64, id:int64, x:int64, y:int64, radius:int64) bool
+	{
+		if mover == id { ret false }
+		if id == -1 { ret self.PlayerAlive() and absolute(Fixed(self.Player.X - x)) < radius + self.Player.Radius and absolute(Fixed(self.Player.Y - y)) < radius + self.Player.Radius }
+		a = self.Actors[id - 1]; if a.Removed or (a.Flags & 7) == 0 { ret false }
+		if absolute(Fixed(a.X - x)) >= radius + a.Radius or absolute(Fixed(a.Y - y)) >= radius + a.Radius { ret false }
+		solid = (a.Flags & 2) != 0
+		if mover == -1 and (a.Flags & 1) != 0 { self.touchPickup(a) }; ret solid
+	}
+}

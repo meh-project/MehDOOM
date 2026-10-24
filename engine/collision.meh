@@ -119,13 +119,21 @@ class Collision
 	}
 
 	fn CheckBody(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64) MoveCheck
+	{ ret self.checkBody(x,y,z,radius,height,ignore,true) }
+	// Session has already visited live thing contacts before this geometry pass.
+	fn CheckGeometry(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64, moving:bool) MoveCheck
+	{
+		self.walking = moving; result = self.checkBody(x,y,z,radius,height,ignore,false); self.walking = false
+		if moving { result.Specials = self.contacts.Lines[0:self.contacts.Count] }; ret result
+	}
+	fn checkBody(x:int64, y:int64, z:int64, radius:int64, height:int64, ignore:int64, things:bool) MoveCheck
 	{
 		self.contacts.Clear()
 		self.monster = ignore != 0
 		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
 		result = new MoveCheck; result.CeilingLine = -1; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
-		if self.walking
+		if self.walking and things
 		{
 			// P_CheckPosition checks things before collecting touched specials.
 			if self.actorBlocks(x,y,radius,ignore) { result.Fits = false; ret result }
@@ -158,7 +166,7 @@ class Collision
 		}
 		result.FloatOK = result.Ceiling - result.Floor >= height
 		result.Fits = result.FloatOK and result.Ceiling - z >= height and result.Floor - z <= 24 * FracUnit
-		if !self.walking and self.actorBlocks(x,y,radius,ignore) { result.Fits = false; result.FloatOK = false }
+		if things and !self.walking and self.actorBlocks(x,y,radius,ignore) { result.Fits = false; result.FloatOK = false }
 		ret result
 	}
 	fn CheckProjectile(x:int64, y:int64, z:int64, radius:int64, height:int64, missile:bool) MoveCheck

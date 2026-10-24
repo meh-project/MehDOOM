@@ -60,10 +60,7 @@ extend class Session
 		}
 		if self.level.BlockWidth > 0 and self.level.BlockHeight > 0
 		{
-			self.syncBlockLinks(); box = new SectorBlockBox
-			box.Left = Fixed(x - actor.Radius - self.level.BlockX - 32 * FracUnit) >> 23; box.Right = Fixed(x + actor.Radius - self.level.BlockX + 32 * FracUnit) >> 23
-			box.Bottom = Fixed(y - actor.Radius - self.level.BlockY - 32 * FracUnit) >> 23; box.Top = Fixed(y + actor.Radius - self.level.BlockY + 32 * FracUnit) >> 23
-			cursor = new SectorCursor(box,self.collision.blocks)
+			self.syncBlockLinks(); cursor = new SectorCursor(positionBlockBox(self.level,x,y,actor.Radius),self.collision.blocks)
 			for id = cursor.Next(); id != 0; id = cursor.Next() { if self.missileContactBlocked(actor,id,x,y) { ret blocked } }
 		}
 		else

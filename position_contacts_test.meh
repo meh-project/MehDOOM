@@ -1,0 +1,102 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn contactRoom(t:test.Tester) engine.Map
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+	for i = 0; i < 16; i += 1 { append(level.Blocks,[0,1,2,3]) }; ret level
+}
+
+fn testPositionContactsReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_POSITION_CONTACTS_REFERENCE"); if !ok { t.skip("run bash tools/check-position-contacts-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete position contact reference"); ret }
+	level = contactRoom(t); if level == nil { ret }; tables = new engine.Tables; offsets = [-48,-24,-1,0,1,24,48]; heights = [-9,-8,0,14,56,57]; flags = [0,1,2,3,4,17]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 8 { t.fail("invalid position contact reference row"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid position contact reference integer"); ret }; append(v,value) }
+		n = v[0]; s = new engine.Session(level,tables); p = s.Player; x:int64 = 0; if n % 5 == 0 { x = 250 * engine.FracUnit } else if n % 3 == 0 { x = -128 * engine.FracUnit }; y = 32 * engine.FracUnit
+		p.X = -128 * engine.FracUnit; p.Y = y; p.Z = (n / 7 % 4) * 8 * engine.FracUnit; p.Height = 56 * engine.FracUnit; if n / 11 % 2 != 0 { p.Height = 14 * engine.FracUnit; p.Dead = true }
+		p.Radius = (n / 13 % 3) * 8 * engine.FracUnit; s.Gear.Health = 0; if n / 17 % 3 != 0 { s.Gear.Health = 100 }; s.Gear.Bonus = n % 23
+		for i = 0; i < 6; i += 1
+		{
+			a = s.spawnActor(s.Catalog.Numbers[2014] - 1,x + offsets[(n / (i + 1) + i) % 7] * engine.FracUnit,y + offsets[(n / (i + 2) + i * 2) % 7] * engine.FracUnit,0)
+			a.Z = p.Z + heights[(n / (i + 3) + i) % 6] * engine.FracUnit; a.Radius = ((n + i) % 3 + 1) * 8 * engine.FracUnit; a.Flags = flags[(n / (i + 4) + i) % 6]; if (n + i) % 2 != 0 { a.Flags = a.Flags | 0x800000 }
+		}
+		s.syncBlockLinks(); s.linkActor(s.Actors[n % 6]); check = s.playerPositionCheck(x,y,true); fits:int64 = 0; if check.Fits { fits = 1 }; mask:int64 = 0
+		for i = 0; i < 6; i += 1 { if s.Actors[i].Removed { mask = mask | (1 << i) } }
+		// Each removal adds six bonus ticks. Probe order independently below with
+		// capacity-limited ammunition; health-bonus order has no inventory effect.
+		actual = [fits,s.Gear.Health,s.Gear.Bonus,s.Gear.Items,mask,len(s.TakeSounds())]; expected = [v[1],v[2],v[3],v[4],v[5],v[7]]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("position contacts {}, part {}: expected {}, got {}",row,i,expected[i],actual[i])); ret } }
+	}
+	t.expect(true,"4096 C cases match live padded block traversal, solid/special contacts, original pickup reach and health checks, removals, counts and bonus accumulation before line blocking")
+}
+
+fn testPickupAttemptsAndLiveOrder(t:test.Tester)
+{
+	level = contactRoom(t); if level == nil { ret }; s = new engine.Session(level,new engine.Tables); p = s.Player
+	p.X = 200 * engine.FracUnit; p.Y = 32 * engine.FracUnit; bonus = s.spawnActor(s.Catalog.Numbers[2014] - 1,248 * engine.FracUnit,p.Y,0)
+	moved = p.tryMoveInSession(250 * engine.FracUnit,p.Y,s)
+	t.expect(!moved and p.X == 200 * engine.FracUnit and bonus.Removed and s.Gear.Items == 1,"thing contacts grant a health bonus before a wall rejects the position attempt")
+	s = new engine.Session(level,s.tables); s.Gear.Ammo[0] = 195
+	first = s.spawnActor(s.Catalog.Numbers[2007] - 1,32 * engine.FracUnit,32 * engine.FracUnit,0); second = s.spawnActor(first.Type,first.X,first.Y,0)
+	_ = s.playerPositionCheck(first.X,first.Y,true)
+	t.expect(!first.Removed and second.Removed and s.Gear.Ammo[0] == 200,"capacity-limited pickups visit the live block head before the first allocated item")
+	s = new engine.Session(level,s.tables); item = s.spawnActor(s.Catalog.Numbers[2014] - 1,32 * engine.FracUnit,32 * engine.FracUnit,0); blocker = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],item.X,item.Y,0)
+	check = s.playerPositionCheck(item.X,item.Y,true)
+	t.expect(!check.Fits and !item.Removed,"a solid thing at the block head stops traversal before a later pickup")
+	s.linkActor(item); check = s.playerPositionCheck(item.X,item.Y,true)
+	t.expect(!check.Fits and item.Removed,"re-linking the pickup to the head grants it before a later solid thing blocks movement")
+	s = new engine.Session(level,s.tables); item = s.spawnActor(s.Catalog.Numbers[2014] - 1,32 * engine.FracUnit,32 * engine.FracUnit,0); item.Flags = item.Flags | 2
+	check = s.playerPositionCheck(item.X,item.Y,true)
+	t.expect(item.Removed and !check.Fits,"a solid special still blocks this attempt after its pickup callback removes it")
+	s = new engine.Session(level,s.tables); s.Player.X = -128 * engine.FracUnit; s.Player.Y = -128 * engine.FracUnit
+	item = s.spawnActor(s.Catalog.Numbers[2014] - 1,32 * engine.FracUnit,32 * engine.FracUnit,0); monster = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,item.Y,0)
+	t.expect(s.moveActor(monster,item.X,item.Y) and !item.Removed,"ordinary monster contact leaves non-solid pickups in the world")
+}
+
+fn testPickupMovementPhases(t:test.Tester)
+{
+	level = contactRoom(t); if level == nil { ret }; tables = new engine.Tables
+	for direction = [1,-1]
+	{
+		s = new engine.Session(level,tables); p = s.Player; p.Y = 32 * engine.FracUnit; p.MomX = direction * 30 * engine.FracUnit
+		item = s.spawnActor(s.Catalog.Numbers[2014] - 1,-direction * engine.FracUnit,p.Y,0); item.Radius = engine.FracUnit
+		_ = s.Tick(new engine.TicInput)
+		t.expect(p.X == direction * 30 * engine.FracUnit and item.Removed == (direction == 1),"pickups follow the original positive-only movement subdivision rather than an end-of-tick overlap sweep")
+	}
+	s = new engine.Session(level,tables); p = s.Player; p.Y = 32 * engine.FracUnit; p.Z = 32 * engine.FracUnit; p.MomZ = -32 * engine.FracUnit; p.MomX = 1
+	item = s.spawnActor(s.Catalog.Numbers[2014] - 1,0,p.Y,0); _ = s.Tick(new engine.TicInput)
+	t.expect(!item.Removed and p.Z == 0,"horizontal contacts test pickup reach before the vertical landing step")
+	p.MomX = 1; _ = s.Tick(new engine.TicInput); t.expect(item.Removed,"the next position attempt collects the now-reachable item")
+	s = new engine.Session(level,tables); item = s.spawnActor(s.Catalog.Numbers[2014] - 1,0,0,0); _ = s.Tick(new engine.TicInput)
+	t.expect(!item.Removed,"stationary bodies leave pickups untouched until a position query occurs")
+	sector = level.Sectors[0]; sector.Floor = 24 * engine.FracUnit; level.Sectors[0] = sector; _ = s.clipPlayerHeight()
+	t.expect(item.Removed and s.Player.Z == sector.Floor,"a moving-sector height check touches pickups before carrying the player onto the new floor")
+}
+
+fn testPickupBonusAndSaveContinuation(t:test.Tester)
+{
+	level = contactRoom(t); if level == nil { ret }; s = new engine.Session(level,new engine.Tables)
+	key = s.spawnActor(s.Catalog.Numbers[5] - 1,32 * engine.FracUnit,32 * engine.FracUnit,0); _ = s.playerPositionCheck(key.X,key.Y,true)
+	t.expect(key.Removed and s.Gear.Keys[0] == 1 and s.Gear.Bonus == 12,"a new key applies the original give-card bonus followed by the common pickup bonus")
+	s.messageTime = 7; key = s.spawnActor(key.Type,key.X,key.Y,0); _ = s.playerPositionCheck(key.X,key.Y,true)
+	t.expect(key.Removed and s.Gear.Bonus == 18 and s.messageTime == 7,"duplicate single-player keys add the common bonus without resetting the key bonus or posting another message")
+	s = new engine.Session(level,s.tables)
+	for i = 0; i < 20; i += 1 { _ = s.spawnActor(s.Catalog.Numbers[2014] - 1,32 * engine.FracUnit,32 * engine.FracUnit,0) }
+	_ = s.Player.tryMoveInSession(32 * engine.FracUnit,32 * engine.FracUnit,s)
+	t.expect(s.Gear.Health == 120 and s.Gear.Items == 20 and s.Gear.Bonus == 120,"multiple contacts accumulate more than one hundred bonus ticks without discarding later pickups")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("contacts fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"contacts fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Gear.Bonus == 120,"save/load accepts the full accumulated pickup flash timer")
+	for tick = 0; tick < 50; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("contacts fixture",false,map); if e != nil { t.fail(e.str()); ret }; second,e = loaded.Session.SaveGame("contacts fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"live block removals, item counts and accumulated flash timers continue identically after saving")
+}

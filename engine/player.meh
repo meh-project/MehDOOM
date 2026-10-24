@@ -71,7 +71,8 @@ class Player
 	{ ret self.tryMoveInSession(x,y,nil) }
 	fn tryMoveInSession(x:int64, y:int64, session:Session) bool
 	{
-		check = self.positionCheck(x,y,true); if !check.Fits { ret false }
+		check:MoveCheck
+		if session != nil { check = session.playerPositionCheck(x,y,true) } else { check = self.positionCheck(x,y,true) }; if !check.Fits { ret false }
 		oldx = self.X; oldy = self.Y
 		self.X = x; self.Y = y; self.Floor = check.Floor; self.Ceiling = check.Ceiling
 		self.collision.blocks.Link(-1,x,y,0)

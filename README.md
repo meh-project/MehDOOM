@@ -90,6 +90,9 @@ Visibility uses BSP traversal, portal clipping and directed REJECT bits, checked
 against 24,576 C cases across rooms and successive openings. Monsters can see
 exposed parts of a target; blast visibility runs from victim to explosion. The
 original horizontal sight-side quirk is retained.
+Blast order and falloff match 8,192 C cases, including removal and re-linking during
+damage callbacks. Delayed barrel chains retain their sound and simulation order
+through save/load.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;
@@ -317,6 +320,7 @@ bash tools/check-damage-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-thinker-reference.sh
 bash tools/check-sight-reference.sh
+bash tools/check-radius-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh

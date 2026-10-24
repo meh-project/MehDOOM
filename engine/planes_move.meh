@@ -24,7 +24,7 @@ extend class Session
 			if onfloor { a.Z = check.Floor } else if a.Z + a.Height > check.Ceiling { a.Z = check.Ceiling - a.Height }
 			if check.Ceiling - check.Floor >= a.Height { continue }
 			if a.Health <= 0 { self.setActorState(a,self.Catalog.StateNames["S_GIBS"]); a.Flags = a.Flags & ~2; a.Height = 0; a.Radius = 0; continue }
-			if (a.Flags & 0x20000) != 0 { a.Removed = true; continue }
+			if (a.Flags & 0x20000) != 0 { self.removeActor(a); continue }
 			if (a.Flags & 4) == 0 { continue }; fits = false
 			if crush and (self.Time & 3) == 0 { self.damageActor(a,10,0); self.crushBlood(a.X,a.Y,a.Z + a.Height / 2) }
 		}

@@ -1,0 +1,98 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn radiusSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	for i = 0; i < len(level.Vertices); i += 1 { point = level.Vertices[i]; point.X *= 4; point.Y *= 4; level.Vertices[i] = point }
+	level.BlockX = -512 * engine.FracUnit; level.BlockY = -512 * engine.FracUnit; level.BlockWidth = 8; level.BlockHeight = 8; level.Blocks = new([][]int64)
+	for cell = 0; cell < 64; cell += 1 { append(level.Blocks,[0,1,2,3]) }; level.Reject = bytes(1)
+	ret new engine.Session(level,new engine.Tables)
+}
+
+fn testRadiusReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_RADIUS_REFERENCE"); if !ok { t.skip("run bash tools/check-radius-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete radius reference samples"); ret }
+	s = radiusSession(t); if s == nil { ret }; for i = 1; i <= 7; i += 1 { _ = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0) }; spot = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],0,0,0)
+	damages = [1,32,70,128,160,256]; radii = [16,20,32,64]
+	for n = 0; n < 8192; n += 1
+	{
+		s.collision.blocks = new engine.BlockLinks(s.level); s.Gear.Health = 10000; s.level.Reject[0] = byte(n / 29 % 2)
+		for i = 0; i < 8; i += 1
+		{
+			x = ((n + i * 3) % 17 - 8) * 64 * engine.FracUnit; y = ((n / 3 + i * 5) % 17 - 8) * 64 * engine.FracUnit
+			if i == 0 { s.Player.X = x; s.Player.Y = y; s.Player.Z = 0; s.collision.blocks.Link(-1,x,y,0); continue }
+			actor = s.Actors[i - 1]; name = "MT_TROOP"; if (n + i) % 7 == 0 { name = "MT_CYBORG" } else if (n + i) % 7 == 1 { name = "MT_SPIDER" }
+			actor.Type = s.Catalog.TypeNames[name]; actor.Removed = false; actor.X = x; actor.Y = y; actor.Z = 0; actor.Height = 56 * engine.FracUnit; actor.Radius = radii[(n + i) % 4] * engine.FracUnit; actor.Flags = 8
+			if (n + i) % 5 != 0 { actor.Flags = actor.Flags | 4 }; if (n + i) % 11 == 0 { actor.Flags = actor.Flags | 16 }; s.linkActor(actor)
+		}
+		spot.Removed = false; spot.X = (n % 7 - 3) * 64 * engine.FracUnit; spot.Y = (n / 7 % 7 - 3) * 64 * engine.FracUnit; spot.Z = 32 * engine.FracUnit; spot.Radius = 10 * engine.FracUnit
+		spot.Type = s.Catalog.TypeNames["MT_ROCKET"]; spot.Flags = 8 | 16; spot.Height = 8 * engine.FracUnit
+		if n / 23 % 5 == 0 { spot.Type = s.Catalog.TypeNames["MT_BARREL"]; spot.Flags = 8 | 4; spot.Height = 42 * engine.FracUnit }; s.linkActor(spot)
+		damage = damages[n / 31 % 6]; cursor = new engine.RadiusCursor(spot.X,spot.Y,damage,s.collision.blocks); events = new([]int64); moved:int64 = 0; selected = n / 17 % 9; if selected == 0 { selected = -1 }; mutation = n / 13 % 5
+		for id = cursor.Next(); id != 0; id = cursor.Next()
+		{
+			amount = s.radiusDamage(spot,damage,id); if amount == 0 { continue }; append(events,id); append(events,amount)
+			if moved == 0 and mutation != 0 and id == selected
+			{
+				if mutation == 4
+				{
+					moved = 1; next = s.collision.blocks.Next(id)
+					if id == -1 { s.collision.blocks.Unlink(id) } else { s.removeActor(s.Actors[id - 1]) }
+					if next == -1 { s.collision.blocks.Link(-1,s.Player.X,s.Player.Y,0) } else if next > 0 { s.linkActor(s.Actors[next - 1]) }; continue
+				}
+				moved = 1; dx:int64 = 0; dy:int64 = 0; if mutation == 2 { dx = 128 * engine.FracUnit }; if mutation == 3 { dx = -128 * engine.FracUnit; dy = 128 * engine.FracUnit }
+				if id == -1 { s.Player.X += dx; s.Player.Y += dy; s.collision.blocks.Link(-1,s.Player.X,s.Player.Y,0) }
+				else { actor = s.Actors[id - 1]; actor.X += dx; actor.Y += dy; s.linkActor(actor) }
+			}
+		}
+		actual = [len(events) / 2]; for value = events { append(actual,value) }; append(actual,moved); parts = strings.Split(rows[n]," ")
+		if len(parts) != len(actual) { t.fail("radius event count differs at case " + n.str()); ret }
+		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("radius case {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
+	}
+	t.expect(true,"8192 pinned C cases match blast amounts, immunity, block bounds, live callback order and re-linking")
+}
+
+fn testBlastPainOrder(t:test.Tester)
+{
+	s = radiusSession(t); if s == nil { ret }; s.Player.X = -400 * engine.FracUnit; s.Player.Y = -400 * engine.FracUnit
+	first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,64 * engine.FracUnit,0); second = s.spawnActor(first.Type,80 * engine.FracUnit,80 * engine.FracUnit,0)
+	for actor = [first,second] { actor.Health = 1000; actor.State = s.Catalog.Types[actor.Type].See }
+	spot = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],0,0,32 * engine.FracUnit); spot.LastOwner = -1; _ = s.random.Restore(1,0); s.radiusAttack(spot,128); play,misc = s.random.State()
+	t.expect(first.Health == 916 and second.Health == 932,"blast falloff accounts for each target's radius")
+	t.expect(second.State == s.Catalog.StateNames["S_TROO_PAIN"] and first.State == s.Catalog.Types[first.Type].See and play == 3,"block-head order assigns pain rolls to the original targets")
+}
+
+fn testBarrelChainSave(t:test.Tester)
+{
+	s = radiusSession(t); if s == nil { ret }; s.Player.X = -400 * engine.FracUnit; s.Player.Y = -400 * engine.FracUnit
+	barrels = new([]engine.Actor); for x = [32,96,192] { append(barrels,s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],x * engine.FracUnit,32 * engine.FracUnit,0)) }
+	s.damageActor(barrels[0],30,-1); barrels[0].MomX = 0; barrels[0].MomY = 0
+	for i = 0; i < 2; i += 1 { _ = s.Tick(new engine.TicInput) }; _ = s.TakeSounds()
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 100; i += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput); left = s.TakeSounds(); right = loaded.Session.TakeSounds()
+		if len(left) != len(right) { t.fail("barrel sounds diverged after loading"); ret }
+		for j = 0; j < len(left); j += 1 { if left[j].Name != right[j].Name or left[j].Source != right[j].Source { t.fail("barrel sound order diverged after loading"); ret } }
+	}
+	t.expect(barrels[0].Health <= 0 and barrels[1].Health <= 0 and barrels[2].Health <= 0,"an exploding barrel starts a delayed chain reaction")
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"barrel chains preserve damage, movement, random state and spatial order through save/load")
+}
+
+fn testRemovedBlastSight(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = back; level.Reject = bytes(1)
+	s = new engine.Session(level,new engine.Tables); victim = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-64 * engine.FracUnit,0,0); spot = s.spawnActor(s.Catalog.TypeNames["MT_ROCKET"],64 * engine.FracUnit,0,32 * engine.FracUnit)
+	s.removeActor(spot); level.Reject[0] = 2
+	t.expect(s.radiusDamage(spot,160,victim.ID) == 0,"an attack retains its blast position for visibility after a callback removes the source")
+	level.Reject[0] = 0; t.expect(s.radiusDamage(spot,160,victim.ID) == 52,"source removal does not erase the held blast's height or falloff origin")
+}

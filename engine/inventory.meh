@@ -54,7 +54,7 @@ extend class Session
 			if absolute(actor.X - self.Player.X) >= actor.Radius + PlayerRadius or absolute(actor.Y - self.Player.Y) >= actor.Radius + PlayerRadius { continue }
 			if actor.Z - self.Player.Z > PlayerHeight or actor.Z - self.Player.Z < -8 * FracUnit { continue }
 			if !self.pickup(actor) { continue }
-			actor.Removed = true; self.Gear.Bonus = 6
+			self.removeActor(actor); self.Gear.Bonus = 6
 			if (actor.Flags & 0x800000) != 0 { self.Gear.Items += 1 }; dirty = true
 		}
 		ret dirty

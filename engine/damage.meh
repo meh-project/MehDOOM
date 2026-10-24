@@ -62,22 +62,4 @@ extend class Session
 			if actor.State == kind.Spawn and kind.See != 0 { self.setActorState(actor,kind.See) }
 		}
 	}
-	fn radiusAttack(source:Actor, damage:int64)
-	{
-		spot = self.targetInfo(source.ID)
-		for id = -1; id <= len(self.Actors); id += 1
-		{
-			if id == 0 or id == source.ID { continue }
-			if id > 0
-			{
-				actor = self.Actors[id - 1]; kind = self.Catalog.Types[actor.Type]
-				if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 or kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER" { continue }
-			}
-			target = self.targetInfo(id); distance = absolute(target.X - source.X); dy = absolute(target.Y - source.Y); if dy > distance { distance = dy }
-			distance = (distance - target.Radius) >> 16; if distance < 0 { distance = 0 }; if distance >= damage { continue }
-			// Radius attacks test sight from each victim back to the blast.
-			if !self.visibility.Check(target,spot) { continue }
-			if id == -1 { self.hurtPlayer(damage - distance,source.LastOwner,source.ID) }; if id > 0 { self.hurtActor(self.Actors[id - 1],damage - distance,source.LastOwner,source.ID) }
-		}
-	}
 }

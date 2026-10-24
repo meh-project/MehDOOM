@@ -1,0 +1,72 @@
+@mod engine
+
+// Radius candidates and damage translated from Chocolate Doom p_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class RadiusCursor
+{
+	links:BlockLinks; left:int64; right:int64; top:int64; y:int64; x:int64
+	current:int64; started:bool; done:bool
+	fn init(x:int64, y:int64, damage:int64, links:BlockLinks)
+	{
+		self.links = links; level = links.level
+		// Preserve the original fixed-width MAXRADIUS expression, including wrap.
+		distance = Fixed((damage + 32 * FracUnit) << 16)
+		self.left = clamp(Fixed(x - distance - level.BlockX) >> 23,0,level.BlockWidth)
+		self.right = clamp(Fixed(x + distance - level.BlockX) >> 23,-1,level.BlockWidth - 1)
+		self.y = clamp(Fixed(y - distance - level.BlockY) >> 23,0,level.BlockHeight)
+		self.top = clamp(Fixed(y + distance - level.BlockY) >> 23,-1,level.BlockHeight - 1); self.x = self.left
+		if self.left > self.right or self.y > self.top { self.done = true }
+	}
+	fn Next() int64
+	{
+		if self.done { ret 0 }
+		if self.started
+		{
+			// Damage can re-link the current actor. Follow its live successor,
+			// just as P_BlockThingsIterator reads bnext after its callback.
+			self.current = self.links.Next(self.current); if self.current != 0 { ret self.current }; self.x += 1
+		}
+		self.started = true
+		for self.y <= self.top
+		{
+			if self.x > self.right { self.x = self.left; self.y += 1; continue }
+			bucket = self.links.cells[self.y * self.links.level.BlockWidth + self.x]
+			if len(bucket) > 0 { self.current = bucket[0]; ret self.current }; self.x += 1
+		}
+		self.done = true; ret 0
+	}
+}
+
+extend class Session
+{
+	fn radiusDamage(source:Actor, damage:int64, id:int64) int64
+	{
+		if id == -1 { if self.Gear.Health <= 0 { ret 0 } }
+		else
+		{
+			actor = self.Actors[id - 1]; kind = self.Catalog.Types[actor.Type]
+			if actor.Removed or (actor.Flags & 4) == 0 or kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER" { ret 0 }
+		}
+		target = self.targetInfo(id); distance = Fixed(absolute(Fixed(target.X - source.X))); dy = Fixed(absolute(Fixed(target.Y - source.Y))); if dy > distance { distance = dy }
+		distance = Fixed(distance - target.Radius) >> 16; if distance < 0 { distance = 0 }; if distance >= damage { ret 0 }
+		// A callback may remove the blast actor while this attack still holds it.
+		spot = new TargetInfo; spot.X = source.X; spot.Y = source.Y; spot.Z = source.Z; spot.Height = source.Height
+		if !self.visibility.Check(target,spot) { ret 0 }; ret damage - distance
+	}
+	fn radiusVictim(source:Actor, damage:int64, id:int64)
+	{
+		amount = self.radiusDamage(source,damage,id); if amount == 0 { ret }
+		if id == -1 { self.hurtPlayer(amount,source.LastOwner,source.ID) }
+		else { self.hurtActor(self.Actors[id - 1],amount,source.LastOwner,source.ID) }
+	}
+	fn radiusAttack(source:Actor, damage:int64)
+	{
+		if self.level.BlockWidth == 0 or self.level.BlockHeight == 0
+		{
+			for id = -1; id <= len(self.Actors); id += 1 { if id != 0 { self.radiusVictim(source,damage,id) } }; ret
+		}
+		self.syncBlockLinks(); cursor = new RadiusCursor(source.X,source.Y,damage,self.collision.blocks)
+		for id = cursor.Next(); id != 0; id = cursor.Next() { self.radiusVictim(source,damage,id) }
+	}
+}

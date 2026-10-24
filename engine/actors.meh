@@ -126,12 +126,12 @@ extend class Session
 	{
 		for guard = 0; guard < len(self.Catalog.States); guard += 1
 		{
-			if index == 0 { actor.Removed = true; actor.State = 0; ret }
+			if index == 0 { self.removeActor(actor); actor.State = 0; ret }
 			actor.State = index; state = self.Catalog.States[index]; actor.Tics = state.Tics
 			self.actorAction(actor,state.Action)
 			if actor.Removed or actor.State != index or actor.Tics != 0 { ret }; index = state.Next
 		}
-		actor.Removed = true
+		self.removeActor(actor)
 	}
 }
 

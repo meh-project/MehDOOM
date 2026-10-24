@@ -18,6 +18,6 @@ extend class Session
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],origin.X,origin.Y,sector.Floor); self.actorSound(fog,"TELEPT")
 		actor = self.spawnActor(corpse.Type,origin.X,origin.Y,0); actor.SpawnIndex = corpse.SpawnIndex
 		actor.Angle = Angle((origin.Angle / 45) * (Angle90 / 2)); actor.Ambush = (origin.Flags & 8) != 0; actor.Reaction = 18
-		corpse.Removed = true; ret true
+		self.removeActor(corpse); ret true
 	}
 }

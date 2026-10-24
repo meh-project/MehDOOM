@@ -33,6 +33,7 @@ fn testBlockReference(t:test.Tester)
 		ray = new engine.RayPath(x,y,(n % 32) * (engine.Angle90 / 8),ranges[n / 17 % 7] * engine.FracUnit,level,tables); cells = ray.Cells(level); actual = [len(cells)]
 		for cell = cells { append(actual,cell.X); append(actual,cell.Y) }
 		for bucket = links.cells { append(actual,len(bucket)); for id = bucket { append(actual,id) } }
+		for actor = objects { append(actual,links.Next(actor.ID)) }
 		parts = strings.Split(rows[n]," "); if len(parts) != len(actual) { t.fail("block sample length differs at " + n.str()); ret }
 		for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("block sample {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
 	}

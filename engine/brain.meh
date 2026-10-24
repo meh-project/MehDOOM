@@ -30,7 +30,7 @@ extend class Session
 	fn spawnFly(cube:Actor)
 	{
 		cube.Reaction -= 1; if cube.Reaction > 0 { ret }
-		if cube.Target <= 0 or cube.Target > len(self.Actors) { cube.Removed = true; ret }; target = self.Actors[cube.Target - 1]
+		if cube.Target <= 0 or cube.Target > len(self.Actors) { self.removeActor(cube); ret }; target = self.Actors[cube.Target - 1]
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_SPAWNFIRE"],target.X,target.Y,target.Z); self.actorSound(fog,"TELEPT")
 		roll = self.random.Play(); name = "MT_BRUISER"
 		thresholds = [50,90,120,130,160,162,172,192,222,246]
@@ -45,7 +45,7 @@ extend class Session
 			if absolute(other.X - monster.X) < other.Radius + monster.Radius and absolute(other.Y - monster.Y) < other.Radius + monster.Radius { self.damageActor(other,10000,monster.ID) }
 		}
 		if absolute(self.Player.X - monster.X) < PlayerRadius + monster.Radius and absolute(self.Player.Y - monster.Y) < PlayerRadius + monster.Radius { self.damagePlayer(10000,monster.ID) }
-		cube.Removed = true; cube.State = 0
+		self.removeActor(cube); cube.State = 0
 	}
 	fn brainExplosion(x:int64, y:int64)
 	{

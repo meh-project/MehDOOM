@@ -55,6 +55,7 @@ int main(void) {
   P_PathTraverse(x,y,x+range*finecosine[angle>>ANGLETOFINESHIFT],y+range*finesine[angle>>ANGLETOFINESHIFT],PT_ADDLINES,NULL);
   printf("%d",visitcount);for(int i=0;i<visitcount;i++)printf(" %d %d",visited[i][0],visited[i][1]);
   for(int cell=0;cell<16;cell++) { int count=0;for(mobj_t *obj=blocklinks[cell];obj;obj=obj->bnext)count++;printf(" %d",count);for(mobj_t *obj=blocklinks[cell];obj;obj=obj->bnext)printf(" %d",obj->id); }
+  for(int i=0;i<8;i++)printf(" %d",objects[i].bnext?objects[i].bnext->id:0);
   puts("");
  }
 }

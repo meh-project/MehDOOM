@@ -19,7 +19,7 @@ extend class Session
 			for id = cursor.Next(); id != 0; id = cursor.Next() { fits = self.clipSectorThing(id,crush) and fits }; ret fits
 		}
 		// Synthetic headless rooms may omit BLOCKMAP entirely.
-		p = self.Player; if self.touchesSector(p.X,p.Y,PlayerRadius,sector) { fits = self.clipSectorThing(-1,crush) and fits }
+		p = self.Player; if self.touchesSector(p.X,p.Y,p.Radius,sector) { fits = self.clipSectorThing(-1,crush) and fits }
 		for a = self.Actors
 		{
 			if a.Removed or (a.Flags & 16) != 0 or !self.touchesSector(a.X,a.Y,a.Radius,sector) { continue }
@@ -31,8 +31,10 @@ extend class Session
 	{
 		if id == -1
 		{
-			if self.clipPlayerHeight() or !self.PlayerAlive() { ret true }
-			if crush and (self.Time & 3) == 0 { self.damagePlayer(10,0); height = PlayerHeight; if self.Gear.Health <= 0 { height /= 4 }; p = self.Player; self.crushBlood(p.X,p.Y,p.Z + height / 2) }; ret false
+			if self.clipPlayerHeight() { ret true }; p = self.Player
+			if self.Gear.Health <= 0 { p.Height = 0; p.Radius = 0; ret true }
+			if !self.PlayerAlive() { ret true }
+			if crush and (self.Time & 3) == 0 { self.damagePlayer(10,0); self.crushBlood(p.X,p.Y,p.Z + p.Height / 2) }; ret false
 		}
 		a = self.Actors[id - 1]; if a.Removed { ret true }
 		onfloor = a.Z == a.Floor; check = self.collision.CheckBody(a.X,a.Y,a.Z,a.Radius,a.Height,-2); a.Floor = check.Floor

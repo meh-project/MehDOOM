@@ -27,7 +27,14 @@ static line_t *ceilingline;
 static int skyflatnum=-1;
 static boolean onground;
 static void P_SetMobjState(mobj_t *mo,int state) { mo->state=&states[state]; }
-static boolean P_TryMove(mobj_t *mo,fixed_t x,fixed_t y) { mo->x=x;mo->y=y;return true; }
+static int portal_world, try_count;
+static sector_t portal_sectors[2] = {{0}, {32 * FRACUNIT}};
+static subsector_t portal_subs[2] = {{&portal_sectors[0]}, {&portal_sectors[1]}};
+static boolean P_TryMove(mobj_t *mo,fixed_t x,fixed_t y) {
+	try_count++; mo->x=x; mo->y=y;
+	if (portal_world) { mo->floorz=x > -16*FRACUNIT ? 32*FRACUNIT : 0; mo->subsector=&portal_subs[x >= 0]; }
+	return true;
+}
 static void P_SlideMove(mobj_t *mo) { (void)mo; abort(); }
 static void P_RemoveMobj(mobj_t *mo) { (void)mo; abort(); }
 static void P_ExplodeMissile(mobj_t *mo) { (void)mo; abort(); }

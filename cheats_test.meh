@@ -93,7 +93,7 @@ fn testCheatSaveContinuation(t:test.Tester)
 	legacy,e = testsupport.WithoutCheats(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
 	t.expect(e == nil and old.Session.Player.Cheats == 0 and old.Session.PlayerAlive(),"version-twelve saves migrate with cheats disabled")
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture")
-	for offset = [16,8]
+	for offset = [32,24]
 	{
 		bad = binary.Clone(data); bad[r.at - offset] = 4; _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 		info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"save decoder rejects unsupported cheat flags and invalid death-state booleans")

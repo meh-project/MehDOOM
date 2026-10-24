@@ -27,7 +27,7 @@ extend class Session
 		p.Attacker = owner
 		if gear.Health <= 0
 		{
-			p.Dead = true
+			p.Dead = true; p.Height /= 4
 			// P_KillMobj randomises the first player death state's duration.
 			_ = self.random.Play()
 			sound = self.playerDeathSound(gear.Health); gear.Health = 0; self.sound(sound,0,0,0)

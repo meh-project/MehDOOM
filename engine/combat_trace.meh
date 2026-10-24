@@ -12,7 +12,7 @@ extend class Session
 	fn targetInfo(id:int64) TargetInfo
 	{
 		out = new TargetInfo; out.ID = id
-		if id == -1 { p = self.Player; out.X = p.X; out.Y = p.Y; out.Z = p.Z; out.Height = PlayerHeight; out.Radius = PlayerRadius; out.Health = self.Gear.Health; out.Shadow = self.Gear.Invisible > 0 }
+		if id == -1 { p = self.Player; out.X = p.X; out.Y = p.Y; out.Z = p.Z; out.Height = p.Height; out.Radius = p.Radius; out.Health = self.Gear.Health; out.Shadow = self.Gear.Invisible > 0 }
 		else if id > 0 and id <= len(self.Actors)
 		{
 			actor = self.Actors[id - 1]; if actor.Removed { ret out }

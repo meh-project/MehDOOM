@@ -19,6 +19,10 @@ wall textures. Projection, BSP-side calculations, wall columns and packed floor
 spans match 23,787 samples from the pinned C renderer routines.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
+Dead player bodies retain the original quarter height and can be flattened by
+closing ceilings. Corpse clipping, step-edge friction and signed movement
+substeps match 2,344 cases from the pinned C routines; body dimensions survive
+save/load, including migration of older saves.
 Manual doors, tagged door switches and crossing-triggered doors update the
 world through stable sector thinker indices. Mouse turning and optional vertical
 free look, a DOOM-style main menu and persistent settings are available.
@@ -365,6 +369,7 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
+bash tools/check-player-body-reference.sh
 bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
 bash tools/check-door-reference.sh

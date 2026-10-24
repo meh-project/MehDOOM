@@ -180,7 +180,7 @@ class Collision
 		ret t * FracUnit / den
 	}
 
-	fn SlideTrace(x:int64, y:int64, dx:int64, dy:int64, playerX:int64, playerY:int64, z:int64) int64, int64
+	fn SlideTrace(x:int64, y:int64, dx:int64, dy:int64, playerX:int64, playerY:int64, z:int64, height:int64) int64,int64
 	{
 		best = FracUnit + 1; hit:int64 = -1
 		for i = 0; i < len(self.lines); i += 1
@@ -194,7 +194,7 @@ class Collision
 			else
 			{
 				opening = self.Opening(i)
-				if (line.Flags & 1) == 0 and opening.Top - opening.Bottom >= PlayerHeight and opening.Top - z >= PlayerHeight and opening.Bottom - z <= 24 * FracUnit { continue }
+				if (line.Flags & 1) == 0 and opening.Top - opening.Bottom >= height and opening.Top - z >= height and opening.Bottom - z <= 24 * FracUnit { continue }
 			}
 			best = fraction; hit = i
 		}

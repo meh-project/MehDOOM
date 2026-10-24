@@ -44,7 +44,16 @@ fn WithoutSaveDescription(data:[]byte, identity:string) []byte,error
 // WithoutCheats restores the version-twelve header without changing records.
 fn WithoutCheats(data:[]byte, identity:string) []byte,error
 {
+	data,e = WithoutPlayerSize(data,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 12 { ret data,nil }; if r.Version != 13 { ret bytes(0),error("legacy fixture requires save version thirteen") }
 	out = binary.Concat(data[0:r.at - 16],data[r.at:len(data) - 4]); out[8] = 12; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutPlayerSize removes the dynamic body dimensions added in version 14.
+fn WithoutPlayerSize(data:[]byte, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 13 { ret data,nil }; if r.Version != 14 { ret bytes(0),error("legacy fixture requires save version fourteen") }
+	out = binary.Concat(data[0:r.at - 16],data[r.at:len(data) - 4]); out[8] = 13; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

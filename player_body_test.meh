@@ -1,0 +1,99 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn bodyReferenceRows(name:string, count:int64) []string,error
+{
+	path,ok = os.Getenv(name); if !ok { ret new([]string),nil }
+	data,e = os.Readfile(path); if e != nil { ret new([]string),e }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != count { ret new([]string),error("incomplete player-body reference samples") }; ret rows,nil
+}
+fn bodyReferenceValues(row:string, count:int64) []int64,error
+{
+	values = new([]int64); parts = strings.Split(row," "); if len(parts) != count { ret values,error("invalid player-body reference row") }
+	for part = parts { value,ok = parseInt(part); if !ok { ret values,error("invalid player-body reference integer") }; append(values,value) }; ret values,nil
+}
+
+fn testPlayerXYReference(t:test.Tester)
+{
+	rows,e = bodyReferenceRows("MEHDOOM_PLAYER_XY_REFERENCE",1444); if e != nil { t.fail(e.str()); ret }; if len(rows) == 0 { t.skip("run bash tools/check-player-body-reference.sh"); ret }
+	room,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; portal,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	tables = new engine.Tables
+	for row = rows
+	{
+		v,e = bodyReferenceValues(row,9); if e != nil { t.fail(e.str()); ret }; level = room; if v[1] != 0 { level = portal }
+		s = new engine.Session(level,tables); p = s.Player; p.Dead = v[0] != 0; if p.Dead { p.Height /= 4; s.Gear.Health = 0 }
+		p.X = 0; p.Y = 0; p.Z = 0; p.Floor = 0
+		if v[1] != 0 { p.X = -8 * engine.FracUnit; p.Z = 32 * engine.FracUnit; p.Floor = p.Z }
+		p.MomX = v[2]; p.MomY = v[3]; generation = s.collision.generation; p.Move(new engine.TicInput,nil)
+		actual = [p.X,p.Y,p.MomX,p.MomY,s.collision.generation - generation]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 4] { t.fail(format("player XY {}, part {}: expected {}, got {}",row,i,v[i + 4],actual[i])); ret } }
+	}
+	t.expect(true,"1444 original C cases match live/corpse friction, step-edge sliding, signed movement substeps and try-call counts")
+}
+
+fn testPlayerSizeReference(t:test.Tester)
+{
+	rows,e = bodyReferenceRows("MEHDOOM_PLAYER_SIZE_REFERENCE",900); if e != nil { t.fail(e.str()); ret }; if len(rows) == 0 { t.skip("run bash tools/check-player-body-reference.sh"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); p = s.Player
+	for row = rows
+	{
+		v,e = bodyReferenceValues(row,11); if e != nil { t.fail(e.str()); ret }; body = v[0]
+		p.Dead = body != 0; p.Height = 0; p.Radius = 0; if body < 3 { p.Radius = engine.PlayerRadius; p.Height = engine.PlayerHeight / 4 }; if body == 0 { p.Height = engine.PlayerHeight }
+		s.Gear.Health = 100; if body == 1 or body == 3 { s.Gear.Health = 0 }
+		p.Floor = v[4] * engine.FracUnit; p.Ceiling = p.Floor + 128 * engine.FracUnit; p.Z = p.Floor + v[3] * engine.FracUnit
+		sector = level.Sectors[0]; sector.Floor = v[1] * engine.FracUnit; sector.Ceiling = sector.Floor + v[2] * engine.FracUnit; level.Sectors[0] = sector
+		fits:int64 = 0; if s.clipSectorThing(-1,false) { fits = 1 }; actual = [p.Z,p.Floor,p.Ceiling,p.Height,p.Radius,fits]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 5] { t.fail(format("player size {}, part {}: expected {}, got {}",row,i,v[i + 5],actual[i])); ret } }
+	}
+	t.expect(true,"900 original C cases match grounded/airborne player clipping, corpse gibbing and postmortem cheat health")
+}
+
+fn testPlayerCorpseContacts(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); p = s.Player
+	sector = level.Sectors[1]; sector.Ceiling = 24 * engine.FracUnit; level.Sectors[1] = sector
+	t.expect(!p.TryMove(8 * engine.FracUnit,0),"living player cannot fit under a 24-unit door")
+	s.damagePlayer(130,0); p.MomX = 0; p.MomY = 0
+	t.expect(p.Height == 14 * engine.FracUnit and p.Radius == engine.PlayerRadius and p.TryMove(8 * engine.FracUnit,0),"death quarters body height and allows the corpse to slide below a low door")
+	sector.Ceiling = 8 * engine.FracUnit; level.Sectors[1] = sector; p.Ceiling = sector.Ceiling; p.Move(new engine.TicInput,nil)
+	t.expect(p.Z == p.Floor,"a stationary grounded corpse leaves vertical clipping to the sector-change callback")
+	_ = s.clipSectorThing(-1,false)
+	t.expect(p.Height == 0 and p.Radius == 0,"an obstructed player corpse is flattened by a closing ceiling")
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Health = 5
+	sector = level.Sectors[0]; sector.Ceiling = 8 * engine.FracUnit; level.Sectors[0] = sector; _ = s.clipSectorThing(-1,true)
+	found = false; for actor = s.Actors { if s.Catalog.Types[actor.Type].Name == "MT_BLOOD" { found = actor.Z == 7 * engine.FracUnit } }
+	t.expect(s.Player.Dead and s.Player.Height == 14 * engine.FracUnit and found,"fatal crushing emits blood at half the newly reduced corpse height")
+}
+
+fn testPlayerSizeSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); s.damagePlayer(130,0)
+	sector = level.Sectors[0]; sector.Ceiling = 24 * engine.FracUnit; level.Sectors[0] = sector; s.Player.MomX = 3 * engine.FracUnit
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Player.Height == 14 * engine.FracUnit and loaded.Session.Player.Radius == engine.PlayerRadius,"save/load retains corpse dimensions")
+	for i = 0; i < 80; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"corpse sliding below a low ceiling continues identically after saving")
+	legacy,e = testsupport.WithoutPlayerSize(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and old.Session.Player.Dead and old.Session.Player.Height == 14 * engine.FracUnit,"version-thirteen dead players migrate to their original corpse height")
+	sector = level.Sectors[0]; sector.Ceiling = 0; level.Sectors[0] = sector; _ = s.clipSectorThing(-1,false); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and loaded.Session.Player.Height == 0 and loaded.Session.Player.Radius == 0,"save/load preserves flattened corpse dimensions")
+	header = new engine.SaveReader(data); info = engine.readSaveInfo(header,"fixture")
+	for offset = [16,8]
+	{
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,header.at - offset,1); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"save decoder rejects invalid body dimensions even with a correct checksum")
+	}
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,header.at - 24,0); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"save decoder rejects a living player with flattened corpse dimensions")
+	cheats = new engine.Cheats; for key = strbytes("iddqd") { _ = cheats.Key(int(key),s) }; data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and loaded.Session.Gear.Health == 100 and !loaded.Session.PlayerAlive() and loaded.Session.Player.Height == 0 and loaded.Session.Player.Radius == 0,"god mode after gibbing changes health without regrowing or reviving the saved corpse")
+}

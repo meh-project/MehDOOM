@@ -21,6 +21,7 @@ class Player
 	JustAttacked:bool
 	Cheats:int64
 	Dead:bool
+	Height:int64; Radius:int64
 	turnHeld:int64
 	tables:Tables
 	collision:Collision
@@ -28,6 +29,7 @@ class Player
 	fn init(level:Map, tables:Tables, collision:Collision)
 	{
 		self.tables = tables; self.collision = collision
+		self.Height = PlayerHeight; self.Radius = PlayerRadius
 		camera = PlayerStartCamera(level)
 		self.X = camera.X; self.Y = camera.Y; self.Angle = camera.Angle
 		sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(self.X, self.Y))]
@@ -81,7 +83,7 @@ class Player
 			level = self.collision.level; sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(x,y))]
 			check = new MoveCheck; check.Fits = true; check.Floor = sector.Floor; check.Dropoff = sector.Floor; check.Ceiling = sector.Ceiling; ret check
 		}
-		if moving { ret self.collision.CheckMove(x,y,self.Z,PlayerRadius,PlayerHeight,0) }; ret self.collision.Check(x,y,self.Z)
+		if moving { ret self.collision.CheckMove(x,y,self.Z,self.Radius,self.Height,0) }; ret self.collision.CheckBody(x,y,self.Z,self.Radius,self.Height,0)
 	}
 
 	fn Move(input:TicInput, session:Session)
@@ -92,33 +94,39 @@ class Player
 		for xmove != 0 or ymove != 0
 		{
 			dx = xmove; dy = ymove
-			if absolute(xmove) > 15 * FracUnit or absolute(ymove) > 15 * FracUnit
+			if xmove > 15 * FracUnit or ymove > 15 * FracUnit
 			{
 				dx = xmove / 2; dy = ymove / 2; xmove = xmove >> 1; ymove = ymove >> 1
 			}
 			else { xmove = 0; ymove = 0 }
 			if !self.tryMoveInSession(Fixed(self.X + dx),Fixed(self.Y + dy),session) { self.slide(session) }
 		}
-		if self.Z <= self.Floor
+		friction = self.Z <= self.Floor
+		if friction and self.Dead and (absolute(self.MomX) > FracUnit / 4 or absolute(self.MomY) > FracUnit / 4)
+		{
+			level = self.collision.level; sector = level.Sectors[level.SubsectorSector(level.SubsectorAt(self.X,self.Y))]
+			if self.Floor != sector.Floor { friction = false }
+		}
+		if friction
 		{
 			if absolute(self.MomX) < 0x1000 and absolute(self.MomY) < 0x1000 and input.Forward == 0 and input.Side == 0 { self.MomX = 0; self.MomY = 0 }
 			else { self.MomX = FixedMul(self.MomX, 0xe800); self.MomY = FixedMul(self.MomY, 0xe800) }
 		}
-		self.moveZ()
+		if self.Z != self.Floor or self.MomZ != 0 { self.moveZ() }
 	}
 
 	fn slide(session:Session)
 	{
 		for retry = 0; retry < 2; retry += 1
 		{
-			leadx = self.X - PlayerRadius; trailx = self.X + PlayerRadius
-			leady = self.Y - PlayerRadius; traily = self.Y + PlayerRadius
-			if self.MomX > 0 { leadx = self.X + PlayerRadius; trailx = self.X - PlayerRadius }
-			if self.MomY > 0 { leady = self.Y + PlayerRadius; traily = self.Y - PlayerRadius }
-			line, fraction = self.collision.SlideTrace(leadx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z)
-			second, amount = self.collision.SlideTrace(trailx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z)
+			leadx = self.X - self.Radius; trailx = self.X + self.Radius
+			leady = self.Y - self.Radius; traily = self.Y + self.Radius
+			if self.MomX > 0 { leadx = self.X + self.Radius; trailx = self.X - self.Radius }
+			if self.MomY > 0 { leady = self.Y + self.Radius; traily = self.Y - self.Radius }
+			line, fraction = self.collision.SlideTrace(leadx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height)
+			second, amount = self.collision.SlideTrace(trailx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height)
 			if amount < fraction { line = second; fraction = amount }
-			second, amount = self.collision.SlideTrace(leadx, traily, self.MomX, self.MomY, self.X, self.Y, self.Z)
+			second, amount = self.collision.SlideTrace(leadx, traily, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height)
 			if amount < fraction { line = second; fraction = amount }
 			if line < 0 { break }
 			near = fraction - 0x800
@@ -155,9 +163,9 @@ class Player
 		}
 		else if self.MomZ == 0 { self.MomZ = -2 * FracUnit }
 		else { self.MomZ -= FracUnit }
-		if self.Z + PlayerHeight > self.Ceiling
+		if self.Z + self.Height > self.Ceiling
 		{
-			if self.MomZ > 0 { self.MomZ = 0 }; self.Z = self.Ceiling - PlayerHeight
+			if self.MomZ > 0 { self.MomZ = 0 }; self.Z = self.Ceiling - self.Height
 		}
 	}
 

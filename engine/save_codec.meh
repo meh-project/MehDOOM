@@ -2,7 +2,7 @@
 @inc checksum
 
 const MaxSaveBytes:int64 = 16 * 1024 * 1024
-const SaveVersion:int64 = 13
+const SaveVersion:int64 = 14
 
 // Saves use explicit little-endian integers, bounded strings and a CRC. Native
 // pointers and compiler object layouts never enter the format.
@@ -59,6 +59,7 @@ class SaveInfo
 	Map:string; Skill:int64; Ticks:int64; Commercial:bool; SecretVisited:bool
 	Description:string
 	Cheats:int64; Dead:bool
+	Height:int64; Radius:int64
 }
 
 fn NormaliseSaveDescription(description:string) string,error
@@ -78,6 +79,12 @@ fn readSaveInfo(reader:SaveReader, identity:string) SaveInfo
 	info = new SaveInfo; info.Map = reader.Text(8); info.Skill = reader.Range(1,5); info.Ticks = reader.Range(0,2147483647); info.Commercial = reader.Bool(); info.SecretVisited = reader.Bool()
 	if reader.Version >= 12 { info.Description = reader.Text(23); for b = strbytes(info.Description) { if b > 95 { reader.Reject("invalid save description character") } } }
 	if reader.Version >= 13 { info.Cheats = reader.Range(0,3); info.Dead = reader.Bool() }
+	if reader.Version >= 14
+	{
+		info.Height = reader.Range(0,PlayerHeight); info.Radius = reader.Range(0,PlayerRadius)
+		if !((info.Height == PlayerHeight or info.Height == PlayerHeight / 4) and info.Radius == PlayerRadius) and !(info.Height == 0 and info.Radius == 0) { reader.Reject("invalid player body dimensions") }
+		if !info.Dead and (info.Height != PlayerHeight or info.Radius != PlayerRadius) { reader.Reject("living player has corpse dimensions") }
+	}
 	game = new Game; game.Episodes = 4; game.Commercial = info.Commercial
 	_,e = NextMap(game,info.Map,false); if e != nil { reader.Reject("invalid map name") }; ret info
 }

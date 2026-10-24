@@ -163,8 +163,8 @@ extend class Session
 	{
 		p = self.Player; onfloor = p.Z == p.Floor; check = p.positionCheck(p.X,p.Y,false)
 		p.Floor = check.Floor; p.Ceiling = check.Ceiling
-		if onfloor { p.Z = p.Floor } else if p.Z + PlayerHeight > p.Ceiling { p.Z = p.Ceiling - PlayerHeight }
-		ret p.Ceiling - p.Floor >= PlayerHeight
+		if onfloor { p.Z = p.Floor } else if p.Z + p.Height > p.Ceiling { p.Z = p.Ceiling - p.Height }
+		ret p.Ceiling - p.Floor >= p.Height
 	}
 
 	fn moveFloor(sector:int64, speed:int64, destination:int64, direction:int64) int64

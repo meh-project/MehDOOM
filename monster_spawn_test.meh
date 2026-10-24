@@ -1,0 +1,110 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn spawnRows(name:string, count:int64) []string,error
+{
+	path,ok = os.Getenv(name); if !ok { ret new([]string),nil }; data,e = os.Readfile(path); if e != nil { ret new([]string),e }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != count { ret new([]string),error("incomplete monster spawn reference") }; ret rows,nil
+}
+fn spawnValues(row:string) []int64,error
+{
+	out = new([]int64); for part = strings.Split(row," ") { value,ok = parseInt(part); if !ok { ret out,error("invalid spawn reference integer") }; append(out,value) }; ret out,nil
+}
+fn spawnRoom(t:test.Tester) engine.Map
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "MAP01"
+	level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+	for i = 0; i < 16; i += 1 { append(level.Blocks,[0,1,2,3]) }; ret level
+}
+fn appendSpawn(out:[]int64, a:engine.Actor)
+{
+	ambush:int64 = 0; if a.Ambush { ambush = 1 }; removed:int64 = 0; if a.Removed { removed = 1 }
+	for value = [a.Type,a.X,a.Y,a.Z,a.Flags,a.Angle,a.MomX,a.MomY,a.MomZ,a.Height,a.Radius,a.Health,a.State,a.Tics,a.Target,a.Reaction,a.LastLook,a.Floor,a.Ceiling,ambush,removed,a.MoveDirection] { append(out,value) }
+}
+fn appendSpawnSounds(out:[]int64, sounds:[]engine.SoundEvent) error
+{
+	append(out,len(sounds)); for event = sounds
+	{
+		code:int64 = 0; if event.Name == "TELEPT" { code = 1 } else if event.Name == "SKLATK" { code = 2 } else { ret error("unexpected monster spawn sound " + event.Name) }
+		append(out,code); append(out,event.Source - 10000)
+	}; ret nil
+}
+fn compareSpawn(t:test.Tester, n:int64, actual:[]int64, expected:[]int64) bool
+{
+	if len(actual) != len(expected) { t.fail(format("monster spawn {} length: expected {}, got {}",n,len(expected),len(actual))); ret false }
+	for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("monster spawn {}, part {}: expected {}, got {}",n,i,expected[i],actual[i])); ret false } }; ret true
+}
+
+fn testPainSpawnReference(t:test.Tester)
+{
+	rows,e = spawnRows("MEHDOOM_PAIN_SPAWN_REFERENCE",2048); if e != nil { t.fail(e.str()); ret }; if len(rows) == 0 { t.skip("run bash tools/check-monster-spawn-reference.sh"); ret }
+	level = spawnRoom(t); if level == nil { ret }; tables = new engine.Tables; starts = [-192,-64,0,128,240]; counts = [0,19,20,21]; angles = [0,1,engine.Angle90 / 2,engine.Angle90,engine.Angle180,engine.Angle270]
+	charged:int64 = 0; failed:int64 = 0; idle:int64 = 0; zeroZ:int64 = 0; deadTargets:int64 = 0; capped:int64 = 0
+	for row = rows
+	{
+		v,e = spawnValues(row); if e != nil { t.fail(e.str()); ret }; n = v[0]; sector = level.Sectors[0]; sector.Floor = (n / 7 % 3 - 1) * 32 * engine.FracUnit; sector.Ceiling = sector.Floor + 128 * engine.FracUnit; if n / 11 % 3 == 0 { sector.Ceiling = sector.Floor + 32 * engine.FracUnit }; level.Sectors[0] = sector
+		s = new engine.Session(level,tables); s.Commercial = true; p = s.Player; p.X = -128 * engine.FracUnit; if n / 13 % 2 != 0 { p.X = 160 * engine.FracUnit }; p.Y = 96 * engine.FracUnit; p.Z = 0
+		s.Gear.Health = 100; if n / 17 % 3 == 0 { s.Gear.Health = 0; p.Dead = true; p.Height /= 4 }; if n / 19 % 2 != 0 { s.Gear.Invisible = 1000 }
+		a = s.spawnActor(s.Catalog.TypeNames["MT_PAIN"],starts[n % 5] * engine.FracUnit,32 * engine.FracUnit,0); a.Z = (n / 23 % 4 - 1) * 8 * engine.FracUnit; a.Angle = angles[n / 5 % 6]; if n / 29 % 4 != 0 { a.Target = -1 }; if n / 31 % 2 != 0 { a.Radius = 0 }
+		for i = 0; i < counts[n / 37 % 4]; i += 1 { _ = s.spawnActor(s.Catalog.TypeNames["MT_SKULL"],-192 * engine.FracUnit,-128 * engine.FracUnit,0) }
+		before = len(s.Actors); _ = s.random.Restore(n % 256,0); action = n / 41 % 3
+		if action == 0 { s.painSkull(a,a.Angle) } else if action == 1 { s.actorAction(a,"A_PainAttack") } else { s.actorAction(a,"A_PainDie") }
+		if counts[n / 37 % 4] == 21 and len(s.Actors) == before { capped += 1 }
+		for i = before; i < len(s.Actors); i += 1
+		{
+			skull = s.Actors[i]; if skull.Health <= 0 { failed += 1 } else if skull.Target == 0 { idle += 1 }
+			if (skull.Flags & 0x1000000) != 0 { charged += 1; if p.Dead { deadTargets += 1 } }
+			if skull.Z == 0 and sector.Floor != 0 { zeroZ += 1 }
+		}
+		play,misc = s.random.State(); actual = [n,a.Angle,a.Flags,play,len(s.Actors) - before]; for i = before; i < len(s.Actors); i += 1 { appendSpawn(actual,s.Actors[i]) }
+		e = appendSpawnSounds(actual,s.TakeSounds()); if e != nil { t.fail(e.str()); ret }; if !compareSpawn(t,n,actual,v) { ret }
+	}
+	t.expect(true,"2048 C pain-elemental cases match spawn limits, native position checks, charge facing, shadow draws, death bursts, failed-spawn damage, sounds and original actor construction")
+	t.expect(charged > 0 and failed > 0 and idle > 0 and zeroZ > 0 and deadTargets > 0 and capped > 0,"reference cases exercise valid/blocked spawns, absent/dead targets, absolute zero height and the original soul cap")
+}
+
+fn testNightmareSpawnReference(t:test.Tester)
+{
+	rows,e = spawnRows("MEHDOOM_NIGHTMARE_SPAWN_REFERENCE",1024); if e != nil { t.fail(e.str()); ret }; if len(rows) == 0 { t.skip("run bash tools/check-monster-spawn-reference.sh"); ret }
+	level = spawnRoom(t); if level == nil { ret }; tables = new engine.Tables; names = ["MT_TROOP","MT_HEAD","MT_BRUISER"]; starts = [-240,-32,0,128,250]
+	respawned:int64 = 0; blocked:int64 = 0; lowCeilings:int64 = 0; ghosts:int64 = 0
+	for row = rows
+	{
+		v,e = spawnValues(row); if e != nil { t.fail(e.str()); ret }; n = v[0]; sector = level.Sectors[0]; sector.Floor = (n / 3 % 3 - 1) * 32 * engine.FracUnit; height:int64 = 128; if n / 5 % 3 == 0 { height = 8 }; if n / 5 % 3 == 1 { height = 32 }; sector.Ceiling = sector.Floor + height * engine.FracUnit; level.Sectors[0] = sector
+		s = new engine.Session(level,tables); s.Skill = 5; p = s.Player; p.X = -192 * engine.FracUnit; p.Y = -192 * engine.FracUnit; if n / 7 % 3 == 0 { p.X = starts[n % 5] * engine.FracUnit; p.Y = 32 * engine.FracUnit }
+		c = s.spawnActor(s.Catalog.TypeNames[names[n % 3]],64 * engine.FracUnit,-128 * engine.FracUnit,0); c.Height /= 4; c.Health = -10; c.Flags = (c.Flags & ~(2 | 4 | 0x4000 | 512)) | 0x100000 | 0x400
+		c.Z = -64 * engine.FracUnit; if n / 11 % 2 != 0 { c.Z = 128 * engine.FracUnit }; if n / 13 % 2 != 0 { c.Radius = 0; c.Height = 0 }
+		origin = new engine.Thing; origin.Type = s.Catalog.Types[c.Type].Number; origin.X = starts[n % 5] * engine.FracUnit; origin.Y = 32 * engine.FracUnit; origin.Angle = (n / 17 % 8) * 45; if n / 19 % 2 != 0 { origin.Flags = 8 }; level.Things = [level.Things[0],origin]; c.SpawnIndex = 2
+		if n / 23 % 3 == 0 { _ = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],origin.X + 24 * engine.FracUnit,origin.Y,0) }
+		before = len(s.Actors); _ = s.random.Restore(n % 256,0); _ = s.nightmareRespawn(c); removed:int64 = 0; if c.Removed { removed = 1 }; play,misc = s.random.State()
+		if c.Removed { respawned += 1; actor = s.Actors[len(s.Actors) - 1]; if actor.Height > sector.Ceiling - sector.Floor { lowCeilings += 1 }; if c.Radius == 0 and actor.Radius > 0 { ghosts += 1 } } else { blocked += 1 }
+		actual = [n,removed,play,len(s.Actors) - before]; for i = before; i < len(s.Actors); i += 1 { appendSpawn(actual,s.Actors[i]) }
+		e = appendSpawnSounds(actual,s.TakeSounds()); if e != nil { t.fail(e.str()); ret }; if !compareSpawn(t,n,actual,v) { ret }
+		level.Things = [level.Things[0]]
+	}
+	t.expect(true,"1024 C Nightmare cases match raw corpse-footprint occupancy, low ceilings, respawn fogs, restored body dimensions, spawn attributes, constructor state, sounds and random order")
+	t.expect(respawned > 0 and blocked > 0 and lowCeilings > 0 and ghosts > 0,"reference cases exercise accepted/occupied respawns, low ceilings and restoration of crushed bodies")
+}
+
+fn testPainDeathBurstSaveContinuation(t:test.Tester)
+{
+	level = spawnRoom(t); if level == nil { ret }; s = new engine.Session(level,new engine.Tables); s.Commercial = true; s.Gear.Invulnerable = 10000; s.Gear.Invisible = 1000
+	s.Player.X = 160 * engine.FracUnit; s.Player.Y = 96 * engine.FracUnit
+	pain = s.spawnActor(s.Catalog.TypeNames["MT_PAIN"],0,32 * engine.FracUnit,0); pain.Target = -1; s.damageActor(pain,1000,-1); pain.MomX = 0; pain.MomY = 0; s.setActorState(pain,s.Catalog.StateNames["S_PAIN_DIE5"])
+	charged:int64 = 0; for a = s.Actors { if a.Type == s.Catalog.TypeNames["MT_SKULL"] and a.Target == -1 and (a.Flags & 0x1000000) != 0 { charged += 1 } }
+	t.expect(charged == 3,"a dying pain elemental launches all three souls towards the victim after placing them in different directions")
+	_ = s.TakeSounds(); map = new engine.Automap(level,s.tables); data,e = s.SaveGame("soul fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"soul fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for tick = 0; tick < 180; tick += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput); first = s.TakeSounds(); second = loaded.Session.TakeSounds()
+		if len(first) != len(second) { t.fail("lost-soul sound timing changed after saving"); ret }
+		for i = 0; i < len(first); i += 1 { if first[i].Name != second[i].Name or first[i].Source != second[i].Source { t.fail("lost-soul sound origin changed after saving"); ret } }
+	}
+	first,e = s.SaveGame("soul fixture",false,map); if e != nil { t.fail(e.str()); ret }; second,e = loaded.Session.SaveGame("soul fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"death-burst targets, shadow aiming, soul collisions, actor clocks and sound timing continue identically after loading")
+}

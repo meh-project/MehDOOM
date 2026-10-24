@@ -29,13 +29,8 @@ extend class Session
 		range = kind.Radius + self.Catalog.Types[self.Catalog.TypeNames["MT_VILE"]].Radius
 		if absolute(Fixed(corpse.X - x)) > range or absolute(Fixed(corpse.Y - y)) > range { ret false }
 		corpse.MomX = 0; corpse.MomY = 0; corpse.Height = Fixed(corpse.Height << 2)
-		clear = true
-		if (corpse.Flags & 0x1000) == 0
-		{
-			_ = self.basePositionCheck(corpse.X,corpse.Y); clear = self.positionThingsFit(corpse.ID,corpse.X,corpse.Y,corpse.Radius)
-			if clear { check = self.collision.CheckGeometry(corpse.X,corpse.Y,corpse.Z,corpse.Radius,corpse.Height,corpse.ID,false); clear = check.PositionOK }
-		}
-		corpse.Height >>= 2; if !clear { ret false }
+		check = self.ordinaryActorPosition(corpse,corpse.X,corpse.Y,false)
+		corpse.Height >>= 2; if !check.PositionOK { ret false }
 		target = actor.Target; actor.Target = corpse.ID; self.faceTarget(actor); actor.Target = target
 		self.setActorState(actor,self.Catalog.StateNames["S_VILE_HEAL1"]); self.actorSound(corpse,"SLOP"); self.setActorState(corpse,kind.Raise)
 		corpse.Height = Fixed(corpse.Height << 2); corpse.Flags = kind.Flags; corpse.Ambush = (kind.Flags & 32) != 0

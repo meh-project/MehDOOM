@@ -84,7 +84,7 @@ extend class Session
 		if action == "A_Scream" { self.actorSound(actor,kind.DeathSound); ret }
 		if action == "A_PlayerScream" { self.actorSound(actor,self.playerDeathSound(actor.Health)); ret }
 		if action == "A_XScream" { self.actorSound(actor,"SLOP"); ret }
-		if action == "A_Fall" { actor.Flags = (actor.Flags & ~2) | 0x400; ret }
+		if action == "A_Fall" { actor.Flags = actor.Flags & ~2; ret }
 		if action == "A_Explode" { self.radiusAttack(actor,128); ret }
 		if action == "A_BossDeath" or action == "A_KeenDie" { self.bossDeath(actor,action == "A_KeenDie"); ret }
 		if action == "A_Metal" or action == "A_BabyMetal" or action == "A_Hoof"
@@ -112,7 +112,7 @@ extend class Session
 		}
 		if action == "A_CyberAttack" { self.faceTarget(actor); self.enemyMissile(actor,"MT_ROCKET",0); ret }
 		if action == "A_BspiAttack" { self.faceTarget(actor); self.enemyMissile(actor,"MT_ARACHPLAZ",0); ret }
-		if action == "A_SkullAttack" { self.faceTarget(actor); self.chargeSkull(actor); ret }
+		if action == "A_SkullAttack" { self.chargeSkull(actor); ret }
 		if action == "A_SkelWhoosh" { self.faceTarget(actor); self.actorSound(actor,"SKESWG"); ret }
 		if action == "A_SkelFist" { self.faceTarget(actor); if self.meleeRange(actor) { self.actorSound(actor,"SKEPCH"); self.hurtTarget(actor,6 * (self.random.Play() % 10 + 1)) }; ret }
 		if action == "A_SkelMissile"
@@ -137,7 +137,7 @@ extend class Session
 		if action == "A_BrainDie" { self.Exit = 1; ret }
 		if action == "A_BrainSpit" { self.brainSpit(actor); ret }
 		if action == "A_SpawnSound" or action == "A_SpawnFly" { if action == "A_SpawnSound" { self.actorSound(actor,"BOSCUB") }; self.spawnFly(actor); ret }
-		if action == "A_PainAttack" { self.faceTarget(actor); self.painSkull(actor,actor.Angle); ret }
+		if action == "A_PainAttack" { if actor.Target != 0 { self.faceTarget(actor); self.painSkull(actor,actor.Angle) }; ret }
 		if action == "A_PainDie" { actor.Flags = actor.Flags & ~2; for offset = [Angle90,Angle180,Angle270] { self.painSkull(actor,actor.Angle + offset) }; ret }
 	}
 	fn bossDeath(actor:Actor, keen:bool)

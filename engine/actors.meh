@@ -80,7 +80,6 @@ extend class Session
 		kind = self.Catalog.Types[typeID]; actor = new Actor; actor.ID = len(self.Actors) + 1; actor.Type = typeID
 		actor.X = x; actor.Y = y; actor.Flags = kind.Flags; actor.Radius = kind.Radius; actor.Height = kind.Height; actor.Health = kind.Health; actor.Reaction = kind.Reaction
 		if self.Skill == 5 { actor.Reaction = 0 }
-		actor.MoveDirection = 8
 		// Single-player retains vanilla's four-slot player-search cursor.
 		actor.LastLook = self.random.Play() & 3
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]; actor.Z = sector.Floor

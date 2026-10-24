@@ -7,9 +7,7 @@ extend class Session
 {
 	fn tryActorMove(actor:Actor, x:int64, y:int64) MoveCheck
 	{
-		check = self.basePositionCheck(x,y)
-		if !self.positionThingsFit(actor.ID,x,y,actor.Radius) { ret check }
-		check = self.collision.CheckGeometry(x,y,actor.Z,actor.Radius,actor.Height,actor.ID,true)
+		check = self.ordinaryActorPosition(actor,x,y,true)
 		if !check.Fits { ret check }
 		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { check.Fits = false; ret check }
 		oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Floor = check.Floor; actor.Ceiling = check.Ceiling

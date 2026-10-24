@@ -7,6 +7,7 @@
 #include "p_local.h"
 #include "doomstat.h"
 #include "sounds.h"
+#include "s_sound.h"
 #include "m_misc.h"
 #include "m_bbox.h"
 #include "../reference/chocolate-doom/src/m_fixed.c"
@@ -36,9 +37,13 @@ int P_BoxOnLineSide(fixed_t *box,line_t *line){(void)box;(void)line;return -1;}
 boolean P_BlockLinesIterator(int x,int y,boolean (*func)(line_t*)){if(x<0||x>=4||y<0||y>=4)return true;for(int i=0;i<4;i++){if(lines[i].validcount==validcount)continue;lines[i].validcount=validcount;if(!func(&lines[i]))return false;}return true;}
 static void link_thing(mobj_t *mo){int x=(mo->x-bmaporgx)>>23,y=(mo->y-bmaporgy)>>23;if((mo->flags&MF_NOBLOCKMAP)||x<0||x>=4||y<0||y>=4)return;mo->bprev=NULL;mo->bnext=heads[y*4+x];if(mo->bnext)mo->bnext->bprev=mo;heads[y*4+x]=mo;}
 void P_TouchSpecialThing(mobj_t *a,mobj_t *b){(void)a;(void)b;abort();}
+#ifndef MONSTER_SPAWN_REFERENCE
 void P_DamageMobj(mobj_t *a,mobj_t *b,mobj_t *c,int damage){(void)a;(void)b;(void)c;(void)damage;abort();}
+#endif
 boolean P_SetMobjState(mobj_t *mo,statenum_t state){if(!state)abort();mo->state=&states[state];mo->tics=states[state].tics;return true;}
+#ifndef MONSTER_SPAWN_REFERENCE
 void S_StartSound(void *origin,int sound){if(sound!=sfx_slop)abort();sound_origin=object_id(origin);}
+#endif
 static void SpechitOverrun(line_t *line){(void)line;abort();}
 void A_Chase(mobj_t *actor){(void)actor;fallback=1;}
 void A_FaceTarget(mobj_t*);

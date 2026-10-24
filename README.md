@@ -198,6 +198,11 @@ Nightmare uses faster demon states and fireballs, immediate initial monster
 reactions and delayed random corpse respawns at their original map positions.
 Occupied respawn points retry later. Spawn points and respawn counters survive
 save/load, including migration of existing MehDOOM saves.
+Nightmare respawn occupancy, fogs, restored dimensions, ambush flags and random
+order match 1,024 C cases. Pain-elemental spawns and death bursts match 2,048 C
+cases, including failed-spawn damage, the original soul cap, target-facing charges
+and shadow aiming. New actors retain the original zero movement direction;
+death-burst souls preserve movement, state clocks and sound timing across saves.
 Revenant missiles keep tracking living targets through occlusion and leave rising
 puff and smoke trails, with bounded turning and deterministic save continuation.
 Original paired-column screen melts join new games, restarts, loads, intermissions,
@@ -424,6 +429,7 @@ bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-vile-reference.sh
+bash tools/check-monster-spawn-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh
 bash tools/check-use-reference.sh

@@ -10,14 +10,13 @@ extend class Session
 		// Runtime-created monsters retain vanilla's zero-initialised spawn point.
 		origin = new Thing; if corpse.SpawnIndex > 0 { origin = self.level.Things[corpse.SpawnIndex - 1] }
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(origin.X,origin.Y))]
-		check = self.collision.CheckBody(origin.X,origin.Y,sector.Floor,corpse.Radius,corpse.Height,corpse.ID)
-		if !check.Fits { ret false }
-		if self.PlayerAlive() and absolute(origin.X - self.Player.X) < corpse.Radius + PlayerRadius and absolute(origin.Y - self.Player.Y) < corpse.Radius + PlayerRadius { ret false }
+		check = self.ordinaryActorPosition(corpse,origin.X,origin.Y,false); if !check.PositionOK { ret false }
 		old = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(corpse.X,corpse.Y))]
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],corpse.X,corpse.Y,old.Floor); self.actorSound(fog,"TELEPT")
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_TFOG"],origin.X,origin.Y,sector.Floor); self.actorSound(fog,"TELEPT")
 		actor = self.spawnActor(corpse.Type,origin.X,origin.Y,0); actor.SpawnIndex = corpse.SpawnIndex
 		actor.Angle = Angle((origin.Angle / 45) * (Angle90 / 2)); actor.Ambush = (origin.Flags & 8) != 0; actor.Reaction = 18
+		if actor.Ambush { actor.Flags = actor.Flags | 32 }
 		self.removeActor(corpse); ret true
 	}
 }

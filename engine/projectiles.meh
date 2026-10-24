@@ -7,10 +7,11 @@ extend class Session
 {
 	fn chargeSkull(actor:Actor)
 	{
-		target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }
+		if actor.Target == 0 { ret }; target = self.targetInfo(actor.Target)
 		actor.Flags = actor.Flags | 0x1000000; self.actorSound(actor,self.Catalog.Types[actor.Type].AttackSound)
+		self.faceTarget(actor)
 		actor.MomX = FixedMul(20 * FracUnit,self.tables.Cos(actor.Angle)); actor.MomY = FixedMul(20 * FracUnit,self.tables.Sin(actor.Angle))
-		ticks = approxDistance(target.X - actor.X,target.Y - actor.Y) / (20 * FracUnit); if ticks < 1 { ticks = 1 }; actor.MomZ = (target.Z + target.Height / 2 - actor.Z) / ticks
+		ticks = approxDistance(Fixed(target.X - actor.X),Fixed(target.Y - actor.Y)) / (20 * FracUnit); if ticks < 1 { ticks = 1 }; actor.MomZ = Fixed(target.Z + (target.Height >> 1) - actor.Z) / ticks
 	}
 	fn impactMissile(actor:Actor)
 	{
@@ -49,10 +50,10 @@ extend class Session
 	{
 		count:int64 = 0; skullType = self.Catalog.TypeNames["MT_SKULL"]
 		for other = self.Actors { if other.Type == skullType and !other.Removed { count += 1 } }; if count > 20 { ret }
-		distance = 4 * FracUnit + (actor.Radius + self.Catalog.Types[skullType].Radius) * 3 / 2
-		x = actor.X + FixedMul(distance,self.tables.Cos(angle)); y = actor.Y + FixedMul(distance,self.tables.Sin(angle))
-		skull = self.spawnActor(skullType,x,y,actor.Z + 8 * FracUnit); skull.Target = actor.Target; skull.Angle = Angle(angle); skull.Alert = true
-		check = self.collision.CheckBody(x,y,skull.Z,skull.Radius,skull.Height,skull.ID)
-		if !check.Fits { self.damageActor(skull,10000,actor.ID); ret }; self.chargeSkull(skull)
+		distance = 4 * FracUnit + (self.Catalog.Types[actor.Type].Radius + self.Catalog.Types[skullType].Radius) * 3 / 2
+		x = Fixed(actor.X + FixedMul(distance,self.tables.Cos(angle))); y = Fixed(actor.Y + FixedMul(distance,self.tables.Sin(angle))); z = Fixed(actor.Z + 8 * FracUnit)
+		skull = self.spawnActor(skullType,x,y,z); skull.Z = z
+		check = self.tryActorMove(skull,x,y)
+		if !check.Fits { self.damageActor(skull,10000,actor.ID); ret }; skull.Target = actor.Target; self.chargeSkull(skull)
 	}
 }

@@ -23,6 +23,13 @@ extend class Session
 		check = self.basePositionCheck(x,y); if !self.positionThingsFit(-1,x,y,p.Radius) { ret check }
 		ret self.collision.CheckGeometry(x,y,p.Z,p.Radius,p.Height,0,moving)
 	}
+	fn ordinaryActorPosition(actor:Actor, x:int64, y:int64, moving:bool) MoveCheck
+	{
+		check = self.basePositionCheck(x,y)
+		if (actor.Flags & 0x1000) != 0 { check.Fits = true; check.PositionOK = true; ret check }
+		if !self.positionThingsFit(actor.ID,x,y,actor.Radius) { ret check }
+		ret self.collision.CheckGeometry(x,y,actor.Z,actor.Radius,actor.Height,actor.ID,moving)
+	}
 	fn positionThingsFit(mover:int64, x:int64, y:int64, radius:int64) bool
 	{
 		if self.level.BlockWidth > 0 and self.level.BlockHeight > 0

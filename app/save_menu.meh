@@ -17,7 +17,8 @@ extend class Preview
 		{
 			eprintln("mehdoom: " + e.str()); self.Menu.Status = "SAVE FAILED - SEE TERMINAL"; if action == ActionLoad { self.Menu.Status = "LOAD FAILED - SEE TERMINAL" }; ret self.redraw()
 		}
-		self.Menu.Screen = MenuClosed; self.clearInput(); self.AudioReset = true; self.captured = true; self.captureRequested = true; ret self.redraw()
+		if action == ActionSave and self.quickSlot == -2 { self.quickSlot = self.Menu.Slot }
+		self.Menu.Screen = MenuClosed; self.clearInput(); self.AudioReset = true; self.captured = !self.paused; self.captureRequested = self.captured; ret self.redraw()
 	}
 	fn loadSlot(slot:int64) error
 	{
@@ -28,7 +29,7 @@ extend class Preview
 		e = world.RenderActors(saved.Session.Player.Camera(),saved.Session.Actors,saved.Session.Catalog); if e != nil { ret e }
 		// Commit together only after the saved state and its resources validate.
 		self.world = world; self.session = saved.Session; self.automap = saved.Automap; self.current = saved.Info.Map; self.skill = saved.Info.Skill; self.secretVisited = saved.Info.SecretVisited
-		self.wipe = nil; self.levelRevision += 1
+		self.wipe = nil; self.paused = false; self.levelRevision += 1
 		self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Sounds = new([]engine.SoundEvent)
 		self.Menu.HasGame = true; self.Menu.Skill = self.skill
 		if !self.game.Commercial { self.Menu.Episode = int(self.current[1]) - 48 }

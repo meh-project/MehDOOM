@@ -12,6 +12,8 @@ const MenuLoad:int64 = 6
 const MenuEpisode:int64 = 7
 const MenuSkill:int64 = 8
 const MenuNightmare:int64 = 9
+const MenuConfirm:int64 = 10
+const MenuHelp:int64 = 11
 const ActionNone:int64 = 0
 const ActionResume:int64 = 1
 const ActionNewGame:int64 = 2
@@ -20,6 +22,9 @@ const ActionSetting:int64 = 4
 const ActionSave:int64 = 5
 const ActionLoad:int64 = 6
 const ActionStorage:int64 = 7
+const ActionEndGame:int64 = 8
+const ActionQuickSave:int64 = 9
+const ActionQuickLoad:int64 = 10
 
 // Menu provides the keyboard and pointer model for the in-game menu screens.
 class Menu
@@ -36,6 +41,8 @@ class Menu
 	Slots:[]string
 	Slot:int64
 	Episodes:int64; Commercial:bool; Episode:int64; Skill:int64; StartMap:string
+	ConfirmText:string; ConfirmAction:int64; returnScreen:int64; returnSelected:int64
+	HelpPages:[]string; HelpPage:int64; helpScreen:int64; helpSelected:int64
 	animation:float64
 	skull:int64
 	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Slots = ["EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT"]; self.Episode = 1; self.Skill = 3; self.Open() }
@@ -57,6 +64,7 @@ class Menu
 	}
 	fn Handle(event:window.Event) int64, bool
 	{
+		if self.Screen == MenuHelp { ret self.helpEvent(event) }
 		if event.Kind == window.Scroll and self.Screen == MenuSettings and event.ScrollY != 0.0
 		{
 			direction:int64 = 1; if event.ScrollY > 0.0 { direction = -1 }; self.moveSelection(direction); ret ActionNone,true
@@ -64,11 +72,11 @@ class Menu
 		if event.Kind == window.MouseMoved or event.Kind == window.MouseDown
 		{
 			x = event.X * 320.0; y = event.Y * 320.0
-			if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare
+			if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare or self.Screen == MenuConfirm
 			{
 				if event.Kind != window.MouseDown or event.Code != 0 or y < 104.0 or y >= 120.0 { ret ActionNone, false }
 				if x >= 38.0 and x < 158.0 { ret self.confirmGame(), true }
-				if x >= 174.0 and x < 310.0 { self.cancelConfirm(); ret ActionNone, true }; ret ActionNone, false
+				if x >= 174.0 and x < 310.0 { ret self.cancelConfirm(), true }; ret ActionNone, false
 			}
 			top:float64 = 64.0; left:float64 = 65.0
 			if self.Screen == MenuSettings { top = 50.0; left = 8.0 }
@@ -82,14 +90,14 @@ class Menu
 		}
 		if event.Kind != window.KeyDown { ret ActionNone, false }
 		key = event.Code
-		if event.Repeat and (key == 36 or key == 76) { ret ActionNone,false }
-		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare
+		if event.Repeat and (key == 16 or key == 36 or key == 76) { ret ActionNone,false }
+		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare or self.Screen == MenuConfirm
 		{
 			if key == 16 or key == 36 or key == 76
 			{
 				ret self.confirmGame(), true
 			}
-			if key == 45 or key == 53 { self.cancelConfirm(); ret ActionNone, true }; ret ActionNone, false
+			if key == 45 or key == 53 { ret self.cancelConfirm(), true }; ret ActionNone, false
 		}
 		if key == 53
 		{
@@ -120,13 +128,33 @@ class Menu
 	}
 	fn confirmGame() int64
 	{
+		if self.Screen == MenuConfirm { ret self.ConfirmAction }
 		if self.Screen == MenuQuit { ret ActionQuit }
 		if self.Screen == MenuNightmare { self.Skill = 5; ret ActionNewGame }
 		self.beginGame(); ret ActionNone
 	}
-	fn cancelConfirm()
+	fn cancelConfirm() int64
 	{
-		if self.Screen == MenuNightmare { self.Screen = MenuSkill; self.Selected = 4; ret }; self.Open()
+		if self.Screen == MenuNightmare { self.Screen = MenuSkill; self.Selected = 4; ret ActionNone }
+		if self.Screen == MenuConfirm { self.Screen = self.returnScreen; self.Selected = self.returnSelected; if self.Screen == MenuClosed and self.HasGame { ret ActionResume }; ret ActionNone }; self.Open(); ret ActionNone
+	}
+	fn Confirm(action:int64, text:string)
+	{
+		if self.Screen != MenuConfirm { self.returnScreen = self.Screen; self.returnSelected = self.Selected }
+		self.ConfirmAction = action; self.ConfirmText = text; self.Screen = MenuConfirm
+	}
+	fn Help(pages:[]string)
+	{
+		self.helpScreen = self.Screen; self.helpSelected = self.Selected; self.HelpPages = pages; self.HelpPage = 0; self.Screen = MenuHelp
+	}
+	fn helpEvent(event:window.Event) int64,bool
+	{
+		if event.Repeat { ret ActionNone,false }
+		back = event.Kind == window.KeyDown and (event.Code == 53 or event.Code == 51)
+		advance = (event.Kind == window.KeyDown and (event.Code == 36 or event.Code == 76 or event.Code == 49 or event.Code == 124)) or (event.Kind == window.MouseDown and event.Code == 0)
+		if event.Kind == window.KeyDown and event.Code == 123 and self.HelpPage > 0 { self.HelpPage -= 1; ret ActionNone,true }
+		if !back and !advance { ret ActionNone,false }; if advance { self.HelpPage += 1 }
+		if back or self.HelpPage >= len(self.HelpPages) { self.Screen = self.helpScreen; self.Selected = self.helpSelected; if self.Screen == MenuClosed and self.HasGame { ret ActionResume,true } }; ret ActionNone,true
 	}
 	fn drawGameChoices(resources:engine.Resources) error
 	{
@@ -188,6 +216,10 @@ class Menu
 	}
 	fn Draw(background:engine.Framebuffer, resources:engine.Resources) error
 	{
+		if self.Screen == MenuHelp
+		{
+			if len(self.HelpPages) == 0 { ret error("help screen has no page") }; patch,e = resources.Patch(self.HelpPages[self.HelpPage]); if e != nil { ret e }; self.Frame.Clear(0); self.Frame.FitPatch(patch); ret nil
+		}
 		for i = 0; i < 64000; i += 1
 		{
 			pixel = background.Pixels[i]
@@ -195,9 +227,10 @@ class Menu
 			if shade != 0 { pixel = resources.Colormap[shade * 256 + int(pixel)] }; self.Frame.Pixels[i] = pixel
 		}
 		if self.Screen == MenuEpisode or self.Screen == MenuSkill { ret self.drawGameChoices(resources) }
-		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare
+		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare or self.Screen == MenuConfirm
 		{
 			text = "QUIT DOOM?"; if self.Screen == MenuRestart { text = "START A NEW GAME?" }
+			if self.Screen == MenuConfirm { text = self.ConfirmText }
 			if self.Screen == MenuNightmare
 			{
 				text = "START NIGHTMARE?"

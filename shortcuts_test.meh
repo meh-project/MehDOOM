@@ -1,0 +1,60 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@impl objc windowOpen "window/window.m"
+
+fn shortcutKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+fn shortcutFrame() Event { event = new Event; event.Kind = Frame; event.Delta = 0.2; ret event }
+fn shortcutRoom(t:test.Tester) app.Preview
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret nil }; e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret nil }; ret preview
+}
+
+fn testExplicitPause(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }
+	changed,e = preview.Handle(shortcutKey(13)); changed,e = preview.Handle(shortcutFrame()); time = preview.session.Time
+	changed,e = preview.Handle(shortcutKey(35)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.paused and !preview.WantsCapture() and !preview.AudioActive() and preview.Menu.Screen == app.MenuClosed,"P pauses the world and music and releases capture without opening a menu")
+	changed,e = preview.Handle(shortcutFrame()); t.expect(e == nil and preview.session.Time == time and preview.input.Read().Forward == 0,"paused frames drop held controls and do not simulate")
+	repeat = shortcutKey(35); repeat.Repeat = true; changed,e = preview.Handle(repeat); t.expect(preview.paused,"key repeat cannot toggle pause repeatedly")
+	changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutFrame()); changed,e = preview.Handle(shortcutKey(53))
+	t.expect(e == nil and preview.paused and !preview.WantsCapture() and preview.session.Time == time,"menus can open and close while preserving explicit pause")
+	activation = new Event; activation.Kind = Activation; activation.Code = 0; changed,e = preview.Handle(activation); activation.Code = 1; changed,e = preview.Handle(activation)
+	t.expect(preview.paused and !preview.AudioActive(),"focus return preserves explicit pause")
+	changed,e = preview.Handle(shortcutKey(113)); t.expect(e == nil and !preview.paused and preview.WantsCapture() and preview.AudioActive(),"F15/Pause resumes the same world with capture and music")
+	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame); t.expect(e == nil and preview.session.Time == time + 1,"resuming discards paused elapsed time")
+}
+
+fn testHelpAndFunctionKeys(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }; time = preview.session.Time
+	changed,e = preview.Handle(shortcutKey(122)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.Menu.Screen == app.MenuHelp and preview.Menu.HelpPages[0] == "HELP1" and !preview.WantsCapture() and preview.AudioActive(),"F1 opens Ultimate DOOM's original help artwork and releases capture while retaining music")
+	t.expect(preview.Frame.Pixels[0] == 0,"help artwork margins are cleared rather than retaining old menu pixels")
+	changed,e = preview.Handle(shortcutFrame()); t.expect(e == nil and preview.session.Time == time,"help screens freeze the world")
+	changed,e = preview.Handle(shortcutKey(36)); t.expect(e == nil and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"finishing help returns to gameplay")
+	preview.game.Episodes = 3; changed,e = preview.Handle(shortcutKey(122)); t.expect(e == nil and len(preview.Menu.HelpPages) == 2 and preview.Menu.HelpPages[0] == "HELP2","registered DOOM starts its two-page help sequence")
+	changed,e = preview.Handle(shortcutKey(36)); t.expect(e == nil and preview.Menu.HelpPage == 1,"Enter advances the help page")
+	changed,e = preview.Handle(shortcutKey(123)); t.expect(e == nil and preview.Menu.HelpPage == 0,"Left returns to the previous help page")
+	changed,e = preview.Handle(shortcutKey(53)); preview.game.Commercial = true; changed,e = preview.Handle(shortcutKey(122)); t.expect(e == nil and preview.Menu.HelpPages[0] == "HELP","DOOM II uses its commercial help artwork")
+	changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(118)); t.expect(e == nil and preview.Menu.Screen == app.MenuSettings and preview.Menu.Selected == 6,"F4 opens sound and music volume controls")
+	changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(109)); t.expect(e == nil and preview.Menu.Screen == app.MenuQuit,"F10 opens quit confirmation")
+	changed,e = preview.Handle(shortcutKey(45)); t.expect(e == nil and !preview.QuitRequested,"cancelling F10 keeps the application open")
+}
+
+fn testEndGameConfirmation(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }; original = preview.session
+	changed,e = preview.Handle(shortcutKey(98)); t.expect(e == nil and preview.Menu.Screen == app.MenuConfirm and !preview.WantsCapture(),"F7 asks before ending the current game")
+	changed,e = preview.Handle(shortcutKey(98))
+	changed,e = preview.Handle(shortcutKey(122)); changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(45))
+	t.expect(e == nil and preview.Menu.Screen == app.MenuClosed and preview.session == original and preview.WantsCapture(),"help and cancelling confirmation preserve the running session and return to gameplay")
+	changed,e = preview.Handle(shortcutKey(98)); changed,e = preview.Handle(shortcutKey(16)); if e != nil { t.fail(e.str()); ret }
+	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and !preview.WantsCapture() and !preview.paused,"confirming end game returns to the title with the pointer restored")
+	time = preview.session.Time; changed,e = preview.Handle(shortcutFrame()); t.expect(e == nil and preview.session.Time == time,"title does not continue simulating the abandoned game")
+	changed,e = preview.Handle(shortcutKey(98)); t.expect(e == nil and preview.Menu.Screen == app.MenuClosed,"end-game shortcut outside a game leaves the title intact")
+}

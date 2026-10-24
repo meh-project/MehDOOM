@@ -37,6 +37,7 @@ class Preview
 	fps:int64
 	wipe:engine.Melt; wipeRandom:engine.Random
 	presentedFrame:engine.Framebuffer; presentedKey:string; hasPresented:bool; levelRevision:int64
+	paused:bool; quickSlot:int64
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
@@ -50,6 +51,7 @@ class Preview
 		self.mapControls = new MapControls
 		self.Sounds = new([]engine.SoundEvent)
 		self.wipeRandom = new engine.Random; self.presentedFrame = new engine.Framebuffer
+		self.quickSlot = -1
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
@@ -72,10 +74,10 @@ class Preview
 		if self.intermission != nil { if self.game.Commercial { ret "DM2INT" }; ret "INTER" }
 		ret engine.MusicName(self.game,self.current,self.Menu.HasGame)
 	}
-	fn AudioActive() bool { ret self.active }
+	fn AudioActive() bool { ret self.active and !self.paused }
 	fn TakeSounds() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; append(self.Sounds,event) }
-	fn WantsCapture() bool { ret self.captured and self.active and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
+	fn WantsCapture() bool { ret self.captured and self.active and !self.paused and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
 
 	fn Handle(event:window.Event) bool, error
 	{
@@ -88,15 +90,7 @@ class Preview
 		if event.Kind == window.Frame { ret self.frame(event) }
 		if !self.active { ret false, nil }
 		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.session.Gear.Health > 0 and self.intermission == nil and self.finale == nil
-		if event.Kind == window.KeyDown and !event.Repeat and (event.Code == 120 or event.Code == 99)
-		{
-			self.Menu.Selected = 0; self.Menu.Screen = MenuLoad
-			if event.Code == 120
-			{
-				if !self.Menu.CanSave { self.Menu.Open(); self.Menu.Status = "CANNOT SAVE NOW"; self.releaseInput(); ret self.redraw() }; self.Menu.Screen = MenuSave
-			}
-			ret self.menuAction(ActionStorage)
-		}
+		consumed,shortcutChanged,shortcutError = self.shortcut(event); if consumed { ret shortcutChanged,shortcutError }
 		if self.Menu.Screen != MenuClosed
 		{
 			action, changed = self.Menu.Handle(event)
@@ -106,7 +100,7 @@ class Preview
 		{
 			self.Menu.Open(); self.releaseInput(); self.menuSound("SWTCHN"); ret self.redraw()
 		}
-		if self.wipe != nil { ret false,nil }
+		if self.wipe != nil or self.paused { ret false,nil }
 		if !self.Menu.HasGame
 		{
 			if event.Kind == window.KeyDown or event.Kind == window.MouseDown { self.Menu.Open(); ret self.redraw() }
@@ -168,6 +162,7 @@ class Preview
 			if self.Menu.Animate(event.Delta) { ret self.redraw() }; ret false, nil
 		}
 		if !self.Menu.HasGame { ret false, nil }
+		if self.paused { self.clock.Reset(); ret false,nil }
 		ticks = self.clock.Advance(event.Delta); changed = false
 		if self.finale != nil
 		{
@@ -205,10 +200,15 @@ class Preview
 			if self.Store == nil { self.Menu.Status = "SAVE DIRECTORY UNAVAILABLE" } else { self.Menu.Slots = self.Store.Labels() }; ret self.redraw()
 		}
 		if action == ActionSave or action == ActionLoad { ret self.storageAction(action) }
+		if action == ActionQuickSave or action == ActionQuickLoad { ret self.quickAction(action) }
+		if action == ActionEndGame
+		{
+			self.wipe = nil; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.releaseInput(); ret self.redraw()
+		}
 		if action == ActionQuit { self.QuitRequested = true; self.releaseInput(); ret true, nil }
 		if action == ActionNewGame
 		{
-			self.wipe = nil
+			self.wipe = nil; self.paused = false
 			self.AudioReset = true
 			self.secretVisited = false
 			level = self.initial.CopyWorld(); e:error
@@ -218,7 +218,7 @@ class Preview
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
-			self.Menu.Screen = MenuClosed; self.clearInput(); self.captured = self.intermission == nil and self.finale == nil; self.captureRequested = self.captured
+			self.Menu.Screen = MenuClosed; self.clearInput(); self.captured = !self.paused and self.intermission == nil and self.finale == nil; self.captureRequested = self.captured
 			self.fpsElapsed = 0.0; self.presented = 0
 		}
 		if action == ActionSetting
@@ -322,6 +322,11 @@ class Preview
 			}
 			e = drawHUD(base,self.resources,self.session.Gear); if e != nil { ret false,e }
 			e = DrawText(base, self.resources, self.session.Message, 0, 0); if e != nil { ret false, e }
+			if self.paused
+			{
+				if self.resources.HasLump("M_PAUSE") { patch,e = self.resources.Patch("M_PAUSE"); if e != nil { ret false,e }; base.DrawPatch(patch,(320 - patch.Width) / 2,4) }
+				else { e = DrawText(base,self.resources,"PAUSED",130,4); if e != nil { ret false,e } }
+			}
 		}
 		if self.Menu.Screen != MenuClosed
 		{
@@ -333,7 +338,7 @@ class Preview
 			if self.Menu.HasGame and self.intermission == nil and self.finale == nil
 			{
 				if self.Settings.ShowFPS { e = DrawText(base, self.resources, self.fps.str() + " FPS", 260, 0); if e != nil { ret false, e } }
-				if !self.captured { e = DrawText(base, self.resources, "CLICK TO LOOK AROUND", 70, 188); if e != nil { ret false, e } }
+				if !self.captured and !self.paused { e = DrawText(base, self.resources, "CLICK TO LOOK AROUND", 70, 188); if e != nil { ret false, e } }
 			}
 		}
 		if self.wipe != nil { ret self.showWipe() }; ret true, nil

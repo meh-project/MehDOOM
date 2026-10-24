@@ -115,6 +115,15 @@ fn testTitlePresentation(t:test.Tester)
 		if e != nil { t.fail(e.str()) }
 		else { t.expect(!binary.Equal(before, preview.Frame.Pixels), "horizontal and vertical mouse look update the presented view") }
 	}
+	if e == nil
+	{
+		for key = [35,35,122,53,118,53,53,98,45]
+		{
+			event = new Event; event.Kind = KeyDown; event.Code = uint64(key); changed,e = preview.Handle(event)
+			if e == nil { e = preview.Draw(canvas,texture) }; if e == nil { e = NativeIndexedFrame(application.handle,preview.Frame.RGBA) }; if e != nil { break }
+		}
+		if e != nil { t.fail(e.str()) } else { t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"pause, help, volume and end-game confirmations present correctly and return to gameplay") }
+	}
 	if texture != nil { texture.Close() }
 	application.Close()
 }

@@ -66,3 +66,33 @@ fn testIWADSaveMenu(t:test.Tester)
 	t.expect(e == nil and preview.session == old and preview.Menu.Screen == app.MenuLoad and preview.Menu.Status == "LOAD FAILED - SEE TERMINAL","failed loading keeps the current game and shows a recoverable menu error")
 	cleanSaves(preview.Store)
 }
+
+fn testIWADQuickSlots(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for quicksave/load checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
+	changed,e = preview.Handle(saveKey(101)); t.expect(e == nil and preview.Menu.Status == "CHOOSE A QUICKSAVE SLOT FIRST","F9 explains that no quicksave slot has been selected")
+	e = preview.StartLaunch(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
+	changed,e = preview.Handle(saveKey(97)); t.expect(e == nil and preview.Menu.Screen == app.MenuSave and preview.quickSlot == -2,"first F6 opens the slot picker")
+	preview.Menu.Selected = 2; changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	file,e = preview.Store.path(2); before,e = os.ReadfileBytes(file); t.expect(e == nil and preview.quickSlot == 2 and preview.WantsCapture(),"successful first save remembers its selected quicksave slot")
+	preview.session.Gear.Ammo[1] = 0; changed,e = preview.Handle(saveKey(97)); t.expect(e == nil and preview.Menu.Screen == app.MenuConfirm and preview.Menu.ConfirmAction == app.ActionQuickSave,"later F6 asks before replacing the selected slot")
+	changed,e = preview.Handle(saveKey(45)); after,e = os.ReadfileBytes(file); t.expect(e == nil and binary.Equal(before,after) and preview.WantsCapture(),"declining quicksave preserves the slot byte-for-byte and resumes gameplay")
+	changed,e = preview.Handle(saveKey(97)); repeated = saveKey(16); repeated.Repeat = true; changed,e = preview.Handle(repeated); t.expect(preview.Menu.Screen == app.MenuConfirm,"held Y cannot accidentally accept quicksave confirmation")
+	changed,e = preview.Handle(saveKey(16)); preview.session.Gear.Ammo[1] = 9; changed,e = preview.Handle(saveKey(101)); t.expect(preview.Menu.Screen == app.MenuConfirm and preview.Menu.ConfirmAction == app.ActionQuickLoad,"F9 asks before discarding the running session")
+	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	t.expect(preview.session.Gear.Ammo[1] == 0 and preview.session.Gear.Weapons[3] == 1 and preview.WantsCapture(),"confirmed quickload restores the selected slot")
+	changed,e = preview.Handle(saveKey(35)); changed,e = preview.Handle(saveKey(97)); changed,e = preview.Handle(saveKey(16)); t.expect(e == nil and preview.paused and !preview.WantsCapture() and !preview.AudioActive(),"quicksaving an explicitly paused game preserves pause")
+	changed,e = preview.Handle(saveKey(101)); changed,e = preview.Handle(saveKey(16)); t.expect(e == nil and !preview.paused and preview.WantsCapture() and preview.AudioActive(),"loading starts the saved world unpaused")
+	changed,e = preview.Handle(saveKey(98)); changed,e = preview.Handle(saveKey(16)); changed,e = preview.Handle(saveKey(101)); changed,e = preview.Handle(saveKey(16))
+	t.expect(e == nil and preview.Menu.HasGame and preview.WantsCapture() and preview.quickSlot == 2,"quickload remains available from the title after ending a game")
+	before,e = os.ReadfileBytes(file); original = preview.session; preview.session.Gear.Ammo[1] = 5
+	changed,e = preview.Handle(saveKey(97)); permissionError = os.Chmod(directory,0o500); if permissionError != nil { cleanSaves(preview.Store); t.fail(permissionError.str()); ret }
+	changed,e = preview.Handle(saveKey(16)); _ = os.Chmod(directory,0o700); after,readError = os.ReadfileBytes(file)
+	t.expect(e == nil and readError == nil and binary.Equal(before,after) and preview.session == original and preview.Menu.Status == "SAVE FAILED - SEE TERMINAL","failed quicksave reports a recoverable error and preserves the existing save and session")
+	e = os.Writefile(file,"broken"); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; changed,e = preview.Handle(saveKey(101)); changed,e = preview.Handle(saveKey(16))
+	t.expect(e == nil and preview.session == original and preview.Menu.Screen == app.MenuLoad and preview.Menu.Status == "LOAD FAILED - SEE TERMINAL","failed quickload retains the current game and exposes the slot menu for recovery")
+	cleanSaves(preview.Store)
+}

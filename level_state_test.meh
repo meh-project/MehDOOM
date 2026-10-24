@@ -22,10 +22,10 @@ fn testLevelRandomContinuation(t:test.Tester)
 fn testLevelInventoryCleanup(t:test.Tester)
 {
 	g = new engine.Inventory; g.Health = 73; g.Armor = 151; g.ArmorType = 2; g.Weapons[3] = 1; g.Weapon = 2; g.PendingWeapon = 3; g.Ammo[1] = 17
-	g.Backpack = true; g.MaxAmmo[0] = 400; g.Keys[0] = 1; g.Berserk = true; g.Invulnerable = 50; g.Invisible = 40; g.Infrared = 30; g.Suit = 20; g.Map = true; g.Bonus = 6; g.Damage = 10; g.Kills = 8; g.Items = 3; g.Secrets = 1
+	g.Backpack = true; g.MaxAmmo[0] = 400; g.Keys[0] = 1; g.Strength = 1; g.Invulnerable = 50; g.Invisible = 40; g.Infrared = 30; g.Suit = 20; g.Map = true; g.Bonus = 6; g.Damage = 10; g.Kills = 8; g.Items = 3; g.Secrets = 1
 	g.NextLevel()
 	t.expect(g.Health == 73 and g.Armor == 151 and g.ArmorType == 2 and g.Weapons[3] == 1 and g.Ammo[1] == 17 and g.Backpack and g.MaxAmmo[0] == 400,"level changes retain health, armour, owned weapons, ammunition and backpack capacity")
-	t.expect(!g.Berserk and g.Invulnerable == 0 and g.Invisible == 0 and g.Infrared == 0 and g.Suit == 0 and !g.Map and !g.HasKey(0),"level changes clear every temporary power-up and key, including berserk")
+	t.expect(g.Strength == 0 and g.Invulnerable == 0 and g.Invisible == 0 and g.Infrared == 0 and g.Suit == 0 and !g.Map and !g.HasKey(0),"level changes clear every temporary power-up and key, including berserk")
 	t.expect(g.Weapon == 2 and g.PendingWeapon == 0 and g.Bonus == 0 and g.Damage == 0 and g.Kills == 0 and g.Items == 0 and g.Secrets == 0,"level changes keep the current weapon while clearing pending switching, flashes and level statistics")
 }
 
@@ -38,10 +38,10 @@ fn testIWADLevelStateFlow(t:test.Tester)
 	first = "E1M1"; next = "E1M2"; if game.Commercial { first = "MAP01"; next = "MAP02" }; level,e = resources.LoadLevel(first); if e != nil { t.fail(e.str()); ret }
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }
 	nextLevel,e = resources.LoadLevel(next); if e != nil { t.fail(e.str()); ret }; zero = new engine.Session(nextLevel,new engine.Tables); zero.ConfigureGame(3,game.Commercial); draws,ignored = zero.random.State()
-	old = preview.session; _ = old.random.Restore(137,83); old.Gear.Berserk = true; old.Gear.Weapons[3] = 1; old.Gear.PendingWeapon = 3; old.Gear.Ammo[1] = 17
+	old = preview.session; _ = old.random.Restore(137,83); old.Gear.Strength = 1; old.Gear.Weapons[3] = 1; old.Gear.PendingWeapon = 3; old.Gear.Ammo[1] = 17
 	changed,e = preview.enterLevel(next); if e != nil { t.fail(e.str()); ret }; play,misc = preview.session.random.State()
 	t.expect(preview.current == next and play == (137 + draws) % 256 and misc == 83,"campaign progression seeds the next IWAD map from the preceding level's streams")
-	t.expect(!preview.session.Gear.Berserk and preview.session.Gear.PendingWeapon == 0 and preview.session.Gear.Ammo[1] == 17 and preview.session.Gear.Weapons[3] == 1,"campaign progression clears temporary powers and pending switching while preserving equipment")
+	t.expect(preview.session.Gear.Strength == 0 and preview.session.Gear.PendingWeapon == 0 and preview.session.Gear.Ammo[1] == 17 and preview.session.Gear.Weapons[3] == 1,"campaign progression clears temporary powers and pending switching while preserving equipment")
 	_ = preview.session.random.Restore(173,21); preview.session.damagePlayer(1000,0); seed,ignored = preview.session.random.State(); changed,e = preview.Handle(levelKey(36)); if e != nil { t.fail(e.str()); ret }; play,misc = preview.session.random.State()
 	t.expect(play == (seed + draws) % 256 and misc == 21 and preview.session.Time == 0 and preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50,"death restart retains random progression while resetting time and inventory")
 	preview.session.damagePlayer(1000,0); changed,e = preview.enterLevel(first); if e != nil { t.fail(e.str()); ret }

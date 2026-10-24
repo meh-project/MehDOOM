@@ -2,7 +2,7 @@
 @inc checksum
 
 const MaxSaveBytes:int64 = 16 * 1024 * 1024
-const SaveVersion:int64 = 6
+const SaveVersion:int64 = 7
 
 // Saves use explicit little-endian integers, bounded strings and a CRC. Native
 // pointers and compiler object layouts never enter the format.

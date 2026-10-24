@@ -13,7 +13,7 @@ fn restoreFixture(data:[]byte, level:engine.Map) engine.SavedGame,error
 fn testSaveContinuation(t:test.Tester)
 {
 	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; original = level.CopyWorld()
-	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); s.Gear.Invulnerable = 10000
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); s.Gear.Invulnerable = 10000; s.Gear.Strength = 127
 	_ = s.startDoor(1,0,2 * engine.FracUnit)
 	floor = new engine.FloorMotion; floor.Sector = 0; floor.Kind = engine.MotionPerpetual; floor.Speed = engine.FracUnit; floor.Direction = 1; floor.Low = 0; floor.High = 16 * engine.FracUnit; floor.Wait = 10; s.addFloor(floor)
 	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,128 * engine.FracUnit,0); a.Target = -1; a.Alert = true; a.Heard = true

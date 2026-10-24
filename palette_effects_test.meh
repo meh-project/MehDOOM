@@ -1,0 +1,73 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc strings
+@inc os
+@inc binary
+@inc checksum
+
+fn testPaletteReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_PALETTE_REFERENCE"); if !ok { t.skip("run bash tools/check-palette-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 6552 { t.fail("incomplete palette reference samples"); ret }; gear = new engine.Inventory; row:int64 = 0
+	for strength = [0,1,63,64,255,256,511,512,703,704,767,768,900]
+	{
+		for damage = [0,1,7,8,9,55,56,64,100]
+		{
+			for bonus = [0,1,7,8,9,16,24,100]
+			{
+				for suit = [0,7,8,120,128,129,1000]
+				{
+					gear.Strength = strength; gear.Damage = damage; gear.Bonus = bonus; gear.Suit = suit
+					expected,_ = parseInt(rows[row]); if gear.Palette() != expected { t.fail("palette differs from pinned C at row " + row.str()); ret }; row += 1
+				}
+			}
+		}
+	}
+	t.expect(true,"6552 palette combinations match pinned C, including fade boundaries and competing effects")
+}
+
+fn testBerserkPickupAndFade(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Health = 25
+	pack = s.spawnActor(s.Catalog.Numbers[2023] - 1,s.Player.X,s.Player.Y,0); _ = s.Tick(new engine.TicInput)
+	t.expect(pack.Removed and s.Gear.Health == 100 and s.Gear.Strength == 1 and s.Gear.PendingWeapon == 1,"berserk heals, selects fists and begins its timer on the pickup tick")
+	t.expect(s.Gear.Palette() == 3,"berserk red tint takes precedence over the pickup flash")
+	for tick = 0; tick < 800; tick += 1 { _ = s.Gear.Tick() }
+	t.expect(s.Gear.Strength == 801 and s.Gear.Palette() == 0,"the red tint fades completely without expiring berserk strength")
+	// Compare identical punch rolls before and after the visual fade.
+	for strength = [0,801]
+	{
+		level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Strength = strength
+		enemy = s.spawnActor(s.Catalog.TypeNames["MT_BRUISER"],48 * engine.FracUnit,0,0); enemy.Health = 10000; _ = s.random.Restore(0,0)
+		s.fireHitscan("A_Punch"); dealt = 10000 - enemy.Health
+		if strength == 0 { t.expect(dealt == 20,"controlled ordinary punch uses the expected damage roll") }
+		else { t.expect(dealt == 200,"berserk punch retains tenfold damage after its red tint fades") }
+	}
+}
+
+fn paletteLoad(data:[]byte, level:engine.Map) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,level.CopyWorld())
+}
+
+fn testBerserkSaveMigration(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); s.Gear.Strength = 511
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	loaded,e = paletteLoad(data,level); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 300; i += 1
+	{
+		_ = s.Gear.Tick(); _ = loaded.Session.Gear.Tick()
+		if s.Gear.Palette() != loaded.Session.Gear.Palette() or s.Gear.Strength != loaded.Session.Gear.Strength { t.fail("berserk palette diverged after loading"); ret }
+	}
+	t.expect(true,"saved berserk tint continues through its fade without restarting")
+	for strength = [0,1]
+	{
+		s.Gear.Strength = strength; legacy,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; legacy[8] = 6
+		_ = binary.PutU32LE(legacy,len(legacy) - 4,int64(checksum.CalcCRC32(legacy[0:len(legacy) - 4])))
+		loaded,e = paletteLoad(legacy,level); if e != nil { t.fail(e.str()); ret }; expected:int64 = 0; if strength != 0 { expected = 768 }
+		t.expect(loaded.Session.Gear.Strength == expected and loaded.Session.Gear.Palette() == 0,"version-six saves retain their berserk power without introducing a fresh red tint")
+	}
+}

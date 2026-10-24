@@ -8,7 +8,8 @@ class Inventory
 	Health:int64; Armor:int64; ArmorType:int64
 	Ammo:[]int64; MaxAmmo:[]int64; Weapons:[]byte; Keys:[]byte
 	Weapon:int64; PendingWeapon:int64; Backpack:bool
-	Invulnerable:int64; Invisible:int64; Suit:int64; Infrared:int64; Berserk:bool; Map:bool
+	Invulnerable:int64; Invisible:int64; Suit:int64; Infrared:int64; Map:bool
+	Strength:int64 // Berserk counts upwards: its tint fades, but punch strength persists.
 	Bonus:int64; Damage:int64; Kills:int64; Items:int64; Secrets:int64
 	fn init()
 	{
@@ -25,12 +26,13 @@ class Inventory
 	fn NextLevel()
 	{
 		self.Keys = bytes(6); self.Invulnerable = 0; self.Invisible = 0; self.Suit = 0; self.Infrared = 0; self.Map = false
-		self.Berserk = false; self.PendingWeapon = 0
+		self.Strength = 0; self.PendingWeapon = 0
 		self.Bonus = 0; self.Damage = 0; self.Kills = 0; self.Items = 0; self.Secrets = 0
 	}
 	fn Tick() bool
 	{
 		dirty = self.Invulnerable > 0 or self.Invisible > 0 or self.Suit > 0 or self.Infrared > 0 or self.Bonus > 0 or self.Damage > 0
+		if self.Strength != 0 { dirty = self.Strength <= 768 or dirty; self.Strength = Fixed(self.Strength + 1) }
 		if self.Invulnerable > 0 { self.Invulnerable -= 1 }; if self.Invisible > 0 { self.Invisible -= 1 }
 		if self.Suit > 0 { self.Suit -= 1 }; if self.Infrared > 0 { self.Infrared -= 1 }
 		if self.Bonus > 0 { self.Bonus -= 1 }; if self.Damage > 0 { self.Damage -= 1 }
@@ -94,7 +96,7 @@ extend class Session
 			amounts = [10,4,20,1]; for i = 0; i < 4; i += 1 { _ = gear.GiveAmmo(i,amounts[i],self.Skill) }; accepted = true; message = "PICKED UP A BACKPACK"
 		}
 		if number == 2022 { gear.Invulnerable = 30 * 35; accepted = true; message = "INVULNERABILITY"; sound = "GETPOW" }
-		if number == 2023 { gear.Berserk = true; if gear.Health < 100 { gear.Health = 100 }; gear.PendingWeapon = 1; accepted = true; message = "BERSERK"; sound = "GETPOW" }
+		if number == 2023 { gear.Strength = 1; if gear.Health < 100 { gear.Health = 100 }; gear.PendingWeapon = 1; accepted = true; message = "BERSERK"; sound = "GETPOW" }
 		if number == 2024 { gear.Invisible = 60 * 35; accepted = true; message = "PARTIAL INVISIBILITY"; sound = "GETPOW" }
 		if number == 2025 { gear.Suit = 60 * 35; accepted = true; message = "RADIATION SHIELDING SUIT"; sound = "GETPOW" }
 		if number == 2026 { if gear.Map { ret false }; gear.Map = true; accepted = true; message = "COMPUTER AREA MAP"; sound = "GETPOW" }

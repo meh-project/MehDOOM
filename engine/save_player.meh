@@ -8,7 +8,7 @@ extend class Session
 		w.Values([p.X,p.Y,p.Z,p.Angle,p.Pitch,p.MomX,p.MomY,p.MomZ,p.Floor,p.Ceiling,p.ViewZ,p.ViewHeight,p.ViewDelta,p.Reaction,p.turnHeld]); w.Bool(p.UseDown)
 		g = self.Gear; w.Values([g.Health,g.Armor,g.ArmorType,g.Weapon,g.PendingWeapon])
 		w.Values(g.Ammo); w.Values(g.MaxAmmo); for b = g.Weapons { w.Int(int(b)) }; for b = g.Keys { w.Int(int(b)) }
-		w.Bool(g.Backpack); w.Bool(g.Berserk); w.Bool(g.Map)
+		w.Bool(g.Backpack); w.Int(g.Strength); w.Bool(g.Map)
 		w.Values([g.Invulnerable,g.Invisible,g.Suit,g.Infrared,g.Bonus,g.Damage,g.Kills,g.Items,g.Secrets])
 		w.Values([self.WeaponState,self.WeaponTics,self.WeaponY,self.FlashState,self.FlashTics,self.ExtraLight,self.refire])
 		w.Bool(self.firing); w.Bool(self.attackHeld)
@@ -24,7 +24,10 @@ extend class Session
 		for i = 0; i < 4; i += 1 { g.Ammo[i] = r.Range(0,600) }; for i = 0; i < 4; i += 1 { g.MaxAmmo[i] = r.Range(1,600); if g.Ammo[i] > g.MaxAmmo[i] { r.Reject("ammunition exceeds capacity") } }
 		for i = 0; i < 10; i += 1 { g.Weapons[i] = byte(r.Range(0,1)) }; for i = 0; i < 6; i += 1 { g.Keys[i] = byte(r.Range(0,1)) }
 		if g.Weapons[g.Weapon] == 0 { r.Reject("selected weapon is not owned") }
-		g.Backpack = r.Bool(); g.Berserk = r.Bool(); g.Map = r.Bool()
+		g.Backpack = r.Bool()
+		if r.Version >= 7 { g.Strength = r.Int() }
+		else if r.Bool() { g.Strength = 768 } // Older saves retained strength without a tint timer.
+		g.Map = r.Bool()
 		g.Invulnerable = r.Range(0,2147483647); g.Invisible = r.Range(0,2147483647); g.Suit = r.Range(0,2147483647); g.Infrared = r.Range(0,2147483647)
 		g.Bonus = r.Range(0,100); g.Damage = r.Range(0,100); g.Kills = r.Range(0,2147483647); g.Items = r.Range(0,2147483647); g.Secrets = r.Range(0,2147483647)
 		last = len(self.Catalog.States) - 1

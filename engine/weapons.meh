@@ -129,7 +129,7 @@ extend class Session
 		landed:int64 = 0
 		for pellet = 0; pellet < count; pellet += 1
 		{
-			damage = 5 * (self.random.Play() % 3 + 1); if melee { damage = 2 * (self.random.Play() % 10 + 1); if action == "A_Punch" and gear.Berserk { damage *= 10 } }
+			damage = 5 * (self.random.Play() % 3 + 1); if melee { damage = 2 * (self.random.Play() % 10 + 1); if action == "A_Punch" and gear.Strength != 0 { damage *= 10 } }
 			angle = p.Angle; if count > 1 or self.refire > 0 or melee { angle = Angle(angle + (self.random.Sub() << spread)) }
 			slope = hit.Slope; if count == 20 { slope += self.random.Sub() << 5 }
 			target = self.lineAttack(p.X,p.Y,p.Z + 32 * FracUnit,angle,range,slope,damage,-1); if target != 0 { landed = target }

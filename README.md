@@ -67,6 +67,10 @@ colormaps. Partial invisibility shares the spectre fuzz renderer (checked agains
 180 pinned C columns); invulnerability leaves the sky unchanged, while infrared
 uses the original almost-fullbright map. Power-up expiry uses the original blink
 thresholds and precedence.
+Damage, pickup, radiation and fading berserk palette effects follow the original
+selection rules, checked against 6,552 pinned C combinations. Berserk retains its
+punch strength after the tint fades; saves preserve the fade counter. Older saves
+retain berserk strength with the tint already faded.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

@@ -1,0 +1,16 @@
+@mod engine
+
+// Palette selection translated from Chocolate Doom 3.1.1 st_stuff.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Inventory
+{
+	fn Palette() int64
+	{
+		damage = self.Damage
+		if self.Strength != 0 { fade = 12 - (self.Strength >> 6); if fade > damage { damage = fade } }
+		if damage != 0 { ret 1 + clamp((damage + 7) >> 3,0,7) }
+		if self.Bonus != 0 { ret 9 + clamp((self.Bonus + 7) >> 3,0,3) }
+		if self.Suit > 128 or (self.Suit & 8) != 0 { ret 13 }; ret 0
+	}
+}

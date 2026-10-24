@@ -34,6 +34,19 @@ fn testMenuNavigation(t:test.Tester)
 	t.expect(action == app.ActionQuit, "pointer confirms quit")
 }
 
+fn testMenuPalette(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	preview,e = new app.Preview(level,resources,new engine.Game); if e != nil { t.fail(e.str()); ret }
+	preview.session.Gear.Damage = 8; t.expect(preview.gamePalette() == 0,"title menus use the normal palette")
+	preview.Menu.HasGame = true; preview.Menu.Screen = app.MenuClosed
+	t.expect(preview.gamePalette() == 2,"the active game applies its damage palette")
+	preview.Menu.Screen = app.MenuMain; t.expect(preview.gamePalette() == 2,"opening a game menu preserves the active palette effect")
+	preview.session.Gear.Damage = 0; preview.session.Gear.Strength = 1
+	t.expect(preview.gamePalette() == 3,"berserk tints the game menu as well as the world")
+	preview.Menu.HasGame = false; t.expect(preview.gamePalette() == 0,"ending a game restores the normal menu palette")
+}
+
 fn testMenuPauseAndRestart(t:test.Tester)
 {
 	level, resources, e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"

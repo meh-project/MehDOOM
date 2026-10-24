@@ -380,14 +380,7 @@ class Preview
 		{
 			palettes,e = engine.GammaPalette(self.resources.Palettes,self.Settings.Gamma); if e != nil { ret e }; self.displayPalettes = palettes; self.displayGamma = self.Settings.Gamma
 		}
-		palette:int64 = 0
-		if self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil
-		{
-			gear = self.session.Gear
-			if gear.Damage > 0 { palette = 1 + gear.Damage / 8; if palette > 8 { palette = 8 } }
-			else if gear.Bonus > 0 { palette = 9 + gear.Bonus / 8; if palette > 12 { palette = 12 } }
-			else if gear.Suit > 4 * 32 or (gear.Suit & 8) != 0 { palette = 13 }
-		}
+		palette = self.gamePalette()
 		if palette >= len(self.resources.Palettes) / 768 { palette = 0 }
 		e = self.Frame.Convert(self.displayPalettes, palette)
 		if e == nil { e = texture.UpdatePixels(self.Frame.RGBA) }
@@ -395,5 +388,10 @@ class Preview
 		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }
 		if e == nil { e = canvas.Present() }
 		if e == nil { self.presented += 1; self.rememberPresentation() }; ret e
+	}
+	fn gamePalette() int64
+	{
+		if self.Menu.HasGame and self.intermission == nil and self.finale == nil { ret self.session.Gear.Palette() }
+		ret 0
 	}
 }

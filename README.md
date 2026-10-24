@@ -70,6 +70,8 @@ Nightmare uses faster demon states and fireballs, immediate initial monster
 reactions and delayed random corpse respawns at their original map positions.
 Occupied respawn points retry later. Spawn points and respawn counters survive
 save/load, including migration of existing MehDOOM saves.
+Revenant missiles keep tracking living targets through occlusion and leave rising
+puff and smoke trails, with bounded turning and deterministic save continuation.
 This is not yet a complete game. Remaining map specials, monster refinements,
 screen transitions, menu completeness and full acceptance checks remain.
 Complete campaign playthroughs are not yet verified.
@@ -197,6 +199,7 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test donut_test.meh
 mehc test teleport_test.meh
 mehc test shoot_specials_test.meh
 mehc test nightmare_test.meh
+mehc test tracer_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh

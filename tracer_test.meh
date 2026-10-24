@@ -1,0 +1,47 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+
+fn tracerRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	s = new engine.Session(level,new engine.Tables); s.Gear.Invulnerable = 10000; ret s
+}
+
+fn testTracerHomingAndTrail(t:test.Tester)
+{
+	s = tracerRoom(t); if s == nil { ret }
+	missile = s.launchMissile("MT_TRACER",128 * engine.FracUnit,128 * engine.FracUnit,48 * engine.FracUnit,0,0,0); missile.Target = -1
+	t.expect(!s.seesTarget(missile),"closed door hides the player from the missile")
+	_ = s.random.Restore(0,0); s.Time = 1; s.homeMissile(missile); play,misc = s.random.State()
+	t.expect(len(s.Actors) == 1 and missile.Angle == 0 and play == 0,"off-cadence tracer action leaves angle, effects and randomness unchanged")
+	x = missile.X - missile.MomX; y = missile.Y - missile.MomY; s.Time = 4; s.homeMissile(missile)
+	t.expect(missile.Angle == engine.Angle(0 - engine.Angle90 * 3 / 16) and missile.MomY < 0,"revenant missile turns towards its living target even behind an occluding door")
+	puff = s.Actors[1]; smoke = s.Actors[2]; play,misc = s.random.State()
+	t.expect(puff.Type == s.Catalog.TypeNames["MT_PUFF"] and puff.MomZ == engine.FracUnit and puff.Tics >= 1 and puff.Tics <= 4,"homing action emits a rising puff with bounded random lifetime")
+	t.expect(smoke.Type == s.Catalog.TypeNames["MT_SMOKE"] and smoke.X == x and smoke.Y == y and smoke.Z == missile.Z and smoke.MomZ == engine.FracUnit,"smoke appears behind the missile using its previous momentum")
+	t.expect(play == 4 and misc == 0,"trail uses the gameplay stream for vertical scatter and both effect lifetimes")
+	s.Gear.Health = 0; angle = missile.Angle; s.Time = 8; s.homeMissile(missile)
+	t.expect(len(s.Actors) == 5 and missile.Angle == angle,"missile continues leaving a trail after its target dies without steering")
+}
+
+fn testTracerTurnWrap(t:test.Tester)
+{
+	s = tracerRoom(t); if s == nil { ret }; s.Player.X = 200 * engine.FracUnit; s.Player.Y = 128 * engine.FracUnit
+	missile = s.launchMissile("MT_TRACER",128 * engine.FracUnit,128 * engine.FracUnit,48 * engine.FracUnit,engine.Angle(0 - engine.Angle90 / 16),0,0); missile.Target = -1
+	desired = s.tables.PointAngle(missile.X,missile.Y,s.Player.X,s.Player.Y); s.homeMissile(missile)
+	t.expect(missile.Angle == desired,"turning across angle zero snaps to a nearby target without overshooting")
+	missile.Angle = engine.Angle(desired - engine.Angle180); s.homeMissile(missile)
+	t.expect(missile.Angle == engine.Angle(desired - engine.Angle180 + engine.Angle90 * 3 / 16),"an exactly opposite target uses the original positive turn tie-break")
+}
+
+fn testTracerSaveContinuation(t:test.Tester)
+{
+	s = tracerRoom(t); if s == nil { ret }; missile = s.launchMissile("MT_TRACER",128 * engine.FracUnit,128 * engine.FracUnit,48 * engine.FracUnit,0,0,0); missile.Target = -1
+	s.homeMissile(missile); map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 100; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"missile steering, trail effects and random progression continue identically after loading")
+}

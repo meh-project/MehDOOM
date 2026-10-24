@@ -19,10 +19,12 @@ class Finale
 	cast:CastShow
 	catalog:engine.ActorCatalog
 	bunnyA:engine.Framebuffer; bunnyB:engine.Framebuffer
+	bunnyStage:int64; sounds:[]string
 	fn init(script:engine.FinaleScript, catalog:engine.ActorCatalog)
 	{
-		self.Script = script; self.catalog = catalog; self.Frame = new engine.Framebuffer; self.text = strings.ToUpper(script.Text)
+		self.Script = script; self.catalog = catalog; self.Frame = new engine.Framebuffer; self.text = strings.ToUpper(script.Text); self.sounds = new([]string)
 	}
+	fn TakeSounds() []string { out = self.sounds; self.sounds = new([]string); ret out }
 	fn MusicTrack() string { if self.stage == 2 { ret "EVIL" }; if self.stage == 1 and self.Script.Bunny { ret "BUNNY" }; ret self.Script.Music }
 	fn AcceptsInput(event:window.Event) bool { ret self.stage == 2 and event.Kind == window.KeyDown }
 	fn Advance() string
@@ -43,7 +45,7 @@ class Finale
 		self.ticks += 1
 		if self.stage == 2 { ret self.cast.Tick() }
 		if !self.Script.Commercial and self.stage == 0 and self.ticks > len(self.text) * 3 + 250 { self.stage = 1; self.ticks = 0; self.revision += 1 }
-		if self.stage == 1 and self.Script.Bunny and self.ticks >= 1185 and self.ticks <= 1210 and (self.ticks - 1180) % 5 == 0 { ret "PISTOL" }; ret ""
+		ret ""
 	}
 	fn Draw(resources:engine.Resources) error
 	{
@@ -84,7 +86,9 @@ class Finale
 		if self.ticks >= 1130
 		{
 			stage:int64 = 0; if self.ticks >= 1180 { stage = (self.ticks - 1180) / 5; if stage > 6 { stage = 6 } }
+			if self.ticks >= 1180 and stage > self.bunnyStage { append(self.sounds,"PISTOL"); self.bunnyStage = stage }
 			patch,e = resources.Patch("END" + stage.str()); if e != nil { ret e }; self.Frame.DrawPatch(patch,108,68)
+			if self.ticks < 1180 { self.bunnyStage = 0 }
 		}
 		ret nil
 	}

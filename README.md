@@ -273,8 +273,8 @@ selection match 8,192 C cases, retaining patch offsets and the original strict
 screen-edge tests instead of clipping artwork.
 Full feature parity is not yet established. Complete campaign playthroughs and
 sustained native 35 Hz simulation with Metal and audio remain unverified.
-Finale bunny-scroll sound scheduling and animation behind open menus still need
-alignment. Exhaustive map-special and menu acceptance checks also remain.
+Animation behind open menus still needs alignment. Exhaustive map-special and
+menu acceptance checks also remain.
 Finale tick and cast input behaviour match 16,384 pinned C states, including the
 DOOM II button guard, held inputs, direct world-done routing, automatic episode
 art and cast restart/wipe requests. Platform input checks cover use, fire and
@@ -282,6 +282,10 @@ held weapon commands without relying on keyboard repeat.
 Finale text matches 512 images from the pinned C renderer with a synthetic font
 and tiled background, including reveal timing, variable glyph widths, blank
 character spacing, newlines and stopping the entire text at the right edge.
+Bunny scrolling, end-stage placement and presentation-triggered pistol sounds match
+512 pinned C images and sound sequences using synthetic patches, including skipped/repeated draws and
+the sound-stage state retained across finales. Tick catch-up does not emit sounds
+for undrawn stages; starting a presented sound uses the shared cosmetic stream.
 Icon of Sin cube launch/countdowns, arrival, player-search delays, distribution and
 brain explosions match 4,096 C cases. Cube flight retains zero/negative counters
 and null-destination behaviour; explosions retain their original missile flags.
@@ -555,6 +559,7 @@ bash tools/check-intermission-marker-reference.sh
 bash tools/check-cast-reference.sh
 bash tools/check-finale-text-reference.sh
 bash tools/check-finale-ticker-reference.sh
+bash tools/check-bunny-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh

@@ -1,0 +1,56 @@
+@testinc app
+@testinc engine
+@inc test
+@inc testsupport
+@inc os
+@inc strings
+@inc window
+
+fn bunnyResources() engine.Map,engine.Resources,error
+{
+	level,resources,e = testsupport.Room(); if e != nil { ret nil,nil,e }
+	for kind = 1; kind < 10; kind += 1
+	{
+		patch = new engine.Patch; patch.Width = 320; patch.Height = 200; if kind >= 3 { patch.Width = 3; patch.Height = 2 }
+		patch.Pixels = bytes(patch.Width * patch.Height); patch.Mask = bytes(len(patch.Pixels))
+		for y = 0; y < patch.Height; y += 1 { for x = 0; x < patch.Width; x += 1 { colour = (kind * 37 + x) & 255; if kind >= 3 { colour = 200 + kind - 3 }; at = y * patch.Width + x; patch.Pixels[at] = byte(colour); patch.Mask[at] = 1 } }
+		name = "PFUB1"; if kind == 2 { name = "PFUB2" }; if kind >= 3 { name = "END" + (kind - 3).str() }; resources.patches[name] = patch
+	}
+	ret level,resources,nil
+}
+
+fn testBunnyReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_BUNNY_REFERENCE"); if !ok { t.skip("run bash tools/check-bunny-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete bunny reference"); ret }
+	level,resources,e = bunnyResources(); if e != nil { t.fail(e.str()); ret }; _ = level; catalog = new engine.ActorCatalog; game = new engine.Game; game.Episodes = 4; lastStage:int64 = 0
+	for group = 0; group < 16; group += 1
+	{
+		screen = new app.Finale(engine.FinaleFor(game,"E3M8",""),catalog); screen.stage = 1; screen.bunnyStage = lastStage
+		for step = 0; step < 32; step += 1
+		{
+			parts = strings.Split(rows[group * 32 + step]," "); if len(parts) != 5 { t.fail("invalid bunny reference"); ret }
+			ticks,validTicks = parseInt(parts[2]); count,validCount = parseInt(parts[3]); expected,validHash = parseInt(parts[4]); if !validTicks or !validCount or !validHash { t.fail("invalid bunny reference values"); ret }
+			screen.ticks = ticks; e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }; sounds = screen.TakeSounds(); hash:int64 = 0
+			for pixel = screen.Frame.Pixels { hash = (hash * 33 + int(pixel)) % 2147483647 }
+			if hash != expected or len(sounds) != count { t.fail(format("bunny group {} step {} tick {}: expected hash {} / {} sounds, got {} / {}",group,step,ticks,expected,count,hash,len(sounds))); ret }
+			for sound = sounds { if sound != "PISTOL" { t.fail("unexpected bunny sound"); ret } }; lastStage = screen.bunnyStage
+		}
+	}
+	t.expect(true,"512 pinned C bunny images and sound sequences match scrolling, stage boundaries, skipped/repeated presentations and stage persistence across finales")
+}
+
+fn testBunnySoundsAtPresentation(t:test.Tester)
+{
+	level,resources,e = bunnyResources(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M8"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; preview.Menu.HasGame = true; preview.Menu.Screen = app.MenuClosed
+	preview.finale = new app.Finale(engine.FinaleFor(game,"E3M8",""),preview.session.Catalog); preview.finale.stage = 1; preview.finale.ticks = 1184; _ = preview.session.random.Restore(0,0)
+	for i = 0; i < 11; i += 1 { sound = preview.finale.Tick(false); if sound != "" { t.fail("bunny ticks started sound without a presentation"); ret } }
+	changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }; sounds = preview.TakeSounds(); play,misc = preview.session.random.State()
+	t.expect(len(sounds) == 1 and sounds[0].Name == "PISTOL" and play == 0 and misc == 1,"skipping three end stages starts one presented sound and consumes one cosmetic random draw")
+	changed,e = preview.redraw(); play,misc = preview.session.random.State(); t.expect(e == nil and len(preview.TakeSounds()) == 0 and misc == 1,"redrawing the same stage neither repeats sound nor consumes randomness")
+	preview.finale.ticks = 1179; changed,e = preview.redraw(); preview.finale.ticks = 1185; changed,e = preview.redraw()
+	t.expect(e == nil and len(preview.TakeSounds()) == 1 and preview.bunnyStage == 1,"drawing END0 resets the persistent stage before the next sound")
+	preview.session.Exit = 1; preview.finale = nil; changed,e = preview.finishLevel()
+	t.expect(e == nil and preview.finale != nil and preview.finale.bunnyStage == 1,"a later episode finale inherits the last drawn bunny stage")
+}

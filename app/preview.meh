@@ -29,6 +29,7 @@ class Preview
 	intermission:Intermission
 	intermissionPointer:bool
 	finale:Finale
+	bunnyStage:int64
 	pendingLevel:string
 	secretVisited:bool
 	clock:TicClock
@@ -292,7 +293,7 @@ class Preview
 		self.releaseInput(); self.automap.Active = false
 		if !self.game.Commercial and name == ""
 		{
-			self.finale = new Finale(engine.FinaleFor(self.game,self.current,name),self.session.Catalog); self.pendingLevel = name; ret self.redraw()
+			self.finale = new Finale(engine.FinaleFor(self.game,self.current,name),self.session.Catalog); self.finale.bunnyStage = self.bunnyStage; self.pendingLevel = name; ret self.redraw()
 		}
 		if !self.game.Commercial and self.current[3] == 57 { self.secretVisited = true }
 		self.intermission = new Intermission(self.session.Statistics(),self.game,self.current,name,self.session.CosmeticRandom()); self.intermission.SecretVisited = self.secretVisited
@@ -303,7 +304,7 @@ class Preview
 	{
 		name = self.intermission.Next; self.intermission = nil; self.AudioReset = true
 		script = engine.FinaleFor(self.game,self.current,name)
-		if script != nil { self.releaseInput(); self.finale = new Finale(script,self.session.Catalog); self.pendingLevel = name; ret self.redraw() }
+		if script != nil { self.releaseInput(); self.finale = new Finale(script,self.session.Catalog); self.finale.bunnyStage = self.bunnyStage; self.pendingLevel = name; ret self.redraw() }
 		ret self.enterLevel(name)
 	}
 	fn finishFinale() bool,error
@@ -333,7 +334,7 @@ class Preview
 		base = self.title
 		if self.finale != nil
 		{
-			e = self.finale.Draw(self.resources); if e != nil { ret false,e }; base = self.finale.Frame
+			e = self.finale.Draw(self.resources); if e != nil { ret false,e }; self.bunnyStage = self.finale.bunnyStage; for sound = self.finale.TakeSounds() { self.menuSound(sound) }; base = self.finale.Frame
 		}
 		else if self.intermission != nil
 		{

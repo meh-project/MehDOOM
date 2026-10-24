@@ -143,11 +143,11 @@ extend class Session
 	}
 	fn bossDeath(actor:Actor, keen:bool)
 	{
-		if self.Gear.Health <= 0 { ret }; kind = self.Catalog.Types[actor.Type]
+		if keen { actor.Flags = actor.Flags & ~2 } else if self.Gear.Health <= 0 { ret }; kind = self.Catalog.Types[actor.Type]
 		for other = self.Actors { if other != actor and !other.Removed and other.Type == actor.Type and other.Health > 0 { ret } }
 		if keen
 		{
-			actor.Flags = actor.Flags & ~2; for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startDoor(sector,1,2 * FracUnit) } }; ret
+			for sector = 0; sector < len(self.level.Sectors); sector += 1 { if self.level.Sectors[sector].Tag == 666 { _ = self.startDoor(sector,1,2 * FracUnit) } }; ret
 		}
 		name = self.level.Name
 		if (name == "E2M8" and kind.Name == "MT_CYBORG") or (name == "E3M8" and kind.Name == "MT_SPIDER") { self.Exit = 1; ret }

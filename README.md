@@ -123,6 +123,10 @@ attack; projectile enemies, lost souls and several DOOM II attacks are also wire
 Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
+Ultimate DOOM and DOOM II boss-death conditions, action tags, door speeds and
+exits match 4,096 C cases. Each Keen loses solidity independently; the last Keen
+opens tag 666 even after the player dies. A live door test and MAP07 floor/save
+continuation checks cover the resulting world actions.
 Impact and explosion knockback use their physical origin while retaining attacker
 credit. Damage, armour, invulnerability, god mode and thrust match 2,464 pinned C cases.
 Monster retaliation delays, same-species hitscan infighting, arch-vile retaliation
@@ -467,6 +471,7 @@ bash tools/check-monster-reference.sh
 bash tools/check-monster-actions-reference.sh
 bash tools/check-projectile-actions-reference.sh
 bash tools/check-brain-reference.sh
+bash tools/check-boss-death-reference.sh
 bash tools/check-telefrag-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-vile-fire-reference.sh

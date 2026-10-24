@@ -1,0 +1,47 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc strings
+@inc os
+
+fn testBossDeathReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_BOSS_DEATH_REFERENCE"); if !ok { t.skip("run bash tools/check-boss-death-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete boss death reference"); ret }
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }
+	world = level.Sectors[0]; world.Floor = 0; world.Ceiling = 64 * engine.FracUnit; world.Tag = 666; level.Sectors[0] = world
+	world = level.Sectors[1]; world.Floor = -32 * engine.FracUnit; world.Ceiling = 128 * engine.FracUnit; world.Tag = 667; level.Sectors[1] = world; level.TextureHeights["WALL"] = 128 * engine.FracUnit
+	names = ["E1M8","E2M8","E3M8","E4M6","E4M8","E1M1","MAP07","MAP08","MAP32","MAP30"]; types = ["MT_BRUISER","MT_CYBORG","MT_SPIDER","MT_FATSO","MT_BABY","MT_KEEN","MT_TROOP"]; healths = [0,-1,100]; tables = new engine.Tables
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 4 { t.fail("invalid boss death columns"); ret }; expected = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid boss death integer"); ret }; append(expected,value) }
+		level.Name = names[n / 2 % 10]; s = new engine.Session(level.CopyWorld(),tables); s.Commercial = n / 2 % 10 >= 6; s.Gear.Health = 0; if n / 140 % 2 != 0 { s.Gear.Health = 100 }
+		actor = s.spawnActor(s.Catalog.TypeNames[types[n / 20 % 7]],-128 * engine.FracUnit,0,0); actor.Flags = 2 | 0x100000; actor.Health = -1
+		otherType = actor.Type; if n / 840 % 2 == 0 { otherType = s.Catalog.TypeNames["MT_TROOP"]; if actor.Type == otherType { otherType = s.Catalog.TypeNames["MT_POSSESSED"] } }
+		other = s.spawnActor(otherType,128 * engine.FracUnit,0,0); other.Health = healths[n / 280 % 3]; other.Removed = n / 1680 % 2 != 0
+		actionName = "A_BossDeath"; if n % 2 != 0 { actionName = "A_KeenDie" }; s.actorAction(actor,actionName)
+		action:int64 = 0; tag:int64 = 0
+		if s.Exit == 1 { action = 5 }
+		if len(s.floors) > 0 { motion = s.floors[0]; action = 2; if motion.Direction < 0 { action = 1 }; tag = s.level.Sectors[motion.Sector].Tag }
+		if len(s.doors) > 0 { motion = s.doors[0]; action = 3; if motion.Speed == 8 * engine.FracUnit { action = 4 }; tag = s.level.Sectors[motion.Sector].Tag }
+		actual = [n,action,tag,actor.Flags]
+		for i = 0; i < len(actual); i += 1 { if actual[i] != expected[i] { t.fail(format("boss death case {} field {}: expected {}, got {}",n,i,expected[i],actual[i])); ret } }
+	}
+	t.expect(true,"4096 C cases match Ultimate/Doom II boss map/type gates, living-player and remaining-boss checks, floor/door tags, blaze speed, exits and unconditional Keen corpse solidity removal")
+}
+
+fn testKeenDeathDoor(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; level.Name = "MAP32"
+	world = level.Sectors[0]; world.Tag = 666; world.Ceiling = 64 * engine.FracUnit; level.Sectors[0] = world
+	world = level.Sectors[1]; world.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = world
+	s = new engine.Session(level,new engine.Tables); s.Commercial = true; kind = s.Catalog.TypeNames["MT_KEEN"]
+	first = s.spawnActor(kind,-128 * engine.FracUnit,0,0); last = s.spawnActor(kind,128 * engine.FracUnit,0,0)
+	s.damageActor(first,10000,-1); s.actorAction(first,"A_KeenDie")
+	t.expect((first.Flags & 2) == 0 and len(s.doors) == 0,"a dead Keen loses solidity while a surviving Keen keeps the door shut")
+	s.damagePlayer(10000,0); s.damageActor(last,10000,0); s.actorAction(last,"A_KeenDie")
+	t.expect(s.Gear.Health == 0 and (last.Flags & 2) == 0 and len(s.doors) == 1 and s.doors[0].Kind == 1,"the last Keen opens tag 666 even after the player dies")
+	for tick = 0; tick < 16; tick += 1 { _ = s.Tick(new engine.TicInput) }
+	t.expect(level.Sectors[0].Ceiling > 64 * engine.FracUnit,"the triggered door continues opening in the live world")
+}

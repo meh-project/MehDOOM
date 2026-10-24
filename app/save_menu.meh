@@ -33,6 +33,7 @@ extend class Preview
 		// Commit together only after the saved state and its resources validate.
 		saved.Automap.RetainCheat(self.automap); self.musicOverride = ""
 		self.world = world; self.session = saved.Session; self.automap = saved.Automap; self.current = saved.Info.Map; self.skill = saved.Info.Skill; self.secretVisited = saved.Info.SecretVisited
+		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		self.wipe = nil; self.paused = false; self.levelRevision += 1
 		self.hudNoticeTicks = 0
 		self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Sounds = new([]engine.SoundEvent)

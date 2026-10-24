@@ -37,6 +37,7 @@ extend class Resources
 {
 	fn Sound(name:string) SoundSample, error
 	{
+		if name == "CHGUN" { name = "PISTOL" }
 		data,e = self.wad.Require("DS" + name); if e != nil { ret nil,e }
 		ret DecodeSound(data,self.wad.Path + ": DS" + name)
 	}
@@ -44,6 +45,8 @@ extend class Resources
 
 extend class Session
 {
+	fn StartSoundPitch(event:SoundEvent) int64
+	{ ret SoundStartPitch(event,self.Player.Camera(),self.tables,self.SoundVolume,self.random) }
 	fn doorSound(door:Door)
 	{
 		name = "DOROPN"; if door.Direction < 0 { name = "DORCLS" }
@@ -54,6 +57,7 @@ extend class Session
 	{
 		event = new SoundEvent; event.Name = name; event.Source = source; event.Origin = source; event.X = x; event.Y = y
 		event.MapEight = self.level.Name == "MAP08" or (len(self.level.Name) == 4 and self.level.Name[3] == 56); append(self.Sounds,event)
+		_ = self.StartSoundPitch(event)
 	}
 	fn playerSound(name:string)
 	{
@@ -82,6 +86,18 @@ extend class Session
 	{
 		out = new([]SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out
 	}
+}
+
+// S_StartSound consumes M_Random before allocating a channel, even when the
+// platform's pitch shifting is disabled. Zero means inaudible, not a pitch.
+fn SoundStartPitch(event:SoundEvent, listener:Camera, tables:Tables, volume:int64, random:Random) int64
+{
+	pitch:int64 = 127
+	if event.Name == "CHGUN" { if volume < 1 { ret 0 }; pitch = 150 }
+	if event.Source != 0 { _,_,audible = SoundParameters(event,listener,tables,volume); if !audible { ret 0 } }
+	if event.Name == "SAWUP" or event.Name == "SAWIDL" or event.Name == "SAWFUL" or event.Name == "SAWHIT" { pitch += 8 - (random.Misc() & 15) }
+	else if event.Name != "ITEMUP" and event.Name != "TINK" { pitch += 16 - (random.Misc() & 31) }
+	ret clamp(pitch,0,255)
 }
 
 // SoundParameters translates S_AdjustSoundParams, retaining its integer volume,

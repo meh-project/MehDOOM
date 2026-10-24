@@ -65,12 +65,13 @@ class Preview
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
 		self.world = world; self.session = new engine.Session(level, world.Projection.Tables)
+		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		self.automap = new engine.Automap(level,world.Projection.Tables)
 		changed, e = self.redraw(); if e != nil { ret e }
 		ret self.Frame.Convert(resources.Palettes, 0)
 	}
 
-	fn Configure(settings:Settings) { self.Settings = settings; self.Menu.Config = settings }
+	fn Configure(settings:Settings) { self.Settings = settings; self.Menu.Config = settings; self.session.SoundVolume = settings.SoundVolume * 127 / 10 }
 	fn ConfigureGame(skill:int64) { self.skill = skill; self.Menu.Skill = skill; self.session.ConfigureGame(skill,self.game.Commercial) }
 	fn StartLaunch() error
 	{
@@ -88,7 +89,7 @@ class Preview
 	fn AudioActive() bool { ret self.active and !self.paused }
 	fn TakeAudioEvents() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn TakeSounds() []engine.SoundEvent { out = new([]engine.SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out }
-	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; append(self.Sounds,event) }
+	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10; _ = self.session.StartSoundPitch(event); append(self.Sounds,event) }
 	fn WantsCapture() bool { ret self.captured and self.active and !self.paused and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
 
 	fn Handle(event:window.Event) bool, error
@@ -219,6 +220,7 @@ class Preview
 
 	fn menuAction(action:int64) bool, error
 	{
+		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		if action == ActionStorage
 		{
 			self.releaseInput(); self.Menu.Status = ""
@@ -263,6 +265,7 @@ class Preview
 		gameTic = self.session.GameTic
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
 		self.session.GameTic = gameTic
+		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		self.levelRevision += 1
 		self.hudNoticeTicks = 0
 		previousMap = self.automap

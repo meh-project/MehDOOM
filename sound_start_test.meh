@@ -1,0 +1,32 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testSoundStartReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SOUND_START_REFERENCE"); if !ok { t.skip("run bash tools/check-sound-start-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 16384 { t.fail("incomplete sound start reference"); ret }; tables = new engine.Tables; random = new engine.Random
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 11 { t.fail("invalid sound start columns"); ret }; values = new([]int64)
+		for i = 2; i < len(parts); i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid sound start integer"); ret }; append(values,value) }
+		listener = new engine.Camera; listener.X = -128 * engine.FracUnit; listener.Y = 64 * engine.FracUnit; listener.Angle = values[4]
+		event = new engine.SoundEvent; event.Name = strings.ToUpper(parts[1]); event.MapEight = values[1] == 8; if values[0] == 2 { event.Source = 1; event.X = values[3]; event.Y = values[5] }
+		_ = random.Restore(17,values[6]); pitch = engine.SoundStartPitch(event,listener,tables,values[2],random); play,misc = random.State()
+		if pitch != values[7] or misc != values[8] or play != 17 { t.fail(format("sound start case {} {}: expected pitch/index {}/{}, got {}/{}",n,event.Name,values[7],values[8],pitch,misc)); ret }
+	}
+	t.expect(true,"16384 C starts match all 108 sounds, local/global/spatial origins, chainsaws, pickup exclusions, chaingun link pitch, mute/distance/map-eight rules and randomness before channel rejection")
+}
+
+fn testSoundStartTimingAndSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); _ = s.random.Restore(0,0)
+	s.playerSound("PISTOL"); play,misc = s.random.State(); t.expect(play == 0 and misc == 1,"sound starts advance the cosmetic stream immediately before playback")
+	s.playerSound("ITEMUP"); s.playerSound("TINK"); s.sound("PISTOL",1,s.Player.X + 2000 * engine.FracUnit,s.Player.Y); play,misc = s.random.State(); t.expect(misc == 1,"pickup exclusions and inaudible spatial starts leave the cosmetic stream unchanged")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	for session = [s,loaded.Session] { session.playerSound("SAWUP"); _ = session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); t.expect(e == nil and binary.Equal(first,second),"sound-driven randomness and the following status face continue identically after loading")
+}

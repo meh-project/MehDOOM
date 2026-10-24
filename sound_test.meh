@@ -36,11 +36,13 @@ fn testIWADSounds(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for game sounds"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
-	for name = ["DOROPN","DORCLS","BDOPN","BDCLS","SWTCHN","SWTCHX","PSTART","PSTOP","STNMOV","TELEPT","PISTOL","SHOTGN","NOWAY","OOF","ITEMUP"]
+	for name = ["DOROPN","DORCLS","BDOPN","BDCLS","SWTCHN","SWTCHX","PSTART","PSTOP","STNMOV","TELEPT","PISTOL","CHGUN","SHOTGN","NOWAY","OOF","ITEMUP"]
 	{
 		sample,e = resources.Sound(name); if e != nil { t.fail(e.str()); ret }
 		t.expect(len(engine.SoundPCM(sample)) > 0,"decode and resample DS" + name)
 	}
+	pistol,e = resources.Sound("PISTOL"); chaingun,e = resources.Sound("CHGUN")
+	t.expect(e == nil and pistol.Rate == chaingun.Rate and binary.Equal(pistol.Samples,chaingun.Samples),"chaingun alias uses the original linked pistol sample")
 	for index = 0; index < wad.Count(); index += 1
 	{
 		entry,e = wad.Entry(index); if len(entry.Name) < 2 or entry.Name[0:2] != "DS" { continue }

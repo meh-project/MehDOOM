@@ -20,6 +20,7 @@ class Session
 	GameTic:int64 // Process-wide simulation clock; map time pauses independently.
 	Exit:int64 // 0: playing, 1: normal exit, 2: secret exit.
 	Sounds:[]SoundEvent
+	SoundVolume:int64 // Platform preference, 0..127; not part of a saved world.
 	Actors:[]Actor
 	Catalog:ActorCatalog
 	Gear:Inventory
@@ -53,6 +54,7 @@ class Session
 		self.level = level; self.tables = tables; self.collision = new Collision(level)
 		self.visibility = new Sight(level,self.collision)
 		self.Sounds = new([]SoundEvent)
+		self.SoundVolume = 127
 		self.Player = new Player(level, tables, self.collision)
 		self.doors = new([]Door); self.sectorDoor = integers(len(level.Sectors), 0)
 		self.floors = new([]FloorMotion); self.sectorFloor = integers(len(level.Sectors), 0)

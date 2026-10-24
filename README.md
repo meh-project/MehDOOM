@@ -276,6 +276,11 @@ restarting their buffers. Update traces match 4,096 native channel states agains
 the original C routine, including fixed sector origins, volume changes, natural
 completion and actor removal. Local/player and global effects retain their
 original parameters until completion or replacement.
+Sound-start eligibility and pitch random draws match 16,384 C starts across all
+108 effects. Audible starts advance the cosmetic stream immediately, including
+when pitch shifting is disabled as in the default Doom configuration. Pickups,
+chainsaws, muted/distant sounds and map-eight exceptions retain their original
+rules. The chaingun alias uses its linked pistol sample.
 Audio stops on focus loss and shutdown. Audio-device failures are reported while
 allowing the game to continue.
 Title and level music now plays through the macOS General MIDI synthesiser,
@@ -517,6 +522,7 @@ bash tools/check-vile-reference.sh
 bash tools/check-vile-fire-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh
+bash tools/check-sound-start-reference.sh
 bash tools/check-sound-position-reference.sh
 bash tools/check-sound-updates-reference.sh
 bash tools/check-navigation-reference.sh

@@ -202,6 +202,17 @@ fn testGlobalGameClock(t:test.Tester)
 	t.expect(e == nil and preview.session.GameTic == 6,"suspension discards elapsed ticks")
 }
 
+fn testSoundPreferenceTiming(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; preview,e = new app.Preview(level,resources,new engine.Game); if e != nil { t.fail(e.str()); ret }
+	settings = new app.Settings; settings.SoundVolume = 0; preview.Configure(settings); changed,e = preview.menuAction(app.ActionNewGame)
+	t.expect(e == nil and preview.session.SoundVolume == 0,"new sessions inherit the configured sound volume before gameplay starts")
+	_ = preview.session.random.Restore(0,0); p = preview.session.Player; preview.session.sound("PISTOL",1,p.X + 100 * engine.FracUnit,p.Y); preview.menuSound("PSTOP"); play,misc = preview.session.random.State()
+	t.expect(play == 0 and misc == 1,"muted spatial sounds skip randomness while global menu starts retain the original draw")
+	settings.SoundVolume = 10; changed,e = preview.menuAction(app.ActionSetting); preview.session.sound("PISTOL",1,p.X + 100 * engine.FracUnit,p.Y); play,misc = preview.session.random.State()
+	t.expect(e == nil and preview.session.SoundVolume == 127 and misc == 2,"volume changes affect sound eligibility immediately")
+}
+
 fn testEpisodeAndSkillSelection(t:test.Tester)
 {
 	menu = new app.Menu(new app.Settings); menu.Episodes = 4

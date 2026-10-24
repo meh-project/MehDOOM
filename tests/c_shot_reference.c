@@ -1,0 +1,91 @@
+/* Actual pinned intersection and traversal routines. All geometry is supplied
+ * directly so this oracle isolates ray arithmetic from BLOCKMAP enumeration. */
+#include <stdio.h>
+#include <limits.h>
+#include "../reference/chocolate-doom/src/m_fixed.c"
+#include "../reference/chocolate-doom/src/tables.c"
+#include "../reference/chocolate-doom/src/doom/m_random.c"
+#define SCREENWIDTH 320
+#define SCREENHEIGHT 200
+#define ML_TWOSIDED 4
+#define MF_SHOOTABLE 4
+#define MF_NOBLOOD 0x80000
+#define PT_ADDLINES 1
+#define PT_ADDTHINGS 2
+#define MT_EXTRABFG 1
+typedef struct { fixed_t x,y; } vertex_t;
+typedef struct { fixed_t floorheight,ceilingheight; int ceilingpic; } sector_t;
+typedef struct { vertex_t *v1,*v2; fixed_t dx,dy; int flags,special,sidenum[2]; sector_t *frontsector,*backsector; } line_t;
+typedef struct mobj_s { fixed_t x,y,z,height,radius; int flags,id; angle_t angle; struct mobj_s *target; } mobj_t;
+typedef struct { fixed_t x,y,dx,dy; } divline_t;
+typedef struct { fixed_t frac; boolean isaline; union { line_t *line; mobj_t *thing; } d; } intercept_t;
+typedef boolean (*traverser_t)(intercept_t*);
+static divline_t trace;
+static intercept_t intercepts[256],*intercept_p,*stopped;
+static boolean earlyout;
+static fixed_t openrange,opentop,openbottom,lowfloor,topslope,bottomslope;
+static fixed_t shootz,attackrange,aimslope;
+static mobj_t *linetarget,*shootthing;
+static int la_damage,skyflatnum=-1;
+static vertex_t vertices[6];static sector_t sectors[2];static line_t lines[7];static mobj_t things[3];
+static void InterceptsOverrun(int i,intercept_t *in) { (void)i;(void)in; }
+#include "shot-path.inc"
+static boolean P_PathTraverse(fixed_t x1,fixed_t y1,fixed_t x2,fixed_t y2,int flags,traverser_t func);
+static mobj_t *P_SubstNullMobj(mobj_t *mo) { return mo; }
+static void P_ShootSpecialLine(mobj_t *mo,line_t *line) { (void)mo;(void)line; }
+static fixed_t impactx,impacty,impactz;
+static void P_SpawnPuff(fixed_t x,fixed_t y,fixed_t z) { impactx=x;impacty=y;impactz=z; }
+static void P_SpawnBlood(fixed_t x,fixed_t y,fixed_t z,int damage) { P_SpawnPuff(x,y,z); }
+static int bfgmode,bfgdamage[3],bfgcount;
+// BFG targets stay alive with zero pain chance. Retain their one pain draw so
+// the actual spray routine's allocation/damage random ordering is observable.
+static void P_DamageMobj(mobj_t *mo,mobj_t *source,mobj_t *inflictor,int damage) { if(bfgmode){bfgdamage[mo->id]+=damage;P_Random();} }
+static mobj_t *P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,int type) { static mobj_t effect;P_Random();bfgcount++;return &effect; }
+#include "shot-traverse.inc"
+static fixed_t bulletslope;
+#include "bullet-reference.inc"
+static traverser_t native;
+static boolean visit(intercept_t *in) { boolean keep=native(in);if(!keep)stopped=in;return keep; }
+static boolean P_PathTraverse(fixed_t x1,fixed_t y1,fixed_t x2,fixed_t y2,int flags,traverser_t func) {
+ if((x1&(128*FRACUNIT-1))==0)x1+=FRACUNIT;
+ if((y1&(128*FRACUNIT-1))==0)y1+=FRACUNIT;
+ trace=(divline_t){x1,y1,x2-x1,y2-y1};intercept_p=intercepts;stopped=NULL;earlyout=false;
+ for(int i=0;i<7;i++)PIT_AddLineIntercepts(&lines[i]);
+ for(int i=0;i<3;i++)PIT_AddThingIntercepts(&things[i]);
+ native=func;return P_TraverseIntercepts(visit,FRACUNIT);
+}
+int main(void) {
+ int points[][2]={{-256,-256},{-256,256},{0,256},{256,256},{256,-256},{0,-256}};
+ for(int i=0;i<6;i++)vertices[i]=(vertex_t){points[i][0]*FRACUNIT,points[i][1]*FRACUNIT};
+ for(int i=0;i<7;i++) {
+  int a=i==6?5:i,b=i==6?2:(i+1)%6;
+  lines[i].v1=&vertices[a];lines[i].v2=&vertices[b];lines[i].dx=vertices[b].x-vertices[a].x;lines[i].dy=vertices[b].y-vertices[a].y;
+  lines[i].frontsector=&sectors[i>=2&&i<=4?1:0];lines[i].sidenum[1]=-1;
+ }
+ lines[6].frontsector=&sectors[1];lines[6].backsector=&sectors[0];lines[6].sidenum[1]=1;
+ int ranges[]={64*FRACUNIT+1,64*FRACUNIT,128*FRACUNIT,256*FRACUNIT,2048*FRACUNIT},origins[]={-192,-128,-1,0,64};
+ for(int n=0;n<8192;n++) {
+  bfgmode=0;
+  sectors[0]=(sector_t){0,128*FRACUNIT,0};sectors[1]=(sector_t){(n/5%4)*32*FRACUNIT,(n/7%5+1)*32*FRACUNIT,0};
+  lines[6].flags=n/11%4==0?0:ML_TWOSIDED;
+  things[0]=(mobj_t){origins[n/13%5]*FRACUNIT,(n/17%5-2)*16*FRACUNIT,(n%3)*24*FRACUNIT,56*FRACUNIT,16*FRACUNIT,MF_SHOOTABLE,-1};
+  things[1]=(mobj_t){(64+n%4*32)*FRACUNIT,(n%5-2)*12*FRACUNIT,(n/19%3)*32*FRACUNIT,(n/23%3+1)*16*FRACUNIT,20*FRACUNIT,MF_SHOOTABLE,1};
+  things[2]=(mobj_t){(-64+n%3*64)*FRACUNIT,32*FRACUNIT,32*FRACUNIT,56*FRACUNIT,32*FRACUNIT,n/29%2?MF_SHOOTABLE:0,2};
+  angle_t angle=(angle_t)(n%16)*(ANG90/4);fixed_t range=ranges[n/31%5],slope=(n/3%9-4)*FRACUNIT/8;
+  int actor=0,wall=0,line=-1;fixed_t fraction=FRACUNIT;
+  if(n%2) {
+   slope=P_AimLineAttack(&things[0],angle,range);
+   if(linetarget) { actor=linetarget->id;fraction=stopped->frac; }
+   impactx=trace.x+FixedMul(trace.dx,fraction);impacty=trace.y+FixedMul(trace.dy,fraction);impactz=shootz+FixedMul(slope,FixedMul(fraction,range));
+  } else {
+   P_LineAttack(&things[0],angle,range,slope,5);
+   if(stopped) { fraction=stopped->frac;if(stopped->isaline){wall=1;line=stopped->d.line-lines;}else actor=stopped->d.thing->id; }
+   else {impactx=trace.x+trace.dx;impacty=trace.y+trace.dy;impactz=shootz+FixedMul(slope,range);}
+  }
+  printf("%d %d %d %d %d %d %d %d",actor,wall,line,FixedMul(range,fraction),slope,impactx,impacty,impactz);
+  things[0].angle=angle;P_BulletSlope(&things[0]);printf(" %d %d",bulletslope,linetarget?linetarget->id:0);
+  bfgmode=1;bfgdamage[1]=bfgdamage[2]=bfgcount=0;M_ClearRandom();for(int i=0;i<n%256;i++)P_Random();
+  mobj_t ball={0};ball.angle=angle;ball.target=&things[0];A_BFGSpray(&ball);
+  printf(" %d %d %d %d\n",bfgdamage[1],bfgdamage[2],bfgcount,prndindex);
+ }
+}

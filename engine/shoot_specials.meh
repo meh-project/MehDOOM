@@ -3,23 +3,9 @@
 // Impact specials follow p_spec.c P_ShootSpecialLine.
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
-struct ShotLine { Index:int64; Fraction:int64 }
 
 extend class Session
 {
-	fn shootSpecials(x:int64, y:int64, angle:int64, range:int64, hit:ShotHit, owner:int64)
-	{
-		dx = FixedMul(range,self.tables.Cos(angle)); dy = FixedMul(range,self.tables.Sin(angle)); limit = FixedDiv(hit.Distance,range)
-		hits = new([]ShotLine)
-		for i = 0; i < len(self.level.Lines); i += 1
-		{
-			special = self.level.Lines[i].Special; if special != 24 and special != 46 and special != 47 { continue }; if owner != -1 and special != 46 { continue }
-			fraction = self.collision.Intercept(i,x,y,dx,dy); if fraction < 0 or (fraction > limit + 1 and i != hit.Line) { continue }
-			entry = new ShotLine; entry.Index = i; entry.Fraction = fraction; append(hits,entry)
-			at = len(hits) - 1; for at > 0 and hits[at - 1].Fraction > fraction { hits[at] = hits[at - 1]; at -= 1 }; hits[at] = entry
-		}
-		for entry = hits { self.shootLine(entry.Index,owner) }
-	}
 	fn shootLine(index:int64, owner:int64)
 	{
 		line = self.level.Lines[index]; special = line.Special

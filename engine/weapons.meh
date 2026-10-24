@@ -119,14 +119,14 @@ extend class Session
 		if action == "A_FireShotgun2" { count = 20; spread = 19; sound = "DSHTGN" }
 		if gear.Ammo[info.Ammo] <= 0 { ret }; cost:int64 = 1; if count == 20 { cost = 2 }; gear.Ammo[info.Ammo] -= cost; self.setFlash(info.Flash)
 		if action == "A_FireCGun" { self.setFlash(info.Flash + self.WeaponState - self.Catalog.StateNames["S_CHAIN1"]) }
-		hit = self.shotTarget(p.X,p.Y,p.Z + 32 * FracUnit,p.Angle,range,FixedDiv(p.Pitch,160 * FracUnit),-1,true)
+		self.sound(sound,0,0,0)
+		aimAngle,bulletSlope = self.playerAim()
 		for pellet = 0; pellet < count; pellet += 1
 		{
 			damage = 5 * (self.random.Play() % 3 + 1)
 			angle = p.Angle; if count > 1 or self.refire > 0 { angle = Angle(angle + (self.random.Sub() << spread)) }
-			slope = hit.Slope; if count == 20 { slope += self.random.Sub() << 5 }
-			_ = self.lineAttack(p.X,p.Y,p.Z + 32 * FracUnit,angle,range,slope,damage,-1)
+			slope = bulletSlope; if count == 20 { slope = Fixed(slope + (self.random.Sub() << 5)) }
+			_ = self.lineAttack(p.X,p.Y,p.Z + PlayerHeight / 2 + 8 * FracUnit,angle,range,slope,damage,-1)
 		}
-		self.sound(sound,0,0,0)
 	}
 }

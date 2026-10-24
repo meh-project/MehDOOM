@@ -33,12 +33,7 @@ extend class Session
 	}
 	fn playerMissile(name:string) Actor
 	{
-		p = self.Player; slope = FixedDiv(p.Pitch,160 * FracUnit); angle = p.Angle
-		for offset = [0,67108864,-67108864]
-		{
-			hit = self.shotTarget(p.X,p.Y,p.Z + PlayerHeight / 2 + 8 * FracUnit,Angle(p.Angle + offset),1024 * FracUnit,slope,-1,true)
-			if hit.Actor != 0 { angle = Angle(p.Angle + offset); slope = hit.Slope; break }
-		}
+		p = self.Player; angle,slope = self.playerAim()
 		ret self.launchMissile(name,p.X,p.Y,p.Z + 32 * FracUnit,angle,slope,-1)
 	}
 	fn checkMissileSpawn(missile:Actor)

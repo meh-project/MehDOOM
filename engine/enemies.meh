@@ -145,8 +145,9 @@ extend class Session
 		{
 			self.faceTarget(actor); target = self.targetInfo(actor.Target); if target.Health <= 0 { ret }; count:int64 = 1; sound = "PISTOL"
 			if action == "A_SPosAttack" { count = 3; sound = "SHOTGN" }; if action == "A_CPosAttack" { sound = "SHOTGN" }
-			self.actorSound(actor,sound); distance = approxDistance(target.X - actor.X,target.Y - actor.Y); slope = FixedDiv(target.Z + target.Height / 2 - actor.Z - 32 * FracUnit,distance)
-			for pellet = 0; pellet < count; pellet += 1 { angle = Angle(actor.Angle + (self.random.Sub() << 20)); damage = 3 * (self.random.Play() % 5 + 1); _ = self.lineAttack(actor.X,actor.Y,actor.Z + 32 * FracUnit,angle,2048 * FracUnit,slope,damage,actor.ID) }; ret
+			self.actorSound(actor,sound); height = actor.Z + actor.Height / 2 + 8 * FracUnit
+			aim = self.shotTarget(actor.X,actor.Y,height,actor.Angle,2048 * FracUnit,0,actor.ID,true)
+			for pellet = 0; pellet < count; pellet += 1 { angle = Angle(actor.Angle + (self.random.Sub() << 20)); damage = 3 * (self.random.Play() % 5 + 1); _ = self.lineAttack(actor.X,actor.Y,height,angle,2048 * FracUnit,aim.Slope,damage,actor.ID) }; ret
 		}
 		if action == "A_CPosRefire" or action == "A_SpidRefire"
 		{

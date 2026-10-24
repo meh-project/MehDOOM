@@ -1,0 +1,60 @@
+@mod engine
+
+// Ray intersections translated from Chocolate Doom 3.1.1 p_maputl.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+struct RayEntry { Fraction:int64; Line:bool; Index:int64 }
+
+fn raySide(x:int64, y:int64, line:Node) int64
+{
+	if line.DX == 0 { if x <= line.X { if line.DY > 0 { ret 1 }; ret 0 }; if line.DY < 0 { ret 1 }; ret 0 }
+	if line.DY == 0 { if y <= line.Y { if line.DX < 0 { ret 1 }; ret 0 }; if line.DX > 0 { ret 1 }; ret 0 }
+	dx = Fixed(x - line.X); dy = Fixed(y - line.Y)
+	if ((line.DY ^ line.DX ^ dx ^ dy) & 0x80000000) != 0 { if ((line.DY ^ dx) & 0x80000000) != 0 { ret 1 }; ret 0 }
+	left = FixedMul(line.DY >> 8,dx >> 8); right = FixedMul(dy >> 8,line.DX >> 8)
+	if right < left { ret 0 }; ret 1
+}
+
+fn rayFraction(trace:Node, edge:Node) int64
+{
+	den = Fixed(FixedMul(edge.DY >> 8,trace.DX) - FixedMul(edge.DX >> 8,trace.DY)); if den == 0 { ret 0 }
+	num = Fixed(FixedMul(Fixed(edge.X - trace.X) >> 8,edge.DY) + FixedMul(Fixed(trace.Y - edge.Y) >> 8,edge.DX))
+	ret FixedDiv(num,den)
+}
+
+class RayPath
+{
+	Trace:Node; Entries:[]RayEntry
+	fn init(x:int64, y:int64, angle:int64, range:int64, level:Map, tables:Tables)
+	{
+		endX = Fixed(x + (range >> 16) * tables.Cos(angle)); endY = Fixed(y + (range >> 16) * tables.Sin(angle))
+		if (Fixed(x - level.BlockX) & (128 * FracUnit - 1)) == 0 { x = Fixed(x + FracUnit) }
+		if (Fixed(y - level.BlockY) & (128 * FracUnit - 1)) == 0 { y = Fixed(y + FracUnit) }
+		self.Trace = new Node; self.Trace.X = x; self.Trace.Y = y; self.Trace.DX = Fixed(endX - x); self.Trace.DY = Fixed(endY - y)
+		self.Entries = new([]RayEntry)
+	}
+	fn add(fraction:int64, line:bool, index:int64)
+	{
+		if fraction < 0 or fraction > FracUnit { ret }
+		entry = new RayEntry; entry.Fraction = fraction; entry.Line = line; entry.Index = index; append(self.Entries,entry)
+		at = len(self.Entries) - 1
+		for at > 0 and self.Entries[at - 1].Fraction > fraction { self.Entries[at] = self.Entries[at - 1]; at -= 1 }; self.Entries[at] = entry
+	}
+	fn AddLine(index:int64, collision:Collision)
+	{
+		n = collision.lines[index].Partition; trace = self.Trace; first:int64 = 0; second:int64 = 0
+		if absolute(trace.DX) > 16 * FracUnit or absolute(trace.DY) > 16 * FracUnit
+		{
+			first = raySide(n.X,n.Y,trace); second = raySide(Fixed(n.X + n.DX),Fixed(n.Y + n.DY),trace)
+		}
+		else { first = collision.LineSide(index,trace.X,trace.Y); second = collision.LineSide(index,Fixed(trace.X + trace.DX),Fixed(trace.Y + trace.DY)) }
+		if first != second { self.add(rayFraction(trace,n),true,index) }
+	}
+	fn AddActor(id:int64, target:TargetInfo)
+	{
+		t = self.Trace; edge = new Node; edge.X = Fixed(target.X - target.Radius); edge.DX = Fixed(2 * target.Radius)
+		if Fixed(t.DX ^ t.DY) > 0 { edge.Y = Fixed(target.Y + target.Radius); edge.DY = Fixed(0 - 2 * target.Radius) }
+		else { edge.Y = Fixed(target.Y - target.Radius); edge.DY = Fixed(2 * target.Radius) }
+		if raySide(edge.X,edge.Y,t) != raySide(Fixed(edge.X + edge.DX),Fixed(edge.Y + edge.DY),t) { self.add(rayFraction(t,edge),false,id) }
+	}
+}

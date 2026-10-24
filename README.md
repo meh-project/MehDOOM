@@ -78,6 +78,11 @@ chainsaw contact produces the original next-tick lunge, preserved in saves.
 Blood and puff effects match 4,096 pinned C samples for jitter, animation, timing
 and random draws. Impacts precede pain/death processing, punches omit wall sparks,
 and sky walls suppress puffs. Zero-damage traces leave targets unprovoked.
+Hitscan uses ordered line and actor-diagonal intersections, clips autoaim through
+openings and backs impact points away from their surfaces. An 8,192-scene C
+comparison covers traversal, three-angle bullet aiming and BFG spray damage/random
+progression. Geometry enumeration currently scans the validated map; original
+BLOCKMAP traversal and coincident-intersection ordering remain under audit.
 Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
 keys unlock matching doors. Health and ammunition carry between maps.
 Campaign progression and death restarts retain random-stream progression;

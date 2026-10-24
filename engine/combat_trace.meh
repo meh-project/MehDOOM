@@ -31,47 +31,9 @@ extend class Session
 		}
 		ret true
 	}
-	fn shotTarget(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, owner:int64, autoaim:bool) ShotHit
-	{
-		out = new ShotHit; out.Distance = range; out.Slope = slope; out.Line = -1
-		cosine = self.tables.Cos(angle); sine = self.tables.Sin(angle)
-		// Actor IDs are stable and break equal-distance ties in thinker order.
-		for index = -1; index < len(self.Actors); index += 1
-		{
-			id = index + 1; if index == -1 { id = -1 }; if id == owner { continue }
-			if id > 0 { actor = self.Actors[index]; if actor.Removed or (actor.Flags & 4) == 0 or actor.Health <= 0 { continue } }
-			target = self.targetInfo(id); if target.Health <= 0 { continue }
-			dx = target.X - x; dy = target.Y - y
-			forward = FixedMul(dx,cosine) + FixedMul(dy,sine); side = FixedMul(dx,sine) - FixedMul(dy,cosine)
-			if forward <= 0 or forward >= out.Distance or absolute(side) > target.Radius { continue }
-			shotSlope = slope
-			if autoaim
-			{
-				shotSlope = FixedDiv(target.Z + target.Height / 2 - z,forward)
-				if absolute(shotSlope - slope) > FracUnit * 5 / 8 { continue }
-			}
-			height = z + FixedMul(shotSlope,forward)
-			if height < target.Z or height > target.Z + target.Height or !self.sight(x,y,z,target.X,target.Y,height) { continue }
-			out.Actor = id; out.Distance = forward; out.Slope = shotSlope
-		}
-		out.X = x + FixedMul(out.Distance,cosine); out.Y = y + FixedMul(out.Distance,sine); out.Z = z + FixedMul(out.Distance,out.Slope)
-		if out.Actor == 0
-		{
-			fraction = FracUnit
-			for index = 0; index < len(self.level.Lines); index += 1
-			{
-				at = self.collision.Intercept(index,x,y,out.X - x,out.Y - y); if at <= 0 or at >= fraction { continue }
-				line = self.level.Lines[index]; height = z + FixedMul(out.Z - z,at); opening = self.collision.Opening(index)
-				if line.Back < 0 or (line.Flags & 4) == 0 or height <= opening.Bottom or height >= opening.Top { fraction = at; out.Wall = true; out.Line = index }
-			}
-			if out.Wall { out.Distance = FixedMul(out.Distance,fraction); fraction -= 512; if fraction < 0 { fraction = 0 }; out.X = x + FixedMul(out.X - x,fraction); out.Y = y + FixedMul(out.Y - y,fraction); out.Z = z + FixedMul(out.Z - z,fraction) }
-		}
-		ret out
-	}
 	fn lineAttack(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, damage:int64, owner:int64) int64
 	{
-		hit = self.shotTarget(x,y,z,angle,range,slope,owner,false)
-		self.shootSpecials(x,y,angle,range,hit,owner)
+		hit = self.traceShot(x,y,z,angle,range,slope,owner,false,true)
 		if hit.Actor != 0 or hit.Wall
 		{
 			if hit.Wall { if self.wallPuffVisible(hit) { _ = self.spawnPuff(hit.X,hit.Y,hit.Z,range == 64 * FracUnit) } }

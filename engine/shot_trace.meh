@@ -1,0 +1,75 @@
+@mod engine
+
+// Ordered aim and shooting traversal translated from Chocolate Doom p_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn playerAim() int64,int64
+	{
+		p = self.Player; slope = FixedDiv(p.Pitch,160 * FracUnit)
+		for offset = [0,67108864,-67108864]
+		{
+			angle = Angle(p.Angle + offset)
+			hit = self.shotTarget(p.X,p.Y,p.Z + PlayerHeight / 2 + 8 * FracUnit,angle,1024 * FracUnit,slope,-1,true)
+			if hit.Actor != 0 { ret angle,hit.Slope }
+		}
+		ret p.Angle,slope
+	}
+
+	fn shotTarget(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, owner:int64, autoaim:bool) ShotHit
+	{ ret self.traceShot(x,y,z,angle,range,slope,owner,autoaim,false) }
+
+	fn traceShot(x:int64, y:int64, z:int64, angle:int64, range:int64, slope:int64, owner:int64, autoaim:bool, fire:bool) ShotHit
+	{
+		out = new ShotHit; out.Distance = range; out.Slope = slope; out.Line = -1
+		out.X = x; out.Y = y; out.Z = z; if range <= 0 { ret out }
+		path = new RayPath(x,y,angle,range,self.level,self.tables)
+		for i = 0; i < len(self.level.Lines); i += 1 { path.AddLine(i,self.collision) }
+		if owner != -1 and self.Gear.Health > 0 { path.AddActor(-1,self.targetInfo(-1)) }
+		for actor = self.Actors { if !actor.Removed and actor.ID != owner and (actor.Flags & 4) != 0 { path.AddActor(actor.ID,self.targetInfo(actor.ID)) } }
+		top = Fixed(slope + FracUnit * 5 / 8); bottom = Fixed(slope - FracUnit * 5 / 8)
+		fraction = FracUnit; impact = FracUnit
+		for entry = path.Entries
+		{
+			distance = FixedMul(range,entry.Fraction)
+			if entry.Line
+			{
+				line = self.level.Lines[entry.Index]; if fire { self.shootLine(entry.Index,owner) }
+				blocked = line.Back < 0 or (line.Flags & 4) == 0
+				if !blocked
+				{
+					opening = self.collision.Opening(entry.Index)
+					front = self.level.Sectors[self.level.Sides[line.Front].Sector]; back = self.level.Sectors[self.level.Sides[line.Back].Sector]
+					if autoaim and opening.Bottom >= opening.Top { break }
+					if front.Floor != back.Floor
+					{
+						limit = FixedDiv(Fixed(opening.Bottom - z),distance)
+						if autoaim { if limit > bottom { bottom = limit } } else if limit > slope { blocked = true }
+					}
+					if front.Ceiling != back.Ceiling
+					{
+						limit = FixedDiv(Fixed(opening.Top - z),distance)
+						if autoaim { if limit < top { top = limit } } else if limit < slope { blocked = true }
+					}
+					if autoaim and top <= bottom { break }
+				}
+				if !blocked { continue }; if autoaim { break }
+				out.Wall = true; out.Line = entry.Index; fraction = entry.Fraction; impact = Fixed(fraction - FixedDiv(4 * FracUnit,range)); break
+			}
+			target = self.targetInfo(entry.Index)
+			high = FixedDiv(Fixed(target.Z + target.Height - z),distance); low = FixedDiv(Fixed(target.Z - z),distance)
+			if autoaim
+			{
+				if high < bottom or low > top { continue }; if high > top { high = top }; if low < bottom { low = bottom }
+				out.Slope = Fixed(high + low) / 2
+			}
+			else if high < slope or low > slope { continue }
+			out.Actor = entry.Index; fraction = entry.Fraction; impact = fraction
+			if !autoaim { impact = Fixed(fraction - FixedDiv(10 * FracUnit,range)) }; break
+		}
+		out.Distance = FixedMul(range,fraction); trace = path.Trace
+		out.X = Fixed(trace.X + FixedMul(trace.DX,impact)); out.Y = Fixed(trace.Y + FixedMul(trace.DY,impact))
+		out.Z = Fixed(z + FixedMul(out.Slope,FixedMul(impact,range))); ret out
+	}
+}

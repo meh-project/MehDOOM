@@ -1,0 +1,72 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc checksum
+@inc os
+
+fn restoreFixture(data:[]byte, level:engine.Map) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,level.CopyWorld())
+}
+
+fn testSaveContinuation(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; original = level.CopyWorld()
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); s.Gear.Invulnerable = 10000
+	_ = s.startDoor(1,0,2 * engine.FracUnit)
+	floor = new engine.FloorMotion; floor.Sector = 0; floor.Kind = engine.MotionPerpetual; floor.Speed = engine.FracUnit; floor.Direction = 1; floor.Low = 0; floor.High = 16 * engine.FracUnit; floor.Wait = 10; s.addFloor(floor)
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,128 * engine.FracUnit,0); a.Target = -1; a.Alert = true; a.Heard = true
+	_ = s.launchMissile("MT_TROOPSHOT",a.X,a.Y,32 * engine.FracUnit,engine.Angle270,0,a.ID)
+	for tick = 0; tick < 19; tick += 1 { _ = s.Tick(new engine.TicInput) }; _ = s.TakeSounds()
+	map = new engine.Automap(level,s.tables); map.Active = true; map.Grid = true; map.Mark(); map.Overview()
+	data,e = s.SaveGame("fixture",true,map); if e != nil { t.fail(e.str()); ret }
+	loaded,e = restoreFixture(data,original); if e != nil { t.fail(e.str()); ret }
+	again,e = loaded.Session.SaveGame("fixture",loaded.Info.SecretVisited,loaded.Automap)
+	t.expect(e == nil and binary.Equal(data,again),"complete world, actor relationships, random streams, thinker order and map marks round-trip exactly")
+	for tick = 0; tick < 350; tick += 1
+	{
+		input = new engine.TicInput; input.Fire = tick % 70 < 35; input.Forward = 1; input.Turn = (tick / 35) % 3 - 1
+		_ = s.Tick(input); _ = loaded.Session.Tick(input)
+		first,e = s.SaveGame("fixture",true,map); second,e = loaded.Session.SaveGame("fixture",true,loaded.Automap)
+		if e != nil or !binary.Equal(first,second) { t.fail("save/load continuation diverged at tick " + tick.str()); ret }
+		left = s.TakeSounds(); right = loaded.Session.TakeSounds(); if len(left) != len(right) { t.fail("sound events diverged after load"); ret }
+		for i = 0; i < len(left); i += 1 { if left[i].Name != right[i].Name or left[i].Source != right[i].Source { t.fail("sound sequence diverged after load"); ret } }
+	}
+	t.expect(true,"350 ticks of combat and moving sectors continue identically after loading, including sound events")
+}
+
+fn fixSaveCRC(data:[]byte) { _ = binary.PutU32LE(data,len(data) - 4,int64(checksum.CalcCRC32(data[0:len(data) - 4]))) }
+
+fn testInvalidSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	s = new engine.Session(level,new engine.Tables); map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map)
+	_ = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); data,e = s.SaveGame("fixture",false,map)
+	for size = [0,7,20,len(data) - 1] { info,e = engine.ReadSaveInfo(data[0:size],"fixture"); t.expect(e != nil,"reject truncated save") }
+	bad = binary.Clone(data); bad[30] = bad[30] ^ 1; loaded,e = restoreFixture(bad,level); t.expect(e != nil,"detect damaged save checksum")
+	bad = binary.Clone(data); bad[8] = 2; fixSaveCRC(bad); loaded,e = restoreFixture(bad,level); t.expect(e != nil,"reject unsupported version even with a valid checksum")
+	info,e = engine.ReadSaveInfo(data,"other IWAD"); t.expect(e != nil,"reject saves from another IWAD")
+	meta = new engine.SaveReader(data); _ = meta.Text(128); _ = meta.Int(); bad = binary.Clone(data); bad[meta.at] = 101; fixSaveCRC(bad)
+	info,e = engine.ReadSaveInfo(bad,"fixture"); t.expect(e != nil,"invalid map names cannot reach slot-menu text rendering")
+	// Corrupt an actor reference while retaining a valid CRC to exercise the
+	// decoder's structural checks rather than only its damage detection.
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); candidate.loadWorld(r); count = r.Count(65536)
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at + 21 * 8,count + 1); fixSaveCRC(bad)
+	loaded,e = restoreFixture(bad,level); t.expect(e != nil,"reject out-of-range stable actor references")
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at - 8,65537); fixSaveCRC(bad); loaded,e = restoreFixture(bad,level); t.expect(e != nil,"bound collection sizes before allocating actors")
+	again,e = s.SaveGame("fixture",false,map); t.expect(e == nil and binary.Equal(data,again),"failed loads leave the original session unchanged")
+}
+
+fn testIWADSaveContinuation(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for native map save/load continuation"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,game.Commercial); s.Gear.Invulnerable = 10000
+	input = new engine.TicInput; input.Fire = true; for i = 0; i < 50; i += 1 { _ = s.Tick(input) }
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame(wad.Identity(),false,map); loaded,e = engine.DecodeSave(data,wad); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 100; i += 1 { _ = s.Tick(input); _ = loaded.Session.Tick(input) }
+	first,e = s.SaveGame(wad.Identity(),false,map); second,e = loaded.Session.SaveGame(wad.Identity(),false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),name + " combat continues identically after loading a real IWAD save")
+}

@@ -1,0 +1,68 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc binary
+@impl objc windowOpen "window/window.m"
+
+fn saveKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+fn saveDirectory() string,error
+{
+	file,path,e = os.CreateTemp("","mehdoom-saves-*",0o600); if e != nil { ret "",e }; e = file.close(); if e != nil { ret "",e }
+	e = os.Remove(path); if e == nil { e = os.Mkdirall(path,0o700) }; ret path,e
+}
+fn cleanSaves(store:app.SaveStore) { for i = 0; i < 6; i += 1 { path,e = store.path(i); if e == nil { _ = os.Remove(path) } }; _ = os.RemoveDir(store.Directory) }
+
+fn testSaveSlotMenus(t:test.Tester)
+{
+	menu = new app.Menu(new app.Settings); menu.HasGame = true; menu.Selected = 4
+	action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionNone and menu.Screen == app.MenuMain and menu.Status == "CANNOT SAVE NOW","saving is disabled outside a saveable session")
+	menu.CanSave = true; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionStorage and menu.Screen == app.MenuSave,"main menu opens save slots without moving existing controls")
+	menu.Selected = 3; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionSave and menu.Slot == 3,"save selection identifies its slot")
+	action,changed = menu.Handle(saveKey(53)); menu.Selected = 5; action,changed = menu.Handle(saveKey(36)); menu.Selected = 2; action,changed = menu.Handle(saveKey(36))
+	t.expect(action == app.ActionLoad and menu.Slot == 2,"load selection identifies its slot")
+	menu.HasGame = false; menu.Open(); menu.Selected = 3; action,changed = menu.Handle(saveKey(36)); t.expect(menu.Screen == app.MenuLoad,"load slots are available from the title screen")
+}
+
+fn testAtomicSaveSlots(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; store = new app.SaveStore(resources.wad,directory)
+	s = new engine.Session(level,new engine.Tables); map = new engine.Automap(level,s.tables)
+	e = store.Save(0,s,map,false); if e != nil { cleanSaves(store); t.fail(e.str()); ret }
+	labels = store.Labels(); t.expect(labels[0] == "E1M1  0:00" and labels[1] == "EMPTY SLOT","saved slots show their map and play time while empty slots stay empty")
+	path,e = store.path(0); before,e = os.ReadfileBytes(path); s.Player.X += engine.FracUnit
+	e = os.Chmod(directory,0o500); if e != nil { cleanSaves(store); t.fail(e.str()); ret }; saveError = store.Save(0,s,map,false); _ = os.Chmod(directory,0o700)
+	after,e = os.ReadfileBytes(path); t.expect(saveError != nil and e == nil and binary.Equal(before,after),"failed writes preserve an existing slot byte-for-byte")
+	entries,e = os.Readdir(directory); t.expect(e == nil and len(entries) == 1,"failed writes leave no temporary save files")
+	e = store.Save(0,s,map,false); after,e = os.ReadfileBytes(path); t.expect(e == nil and !binary.Equal(before,after),"successful saves atomically replace the selected slot")
+	e = os.Writefile(path,"broken"); labels = store.Labels(); t.expect(labels[0] == "UNREADABLE SAVE","damaged slots remain visible and clearly labelled")
+	loaded,e = store.Load(0); t.expect(e != nil and loaded == nil,"damaged slots report a load error")
+	e = store.Save(6,s,map,false); t.expect(e != nil,"out-of-range slot identifiers cannot escape the save directory"); cleanSaves(store)
+}
+
+fn testIWADSaveMenu(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for save-menu integration"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level,e = engine.LoadMap(wad,name); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
+	changed,e = preview.Handle(saveKey(36)); preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
+	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
+	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")
+	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"saving resumes gameplay")
+	preview.session.Gear.Ammo[1] = 0; preview.session.Player.X += 10 * engine.FracUnit
+	changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	t.expect(preview.session.Gear.Weapons[3] == 1 and preview.session.Gear.Ammo[1] == 19 and preview.automap.Active and len(preview.automap.Marks) == 1,"F3 loading restores inventory, automap and marks")
+	fresh,e = new app.Preview(level,resources,game); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; fresh.Store = preview.Store
+	changed,e = fresh.Handle(saveKey(99)); changed,e = fresh.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	t.expect(fresh.Menu.HasGame and fresh.session.Gear.Ammo[1] == 19 and fresh.WantsCapture(),"a fresh title screen can load a saved game")
+	old = preview.session; path,e = preview.Store.path(0); e = os.Writefile(path,"broken")
+	changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36))
+	t.expect(e == nil and preview.session == old and preview.Menu.Screen == app.MenuLoad and preview.Menu.Status == "LOAD FAILED - SEE TERMINAL","failed loading keeps the current game and shows a recoverable menu error")
+	cleanSaves(preview.Store)
+}

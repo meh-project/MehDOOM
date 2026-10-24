@@ -7,11 +7,16 @@ const MenuMain:int64 = 1
 const MenuSettings:int64 = 2
 const MenuQuit:int64 = 3
 const MenuRestart:int64 = 4
+const MenuSave:int64 = 5
+const MenuLoad:int64 = 6
 const ActionNone:int64 = 0
 const ActionResume:int64 = 1
 const ActionNewGame:int64 = 2
 const ActionQuit:int64 = 3
 const ActionSetting:int64 = 4
+const ActionSave:int64 = 5
+const ActionLoad:int64 = 6
+const ActionStorage:int64 = 7
 
 // Menu provides the keyboard and pointer model for the in-game menu screens.
 class Menu
@@ -24,14 +29,18 @@ class Menu
 	Frame:engine.Framebuffer
 	Status:string
 	ToggleFullscreen:bool
+	CanSave:bool
+	Slots:[]string
+	Slot:int64
 	animation:float64
 	skull:int64
-	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Open() }
+	fn init(config:Settings) { self.Config = config; self.Frame = new engine.Framebuffer; self.Slots = ["EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT","EMPTY SLOT"]; self.Open() }
 	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = "" }
 	fn count() int64
 	{
 		if self.Screen == MenuSettings { ret 9 }
-		if self.HasGame { ret 4 }; ret 3
+		if self.Screen == MenuSave or self.Screen == MenuLoad { ret 7 }
+		if self.HasGame { ret 6 }; ret 4
 	}
 	fn Animate(seconds:float64) bool
 	{
@@ -57,6 +66,7 @@ class Menu
 			}
 			top:float64 = 64.0; left:float64 = 65.0
 			if self.Screen == MenuSettings { top = 50.0; left = 8.0 }
+			if self.Screen == MenuSave or self.Screen == MenuLoad { top = 50.0; left = 30.0 }
 			visible = self.count(); if self.Screen == MenuSettings { visible = 8 }
 			if x < left or x >= 310.0 or y < top or y >= top + float64(visible * 16) { ret ActionNone, false }
 			row = int((y - top) / 16.0); if self.Screen == MenuSettings { row += self.Scroll }; changed = row != self.Selected; self.Selected = row
@@ -65,6 +75,7 @@ class Menu
 		}
 		if event.Kind != window.KeyDown { ret ActionNone, false }
 		key = event.Code
+		if event.Repeat and (key == 36 or key == 76) { ret ActionNone,false }
 		if self.Screen == MenuQuit or self.Screen == MenuRestart
 		{
 			if key == 16 or key == 36 or key == 76
@@ -75,7 +86,7 @@ class Menu
 		}
 		if key == 53
 		{
-			if self.Screen == MenuSettings { self.Open(); ret ActionNone, true }
+			if self.Screen == MenuSettings or self.Screen == MenuSave or self.Screen == MenuLoad { self.Open(); ret ActionNone, true }
 			if self.HasGame { ret ActionResume, true }; self.Screen = MenuClosed; ret ActionNone, true
 		}
 		if key == 126 { self.moveSelection(-1); ret ActionNone, true }
@@ -93,6 +104,11 @@ class Menu
 	}
 	fn choose(direction:int64) int64
 	{
+		if self.Screen == MenuSave or self.Screen == MenuLoad
+		{
+			if self.Selected == 6 { self.Open(); ret ActionNone }; self.Slot = self.Selected
+			if self.Screen == MenuSave { ret ActionSave }; ret ActionLoad
+		}
 		if self.Screen == MenuSettings
 		{
 			if self.Selected == 8 { self.Open(); ret ActionNone }
@@ -110,6 +126,11 @@ class Menu
 			ret ActionSetting
 		}
 		row = self.Selected
+		if self.HasGame and row == 4
+		{
+			if !self.CanSave { self.Status = "CANNOT SAVE NOW"; ret ActionNone }; self.Screen = MenuSave; self.Selected = 0; ret ActionStorage
+		}
+		if (self.HasGame and row == 5) or (!self.HasGame and row == 3) { self.Screen = MenuLoad; self.Selected = 0; ret ActionStorage }
 		if self.HasGame { if row == 0 { ret ActionResume }; row -= 1 }
 		if row == 0 { if self.HasGame { self.Screen = MenuRestart; ret ActionNone }; ret ActionNewGame }
 		if row == 1 { self.Screen = MenuSettings; self.Selected = 0; self.Status = ""; ret ActionNone }
@@ -145,10 +166,25 @@ class Menu
 			if self.Status != "" { ret DrawText(self.Frame, resources, self.Status, 20, 180) }
 			ret DrawText(self.Frame, resources, "ARROWS/ENTER: CHANGE   ESC: BACK", 8, 180)
 		}
+		if self.Screen == MenuSave or self.Screen == MenuLoad
+		{
+			title = "LOAD GAME"; if self.Screen == MenuSave { title = "SAVE GAME" }
+			e = DrawText(self.Frame,resources,title,100,16); if e != nil { ret e }
+			for i = 0; i < 7; i += 1
+			{
+				label = "BACK"; if i < 6 { label = (i + 1).str() + "  " + self.Slots[i] }
+				e = DrawText(self.Frame,resources,label,52,50 + i * 16); if e != nil { ret e }
+			}
+			e = self.drawSkull(resources,20,47 + self.Selected * 16); if e != nil { ret e }; ret DrawText(self.Frame,resources,self.Status,12,180)
+		}
 		logo, e = resources.Patch("M_DOOM"); if e != nil { ret e }; self.Frame.DrawPatch(logo, 94, 2)
 		for i = 0; i < self.count(); i += 1
 		{
 			row = i
+			if (self.HasGame and i >= 4) or (!self.HasGame and i == 3)
+			{
+				label = "LOAD GAME"; if self.HasGame and i == 4 { label = "SAVE GAME" }; e = DrawText(self.Frame,resources,label,97,64 + i * 16); if e != nil { ret e }; continue
+			}
 			if self.HasGame { if i == 0 { e = DrawText(self.Frame, resources, "RESUME GAME", 97, 64); if e != nil { ret e }; continue }; row -= 1 }
 			name = "M_NGAME"; if row == 1 { name = "M_OPTION" }; if row == 2 { name = "M_QUITG" }
 			patch, e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch, 97, 64 + i * 16)

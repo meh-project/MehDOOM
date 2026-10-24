@@ -1,0 +1,71 @@
+@mod engine
+
+extend class Session
+{
+	fn saveWorld(w:SaveWriter)
+	{
+		w.Int(len(self.level.Sectors))
+		for s = self.level.Sectors { w.Values([s.Floor,s.Ceiling,s.Light,s.Special]); w.Text(s.FloorFlat); w.Text(s.CeilingFlat) }
+		w.Int(len(self.level.Lines)); for line = self.level.Lines { w.Values([line.Flags,line.Special]) }
+		w.Int(len(self.level.Sides)); for side = self.level.Sides { w.Values([side.XOffset,side.YOffset]); w.Text(side.Top); w.Text(side.Bottom); w.Text(side.Middle) }
+		w.Int(len(self.doors))
+		for door = self.doors { w.Bool(door != nil); if door != nil { w.Values([door.Sector,door.Kind,door.Direction,door.Speed,door.Top,door.Timer]) } }
+		w.Int(len(self.floors))
+		for floor = self.floors
+		{
+			w.Bool(floor != nil); if floor == nil { continue }
+			w.Values([floor.Sector,floor.Kind,floor.Direction,floor.OldDirection,floor.Speed,floor.Low,floor.High,floor.Timer,floor.Wait,floor.Tag,floor.Special]); w.Bool(floor.ChangeOnFinish); w.Text(floor.Texture)
+		}
+		w.Int(len(self.thinkers)); for thinker = self.thinkers { w.Values([thinker.Kind,thinker.Index]) }
+		w.Int(len(self.buttons)); for button = self.buttons { w.Values([button.Side,button.Part,button.Timer]); w.Text(button.Texture) }
+	}
+	fn loadWorld(r:SaveReader)
+	{
+		if r.Int() != len(self.level.Sectors) { r.Reject("sector count does not match map") }
+		for i = 0; i < len(self.level.Sectors) and r.Error == nil; i += 1
+		{
+			s = self.level.Sectors[i]; s.Floor = r.Int(); s.Ceiling = r.Int(); s.Light = r.Range(0,255); s.Special = r.Range(0,255); s.FloorFlat = r.Text(8); s.CeilingFlat = r.Text(8); self.level.Sectors[i] = s
+		}
+		if r.Int() != len(self.level.Lines) { r.Reject("line count does not match map") }
+		for i = 0; i < len(self.level.Lines) and r.Error == nil; i += 1 { line = self.level.Lines[i]; line.Flags = r.Range(0,65535); line.Special = r.Range(0,65535); self.level.Lines[i] = line }
+		if r.Int() != len(self.level.Sides) { r.Reject("side count does not match map") }
+		for i = 0; i < len(self.level.Sides) and r.Error == nil; i += 1
+		{
+			side = self.level.Sides[i]; side.XOffset = r.Int(); side.YOffset = r.Int(); side.Top = r.Text(8); side.Bottom = r.Text(8); side.Middle = r.Text(8); self.level.Sides[i] = side
+		}
+		self.loadMovers(r)
+		count = r.Count(100000); self.thinkers = new([]SectorThinker); seen = new(map[int64]bool)
+		if count != len(self.doors) + len(self.floors) { r.Reject("thinker count does not match movers") }
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			t = new SectorThinker; t.Kind = r.Range(0,1); size = len(self.doors); if t.Kind == 1 { size = len(self.floors) }
+			if size == 0 { r.Reject("thinker references an empty mover list"); break }; t.Index = r.Range(0,size - 1)
+			key = t.Kind * 100001 + t.Index; if seen[key] { r.Reject("duplicate sector thinker") }; seen[key] = true; append(self.thinkers,t)
+		}
+		count = r.Count(65536); self.buttons = new([]Button)
+		for i = 0; i < count and r.Error == nil; i += 1 { b = new Button; b.Side = r.Range(0,len(self.level.Sides) - 1); b.Part = r.Range(0,2); b.Timer = r.Range(0,35); b.Texture = r.Text(8); append(self.buttons,b) }
+	}
+	fn loadMovers(r:SaveReader)
+	{
+		last = len(self.level.Sectors) - 1; self.doors = new([]Door); self.floors = new([]FloorMotion)
+		count = r.Count(100000)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			d:Door; if r.Bool()
+			{
+				d = new Door; d.Sector = r.Range(0,last); d.Kind = r.Range(0,3); d.Direction = r.Range(-1,1); d.Speed = r.Range(1,32 * FracUnit); d.Top = r.Int(); d.Timer = r.Range(0,2147483647)
+				if self.sectorBusy(d.Sector) { r.Reject("multiple movers occupy a sector") }; self.sectorDoor[d.Sector] = i + 1
+			}; append(self.doors,d)
+		}
+		count = r.Count(100000)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			f:FloorMotion; if r.Bool()
+			{
+				f = new FloorMotion; f.Sector = r.Range(0,last); f.Kind = r.Range(0,3); f.Direction = r.Range(-1,2); f.OldDirection = r.Range(-1,1)
+				f.Speed = r.Range(1,32 * FracUnit); f.Low = r.Int(); f.High = r.Int(); f.Timer = r.Range(0,2147483647); f.Wait = r.Range(0,2147483647); f.Tag = r.Range(0,65535); f.Special = r.Range(0,255); f.ChangeOnFinish = r.Bool(); f.Texture = r.Text(8)
+				if self.sectorBusy(f.Sector) { r.Reject("multiple movers occupy a sector") }; self.sectorFloor[f.Sector] = i + 1
+			}; append(self.floors,f)
+		}
+	}
+}

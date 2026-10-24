@@ -12,6 +12,7 @@ class Preview
 	QuitRequested:bool
 	AudioReset:bool
 	Sounds:[]engine.SoundEvent
+	Store:SaveStore
 	world:engine.Renderer
 	title:engine.Framebuffer
 	resources:engine.Resources
@@ -76,6 +77,16 @@ class Preview
 		if event.Kind == window.WindowClosed { self.releaseInput(); ret false, nil }
 		if event.Kind == window.Frame { ret self.frame(event) }
 		if !self.active { ret false, nil }
+		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.session.Gear.Health > 0 and self.intermission == nil and self.finale == nil
+		if event.Kind == window.KeyDown and !event.Repeat and (event.Code == 120 or event.Code == 99)
+		{
+			self.Menu.Selected = 0; self.Menu.Screen = MenuLoad
+			if event.Code == 120
+			{
+				if !self.Menu.CanSave { self.Menu.Open(); self.Menu.Status = "CANNOT SAVE NOW"; self.releaseInput(); ret self.redraw() }; self.Menu.Screen = MenuSave
+			}
+			ret self.menuAction(ActionStorage)
+		}
 		if self.Menu.Screen != MenuClosed
 		{
 			action, changed = self.Menu.Handle(event)
@@ -170,6 +181,12 @@ class Preview
 
 	fn menuAction(action:int64) bool, error
 	{
+		if action == ActionStorage
+		{
+			self.releaseInput(); self.Menu.Status = ""
+			if self.Store == nil { self.Menu.Status = "SAVE DIRECTORY UNAVAILABLE" } else { self.Menu.Slots = self.Store.Labels() }; ret self.redraw()
+		}
+		if action == ActionSave or action == ActionLoad { ret self.storageAction(action) }
 		if action == ActionQuit { self.QuitRequested = true; self.releaseInput(); ret true, nil }
 		if action == ActionNewGame
 		{

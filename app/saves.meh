@@ -1,0 +1,49 @@
+@mod app
+@inc engine
+@inc os
+
+class SaveStore
+{
+	Directory:string
+	wad:engine.WAD
+	identity:string
+	fn init(wad:engine.WAD, directory:string) { self.wad = wad; self.Directory = directory; self.identity = wad.Identity() }
+	fn path(slot:int64) string,error
+	{
+		if slot < 0 or slot >= 6 { ret "",error("save slot must be between 1 and 6") }
+		ret os.PathJoin(self.Directory,"slot" + (slot + 1).str() + ".mehdoom"),nil
+	}
+	fn read(slot:int64) []byte,error
+	{
+		path,e = self.path(slot); if e != nil { ret bytes(0),e }
+		info,e = os.Stat(path); if e != nil { ret bytes(0),error(path + ": " + e.str()) }
+		if info[0] < 20 or info[0] > engine.MaxSaveBytes { ret bytes(0),error(path + ": invalid save size") }
+		data,e = os.ReadfileBytes(path); if e != nil { ret bytes(0),error(path + ": " + e.str()) }; ret data,nil
+	}
+	fn Labels() []string
+	{
+		labels = new([]string)
+		for slot = 0; slot < 6; slot += 1
+		{
+			path,e = self.path(slot); label = "EMPTY SLOT"
+			if os.Exists(path)
+			{
+				data,e = self.read(slot); info:engine.SaveInfo
+				if e == nil { info,e = engine.ReadSaveInfo(data,self.identity) }
+				label = "UNREADABLE SAVE"; if e == nil { seconds = info.Ticks / 35; label = info.Map + "  " + (seconds / 60).str() + ":"; if seconds % 60 < 10 { label += "0" }; label += (seconds % 60).str() }
+			}
+			append(labels,label)
+		}
+		ret labels
+	}
+	fn Save(slot:int64, session:engine.Session, map:engine.Automap, secretVisited:bool) error
+	{
+		path,e = self.path(slot); if e != nil { ret e }; data,e = session.SaveGame(self.identity,secretVisited,map); if e != nil { ret e }
+		ret writeAtomic(path,data,".save-*")
+	}
+	fn Load(slot:int64) engine.SavedGame,error
+	{
+		path,e = self.path(slot); if e != nil { ret nil,e }; data,e = self.read(slot); if e != nil { ret nil,e }
+		saved,e = engine.DecodeSave(data,self.wad); if e != nil { ret nil,error(path + ": " + e.str()) }; ret saved,nil
+	}
+}

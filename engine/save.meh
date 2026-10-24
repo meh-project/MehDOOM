@@ -1,0 +1,58 @@
+@mod engine
+
+class SavedGame
+{
+	Info:SaveInfo; Level:Map; Session:Session; Automap:Automap
+}
+
+extend class Session
+{
+	fn SaveGame(identity:string, secretVisited:bool, map:Automap) []byte,error
+	{
+		if self.Exit != 0 { ret bytes(0),error("cannot save a completed map") }
+		w = new SaveWriter; w.Int(SaveVersion); w.Text(identity); w.Text(self.level.Name)
+		w.Values([self.Skill,self.Time]); w.Bool(self.Commercial); w.Bool(secretVisited)
+		play,misc = self.random.State(); w.Values([play,misc,self.totalKills,self.totalItems,self.totalSecrets,self.messageTime]); w.Text(self.Message)
+		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); map.save(w)
+		data = w.Finish(); if len(data) > MaxSaveBytes { ret bytes(0),error("save exceeds size limit") }; ret data,nil
+	}
+}
+
+extend class Automap
+{
+	fn save(w:SaveWriter)
+	{
+		w.Bool(self.Active); w.Bool(self.Follow); w.Bool(self.Grid); w.Values([self.X,self.Y,self.Scale]); w.Bool(self.overview)
+		w.Values([self.savedScale,self.savedX,self.savedY]); w.Bool(self.savedFollow); w.Int(len(self.Marks)); for mark = self.Marks { w.Values([mark.X,mark.Y]) }
+	}
+	fn load(r:SaveReader)
+	{
+		self.Active = r.Bool(); self.Follow = r.Bool(); self.Grid = r.Bool(); self.X = r.Int(); self.Y = r.Int(); self.Scale = r.Range(self.minimum,16 * FracUnit); self.overview = r.Bool()
+		self.savedScale = r.Range(0,16 * FracUnit); self.savedX = r.Int(); self.savedY = r.Int(); self.savedFollow = r.Bool()
+		if self.overview and self.savedScale < self.minimum { r.Reject("invalid saved map zoom") }
+		count = r.Count(10); for i = 0; i < count and r.Error == nil; i += 1 { mark = new Vertex; mark.X = r.Int(); mark.Y = r.Int(); append(self.Marks,mark) }
+	}
+}
+
+// DecodeSave builds an isolated world. Callers replace their running state only
+// after this and resource validation succeed.
+fn DecodeSave(data:[]byte, wad:WAD) SavedGame,error
+{
+	r = new SaveReader(data); info = readSaveInfo(r,wad.Identity()); if r.Error != nil { ret nil,r.Error }
+	game,e = Identify(wad); if e != nil { ret nil,e }; if info.Commercial != game.Commercial { ret nil,error("save game type does not match IWAD") }
+	_,e = NextMap(game,info.Map,false); if e != nil { ret nil,e }
+	level,e = LoadMap(wad,info.Map); if e != nil { ret nil,e }
+	ret restoreSave(r,info,level)
+}
+
+fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
+{
+	s = new Session(level,new Tables); s.Skill = info.Skill; s.Commercial = info.Commercial; s.Time = info.Ticks
+	play = r.Range(0,255); misc = r.Range(0,255); _ = s.random.Restore(play,misc)
+	s.totalKills = r.Range(0,2147483647); s.totalItems = r.Range(0,2147483647); s.totalSecrets = r.Range(0,len(level.Sectors)); s.messageTime = r.Range(-1,2147483647); s.Message = r.Text(256)
+	for b = strbytes(s.Message) { if b > 95 { r.Reject("invalid message character") } }
+	s.loadPlayer(r); s.loadWorld(r); s.loadActors(r)
+	map = new Automap(level,s.tables); map.load(r)
+	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }
+	out = new SavedGame; out.Info = info; out.Level = level; out.Session = s; out.Automap = map; ret out,nil
+}

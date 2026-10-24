@@ -51,8 +51,8 @@ Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
 infighting, damaging floors and several boss exits. Death supports restarting
 the current map. Combat timing is deterministic in headless input checks.
 This is not yet a complete game. Advanced monster/boss behaviour (including
-arch-viles and the Icon of Sin), remaining map specials, save/load
-and full acceptance checks remain.
+arch-viles and the Icon of Sin), remaining map specials and full acceptance
+checks remain.
 Nightmare behaviour and complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
@@ -111,6 +111,14 @@ Left/Right or Enter to change a setting, and Escape to return; mouse selection
 also works. FPS counts presented frames, so it falls while the view is idle.
 Settings are saved atomically beneath
 `~/Library/Application Support/MehDOOM/<IWAD identity>/settings.cfg`.
+Save Game and Load Game provide six slots; F2/F3 open them directly. Save during
+a live map; loading is also available from the title screen. Select a slot and
+press Enter or click. Saving an occupied slot replaces it. Saves live in the
+`saves/` folder beside the IWAD's settings and use a versioned MehDOOM format,
+separate from Chocolate Doom saves. They include inventory, monsters and stable
+entity relationships, both random streams, moving sectors, switches, explored
+walls and automap marks. Writes replace a slot atomically; damaged, unsupported
+or mismatched saves report an error and keep the current game intact.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -171,6 +179,8 @@ mehc test finale_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
+mehc test save_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test save_menu_test.meh
 mehc test sound_test.meh
 mehc test music_test.meh
 mehc test hud_test.meh

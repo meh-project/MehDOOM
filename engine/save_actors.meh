@@ -1,0 +1,30 @@
+@mod engine
+
+extend class Session
+{
+	fn saveActors(w:SaveWriter)
+	{
+		w.Int(len(self.Actors))
+		for a = self.Actors
+		{
+			w.Values([a.ID,a.Type,a.X,a.Y,a.Z,a.Angle,a.Radius,a.Height,a.Health,a.Flags,a.State,a.Tics])
+			w.Bool(a.Removed); w.Bool(a.Ambush); w.Bool(a.Alert)
+			w.Values([a.Reaction,a.MoveDirection,a.MoveCount,a.MomX,a.MomY,a.MomZ,a.Owner,a.Target,a.LastOwner]); w.Bool(a.Heard); w.Int(a.Floor)
+		}
+	}
+	fn loadActors(r:SaveReader)
+	{
+		count = r.Count(65536); self.Actors = new([]Actor)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			a = new Actor; a.ID = r.Range(1,count); if a.ID != i + 1 { r.Reject("unstable actor identifier") }
+			a.Type = r.Range(0,len(self.Catalog.Types) - 1); a.X = r.Int(); a.Y = r.Int(); a.Z = r.Int(); a.Angle = r.Range(0,0xffffffff)
+			a.Radius = r.Range(0,2048 * FracUnit); a.Height = r.Range(0,2048 * FracUnit); a.Health = r.Int(); a.Flags = r.Range(0,0xffffffff)
+			a.State = r.Range(0,len(self.Catalog.States) - 1); a.Tics = r.Range(-1,2147483647); a.Removed = r.Bool(); a.Ambush = r.Bool(); a.Alert = r.Bool()
+			a.Reaction = r.Range(0,2147483647); a.MoveDirection = r.Range(0,8); a.MoveCount = r.Int(); a.MomX = r.Int(); a.MomY = r.Int(); a.MomZ = r.Int()
+			a.Owner = r.Range(-1,count); a.Target = r.Range(-1,count); a.LastOwner = r.Range(-1,count); a.Heard = r.Bool(); a.Floor = r.Int()
+			if !a.Removed and a.State == 0 { r.Reject("live actor has no state") }; append(self.Actors,a)
+		}
+		self.collision.Actors = self.Actors
+	}
+}

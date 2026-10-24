@@ -1,0 +1,18 @@
+@mod app
+@inc os
+
+// Replace only after the complete temporary file has been flushed and closed.
+fn writeAtomic(path:string, data:[]byte, pattern:string) error
+{
+	e = os.Mkdirall(os.Dir(path),0o700); if e != nil { ret error(path + ": " + e.str()) }
+	file,temporary,e = os.CreateTemp(os.Dir(path),pattern,0o600); if e != nil { ret error(path + ": " + e.str()) }
+	at:int64 = 0
+	for at < len(data) and e == nil
+	{
+		count,writeError = file.write(data[at:len(data)]); e = writeError
+		if e == nil and count <= 0 { e = error("incomplete write") }; at += count
+	}
+	if e == nil { e = file.flush() }; closeError = file.close(); if e == nil { e = closeError }
+	if e == nil { e = os.Rename(temporary,path) }
+	if e != nil { _ = os.Remove(temporary); ret error(path + ": " + e.str()) }; ret nil
+}

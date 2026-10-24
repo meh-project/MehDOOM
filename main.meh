@@ -2,6 +2,7 @@
 @inc engine
 @inc app
 @inc audio
+@inc os
 @link darwin framework AppKit
 @impl objc windowOpen "window/window.m"
 @impl objc doomAudioOpen "audio/audio.m"
@@ -41,6 +42,7 @@ fn main()
 	{
 		settings, settingsError = app.LoadSettings(settingsPath)
 		if settingsError != nil { eprintln("mehdoom: " + settingsError.str()) }; preview.Configure(settings)
+		preview.Store = new app.SaveStore(wad,os.PathJoin(os.Dir(settingsPath),"saves"))
 	}
 	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }

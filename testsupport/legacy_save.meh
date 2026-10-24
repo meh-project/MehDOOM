@@ -82,9 +82,20 @@ fn WithoutActorCeilings(data:[]byte, level:engine.Map, identity:string) []byte,e
 // WithoutWeaponPose removes the version-seventeen cached bob and horizontal pose.
 fn WithoutWeaponPose(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
+	data,e = WithoutMoverRefs(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 16 { ret data,nil }; if r.Version != 17 { ret bytes(0),error("legacy fixture requires save version seventeen") }
 	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); s = new engine.Session(level.CopyWorld(),new engine.Tables); s.loadPlayer(r)
 	if r.Error != nil { ret bytes(0),r.Error }; out = binary.Concat(data[0:r.at - 16],data[r.at:len(data) - 4])
 	out[8] = 16; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutMoverRefs strips the version-eighteen trailer for legacy migration tests.
+fn WithoutMoverRefs(data:[]byte, level:engine.Map, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 17 { ret data,nil }; if r.Version != 18 { ret bytes(0),error("legacy fixture requires save version eighteen") }
+	at = len(r.data) - 8 - len(level.Sectors) * 24; if at < r.at { ret bytes(0),error("truncated mover-reference fixture") }; r.at = at
+	if r.Int() != len(level.Sectors) or r.Error != nil { ret bytes(0),error("invalid mover-reference fixture") }
+	out = binary.Clone(data[0:at]); out[8] = 17; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

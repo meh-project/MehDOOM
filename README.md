@@ -355,6 +355,9 @@ separate from Chocolate Doom saves. They include inventory, monsters and stable
 entity relationships, both random streams, moving sectors, switches, explored
 walls and automap marks. Writes replace a slot atomically; damaged, unsupported
 or mismatched saves report an error and keep the current game intact.
+Format 18 records each sector's active mover reference separately from its running
+thinkers, preserving overlapping manual doors and later floor activations through
+save/load. Earlier layouts retain their original single-mover constraint.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -432,6 +435,7 @@ mehc test menu_test.meh
 mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test widescreen_test.meh
 mehc test save_test.meh
+mehc test mover_save_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test save_menu_test.meh
 mehc test sound_test.meh
 mehc test music_test.meh

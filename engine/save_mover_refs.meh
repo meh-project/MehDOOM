@@ -1,0 +1,27 @@
+@mod engine
+
+// Running thinkers and the sector's active special reference are distinct:
+// an open-only manual door can replace the reference while an old door runs.
+extend class Session
+{
+	fn saveMoverRefs(w:SaveWriter)
+	{
+		w.Int(len(self.level.Sectors))
+		for i = 0; i < len(self.level.Sectors); i += 1 { w.Values([self.sectorDoor[i],self.sectorFloor[i],self.sectorCeiling[i]]) }
+	}
+	fn loadMoverRefs(r:SaveReader)
+	{
+		// Older layouts only represented a unique mover per occupied sector.
+		if r.Version < 18 { ret }
+		count = r.Count(len(self.level.Sectors)); if count != len(self.level.Sectors) { r.Reject("mover reference count does not match map"); ret }
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			door = r.Range(0,len(self.doors)); floor = r.Range(0,len(self.floors)); ceiling = r.Range(0,len(self.ceilings)); active:int64 = 0
+			if door > 0 { active += 1; item = self.doors[door - 1]; if item == nil or item.Sector != i { r.Reject("invalid sector door reference") } }
+			if floor > 0 { active += 1; item = self.floors[floor - 1]; if item == nil or item.Sector != i { r.Reject("invalid sector floor reference") } }
+			if ceiling > 0 { active += 1; item = self.ceilings[ceiling - 1]; if item == nil or item.Sector != i { r.Reject("invalid sector ceiling reference") } }
+			if active > 1 { r.Reject("multiple active special references occupy a sector") }
+			self.sectorDoor[i] = door; self.sectorFloor[i] = floor; self.sectorCeiling[i] = ceiling
+		}
+	}
+}

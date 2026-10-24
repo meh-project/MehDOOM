@@ -1,0 +1,64 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc checksum
+
+fn restoreMoverSave(data:[]byte, level:engine.Map) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,level.CopyWorld())
+}
+
+fn overlappingMoverFixture(t:test.Tester, elapsed:int64) engine.Session
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables)
+	_ = s.startDoor(1,0,2 * engine.FracUnit); line = level.Lines[6]; line.Special = 31; level.Lines[6] = line; _ = s.activate(6,false)
+	for tick = 0; tick < elapsed; tick += 1 { _ = s.Tick(new engine.TicInput) }
+	if elapsed == 35 { _ = s.startFloor(1,level.Lines[6],engine.Floor24) }; ret s
+}
+
+fn testOverlappingDoorSave(t:test.Tester)
+{
+	for elapsed = [0,32,35]
+	{
+		s = overlappingMoverFixture(t,elapsed); if s == nil { ret }; level = s.level
+		map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = restoreMoverSave(data,level); if e != nil { t.fail(e.str()); ret }
+		t.expect(loaded.Session.sectorDoor[1] == s.sectorDoor[1] and loaded.Session.sectorFloor[1] == s.sectorFloor[1],"reload retains the sector's active mover reference, including an absent reference while an older door still runs")
+		for tick = 0; tick < 240; tick += 1
+		{
+			if tick == 5 or tick == 40 { _ = s.startDoor(1,1,8 * engine.FracUnit); _ = loaded.Session.startDoor(1,1,8 * engine.FracUnit) }
+			_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		}
+		first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+		t.expect(e == nil and binary.Equal(first,second),"overlapping door/floor state and later activation decisions continue identically after loading")
+	}
+}
+
+fn testInvalidMoverReferences(t:test.Tester)
+{
+	// elapsed tick, sector, reference field (-1 is count), forged value.
+	cases = [[0,0,-1,3],[0,1,0,3],[0,0,0,1],[32,1,0,2],[35,1,0,1],[35,0,1,1],[0,1,2,1]]
+	for elapsed = [0,32,35]
+	{
+		s = overlappingMoverFixture(t,elapsed); if s == nil { ret }; map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+		start = len(data) - 4 - 8 - len(s.level.Sectors) * 24
+		for row = cases
+		{
+			if row[0] != elapsed { continue }; at = start; if row[2] >= 0 { at += 8 + row[1] * 24 + row[2] * 8 }
+			bad = binary.Clone(data); _ = binary.PutU32LE(bad,at,row[3]); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+			loaded,e = restoreMoverSave(bad,s.level); t.expect(e != nil,"reject inconsistent counts, out-of-range/nil/wrong-sector movers and conflicting active references despite a valid checksum")
+		}
+		again,e = s.SaveGame("fixture",false,map); t.expect(e == nil and binary.Equal(data,again),"rejected mover-reference loads leave the running world intact")
+	}
+}
+
+fn testLegacyMoverReferences(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); _ = s.startDoor(1,0,2 * engine.FracUnit)
+	for tick = 0; tick < 9; tick += 1 { _ = s.Tick(new engine.TicInput) }; map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	legacy,e = testsupport.WithoutMoverRefs(data,level,"fixture"); if e != nil { t.fail(e.str()); ret }; loaded,e = restoreMoverSave(legacy,level); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.sectorDoor[1] == 1,"version-seventeen saves retain their inferred unique door reference")
+	for tick = 0; tick < 240; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"legacy unique-mover saves preserve deterministic continuation")
+}

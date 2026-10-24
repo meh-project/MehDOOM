@@ -20,7 +20,7 @@ extend class Session
 			{
 				c = new CeilingMotion; c.Sector = r.Range(0,len(self.level.Sectors) - 1); c.Kind = r.Range(0,5); c.Direction = r.Range(-1,1); c.OldDirection = r.Range(-1,1)
 				c.Speed = r.Range(1,32 * FracUnit); c.Bottom = r.Int(); c.Top = r.Int(); c.Tag = r.Range(0,65535); c.Crush = r.Bool()
-				if self.sectorBusy(c.Sector) { r.Reject("multiple movers occupy a sector") }; self.sectorCeiling[c.Sector] = i + 1
+				if r.Version < 18 and self.sectorBusy(c.Sector) { r.Reject("multiple movers occupy a sector") }; self.sectorCeiling[c.Sector] = i + 1
 			}; append(self.ceilings,c)
 		}
 	}

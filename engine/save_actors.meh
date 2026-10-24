@@ -10,11 +10,20 @@ extend class Session
 			w.Values([a.ID,a.Type,a.X,a.Y,a.Z,a.Angle,a.Radius,a.Height,a.Health,a.Flags,a.State,a.Tics])
 			w.Bool(a.Removed); w.Bool(a.Ambush); w.Bool(a.Alert)
 			w.Values([a.Reaction,a.MoveDirection,a.MoveCount,a.MomX,a.MomY,a.MomZ,a.Owner,a.Target,a.LastOwner]); w.Bool(a.Heard); w.Int(a.Floor)
+			w.Int(a.SpawnIndex)
 		}
 	}
 	fn loadActors(r:SaveReader)
 	{
-		count = r.Count(65536); self.Actors = new([]Actor)
+		count = r.Count(65536); self.Actors = new([]Actor); origins = new([]int64)
+		if r.Version < 4
+		{
+			for index = self.spawnIndices()
+			{
+				typeID = self.Catalog.Numbers[self.level.Things[index].Type] - 1
+				if r.Version == 1 and self.Catalog.Types[typeID].Spawn == 0 { continue }; append(origins,index + 1)
+			}
+		}
 		for i = 0; i < count and r.Error == nil; i += 1
 		{
 			a = new Actor; a.ID = r.Range(1,count); if a.ID != i + 1 { r.Reject("unstable actor identifier") }
@@ -23,6 +32,9 @@ extend class Session
 			a.State = r.Range(0,len(self.Catalog.States) - 1); a.Tics = r.Range(-1,2147483647); a.Removed = r.Bool(); a.Ambush = r.Bool(); a.Alert = r.Bool()
 			a.Reaction = r.Range(0,2147483647); a.MoveDirection = r.Range(0,8); a.MoveCount = r.Int(); a.MomX = r.Int(); a.MomY = r.Int(); a.MomZ = r.Int()
 			a.Owner = r.Range(-1,count); a.Target = r.Range(-1,count); a.LastOwner = r.Range(-1,count); a.Heard = r.Bool(); a.Floor = r.Int()
+			if r.Version >= 4 { a.SpawnIndex = r.Range(0,len(self.level.Things)) }
+			else if i < len(origins) and self.Catalog.Numbers[self.level.Things[origins[i] - 1].Type] == a.Type + 1 { a.SpawnIndex = origins[i] }
+			if a.SpawnIndex > 0 and self.Catalog.Numbers[self.level.Things[a.SpawnIndex - 1].Type] != a.Type + 1 { r.Reject("actor spawn point has a different type") }
 			if !a.Removed and a.State == 0 and self.Catalog.Types[a.Type].Spawn != 0 { r.Reject("live actor has no state") }; append(self.Actors,a)
 		}
 		self.collision.Actors = self.Actors

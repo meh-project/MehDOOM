@@ -1,0 +1,112 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc checksum
+@inc os
+
+fn nightmareRoom(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	thing = new engine.Thing; thing.Type = 3001; thing.Flags = 15; thing.X = 128 * engine.FracUnit; thing.Angle = 135; append(level.Things,thing)
+	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(5,false); s.Gear.Invulnerable = 10000; ret s
+}
+
+fn restingCorpse(s:engine.Session) engine.Actor
+{
+	actor = s.Actors[0]; s.damageActor(actor,70,0)
+	for i = 0; i < 100; i += 1 { _ = s.tickActors() }; actor.MoveCount = 0; _ = s.TakeSounds(); ret actor
+}
+
+fn nightmareLoad(s:engine.Session, data:[]byte) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); ret engine.restoreSave(r,info,s.level.CopyWorld())
+}
+
+fn respawnRandomIndex() int64
+{
+	rng = new engine.Random
+	for i = 0; i < 256; i += 1 { _ = rng.Restore(i,0); if rng.Play() <= 4 { ret i } }; ret 0
+}
+
+fn testNightmareSpeed(t:test.Tester)
+{
+	s = nightmareRoom(t); if s == nil { ret }
+	for name = ["MT_BRUISERSHOT","MT_HEADSHOT","MT_TROOPSHOT"] { t.expect(s.Catalog.Types[s.Catalog.TypeNames[name]].Speed == 20 * engine.FracUnit,"Nightmare accelerates the original three fireballs") }
+	t.expect(s.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 1 and s.Catalog.States[s.Catalog.StateNames["S_SARG_ATK1"]].Tics == 4,"Nightmare halves demon chase, attack and pain state durations")
+	t.expect(s.Actors[0].Reaction == 0 and s.Actors[0].SpawnIndex == 2,"Nightmare monsters start without a reaction delay and retain their map spawn point")
+	s.ConfigureGame(5,false); t.expect(s.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 1,"restarting Nightmare does not halve states again")
+	s.ConfigureGame(3,false); t.expect(s.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 2 and s.Catalog.Types[s.Catalog.TypeNames["MT_BRUISERSHOT"]].Speed == 15 * engine.FracUnit and s.Actors[0].Reaction == 8,"leaving Nightmare restores ordinary timings and reaction delay")
+}
+
+fn testNightmareRespawnOccupancy(t:test.Tester)
+{
+	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.X = -128 * engine.FracUnit; corpse.Y = 128 * engine.FracUnit
+	blocker = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],128 * engine.FracUnit,0,0)
+	t.expect(!s.nightmareRespawn(corpse) and !corpse.Removed,"occupied spawn points retain the corpse for a later retry")
+	blocker.Removed = true; s.Player.X = 128 * engine.FracUnit
+	t.expect(!s.nightmareRespawn(corpse) and s.Gear.Health == 100,"respawns do not telefrag players")
+	s.Player.X = 0; before = len(s.Actors); t.expect(s.nightmareRespawn(corpse),"free original spawn point accepts a Nightmare respawn")
+	actor = s.Actors[len(s.Actors) - 1]
+	t.expect(corpse.Removed and len(s.Actors) == before + 3 and actor.ID > corpse.ID,"respawn replaces the corpse with two fog effects and a new stable actor identifier")
+	t.expect(actor.X == 128 * engine.FracUnit and actor.Y == 0 and actor.Angle == engine.Angle90 + engine.Angle90 / 2 and actor.Ambush and actor.SpawnIndex == 2,"respawn restores original position, facing and ambush flag")
+	t.expect(actor.Health == 60 and actor.Height == 56 * engine.FracUnit and actor.Reaction == 18 and s.totalKills == 1 and s.Gear.Kills == 1,"respawn restores body and health with an 18-tick delay without changing level totals")
+	sounds = s.TakeSounds(); t.expect(len(sounds) == 2 and sounds[0].Name == "TELEPT" and sounds[1].Name == "TELEPT","both ends emit teleport sounds")
+}
+
+fn testNightmareRespawnCadence(t:test.Tester)
+{
+	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.MoveCount = 418; _ = s.random.Restore(0,0)
+	s.Time = 0; _ = s.tickActors(); play,misc = s.random.State(); t.expect(corpse.MoveCount == 419 and play == 0 and !corpse.Removed,"resting corpses wait at least twelve seconds before consuming respawn randomness")
+	s.Time = 1; _ = s.tickActors(); play,misc = s.random.State(); t.expect(corpse.MoveCount == 420 and play == 0 and !corpse.Removed,"respawn trials only occur every 32 level ticks")
+	s.Time = 32; _ = s.tickActors(); play,misc = s.random.State(); t.expect(play == 1 and !corpse.Removed,"failed probability gate consumes exactly one gameplay random value")
+	eligible = respawnRandomIndex()
+	_ = s.random.Restore(eligible,0); s.Time = 64; _ = s.tickActors(); t.expect(corpse.Removed,"eligible probability gate respawns a mature corpse")
+	s.ConfigureGame(4,false); corpse = restingCorpse(s); corpse.MoveCount = 1000; _ = s.random.Restore(eligible,0); s.Time = 64; _ = s.tickActors()
+	play,misc = s.random.State(); t.expect(!corpse.Removed and corpse.MoveCount == 1000 and play == eligible,"Ultra-Violence never runs Nightmare respawn trials")
+}
+
+fn testNightmareSaveContinuation(t:test.Tester)
+{
+	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.MoveCount = 410; corpse.X = -128 * engine.FracUnit; corpse.Y = 128 * engine.FracUnit
+	_ = s.random.Restore(respawnRandomIndex(),0)
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	loaded,e = nightmareLoad(s,data); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 1 and loaded.Session.Actors[0].SpawnIndex == 2,"loading restores fast catalog settings and original spawn links")
+	for tick = 0; tick < 700; tick += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+		if e != nil or !binary.Equal(first,second) { t.fail("Nightmare continuation diverged at tick " + tick.str()); ret }
+	}
+	t.expect(corpse.Removed,"saved mature corpse respawns during deterministic continuation")
+}
+
+fn testIWADNightmareContinuation(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for Nightmare campaign checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); name = "E1M1"; if game.Commercial { name = "MAP01" }
+	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.ConfigureGame(5,game.Commercial); s.Gear.Invulnerable = 10000
+	input = new engine.TicInput; input.Fire = true; for i = 0; i < 100; i += 1 { _ = s.Tick(input) }
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame(wad.Identity(),false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = engine.DecodeSave(data,wad); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 200; i += 1 { _ = s.Tick(input); _ = loaded.Session.Tick(input) }
+	first,e = s.SaveGame(wad.Identity(),false,map); second,e = loaded.Session.SaveGame(wad.Identity(),false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),name + " Nightmare combat continues identically after save/load")
+}
+
+fn testLegacySpawnPointMigration(t:test.Tester)
+{
+	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.X = -128 * engine.FracUnit
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	// Version three stored the same actor record without its final spawn index.
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); candidate.loadWorld(r); count = r.Count(65536)
+	legacy = binary.Clone(data[0:r.at]); legacy[8] = 3
+	for i = 0; i < count; i += 1 { legacy = binary.Concat(legacy,data[r.at:r.at + 26 * 8]); r.at += 27 * 8 }
+	legacy = binary.Concat(legacy,data[r.at:len(data) - 4]); w = new engine.SaveWriter; w.Data = legacy; legacy = w.Finish()
+	loaded,e = nightmareLoad(s,legacy); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Actors[0].SpawnIndex == 2 and loaded.Session.Actors[0].X == corpse.X,"version-three saves recover original map spawn links while preserving the corpse position")
+	actor = loaded.Session.Actors[0]; t.expect(loaded.Session.nightmareRespawn(actor) and loaded.Session.Actors[len(loaded.Session.Actors) - 1].X == 128 * engine.FracUnit,"migrated corpse respawns at its original map location")
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,r.at - 8,1); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	loaded,e = nightmareLoad(s,bad); t.expect(e != nil,"save decoder rejects spawn links to a different map thing type")
+}

@@ -12,7 +12,7 @@ class Actor
 	Alert:bool; Reaction:int64; MoveDirection:int64; MoveCount:int64
 	MomX:int64; MomY:int64; MomZ:int64; Owner:int64
 	Target:int64; LastOwner:int64; Heard:bool
-	Floor:int64
+	Floor:int64; SpawnIndex:int64 // One-based immutable map thing; zero for runtime spawns.
 }
 
 extend class Session
@@ -23,19 +23,29 @@ extend class Session
 	}
 	fn ConfigureGame(skill:int64, commercial:bool)
 	{
-		self.Skill = skill; self.Commercial = commercial; self.random.Clear(); self.spawnThings(); self.initSpecials()
+		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5); self.random.Clear(); self.spawnThings(); self.initSpecials()
+	}
+	fn spawnIndices() []int64
+	{
+		out = new([]int64)
+		for i = 0; i < len(self.level.Things); i += 1
+		{
+			thing = self.level.Things[i]; if !self.thingAllowed(thing) { continue }
+			typeID = self.Catalog.Numbers[thing.Type]; if typeID == 0 { continue }
+			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 and kind.Name != "MT_BOSSTARGET" { continue }; append(out,i)
+		}
+		ret out
 	}
 	fn spawnThings()
 	{
 		self.Actors = new([]Actor)
 		self.totalKills = 0; self.totalItems = 0; self.totalSecrets = 0
 		for sector = self.level.Sectors { if sector.Special == 9 { self.totalSecrets += 1 } }
-		for thing = self.level.Things
+		for index = self.spawnIndices()
 		{
-			if !self.thingAllowed(thing) { continue }
-			typeID = self.Catalog.Numbers[thing.Type]; if typeID == 0 { continue }
-			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 and kind.Name != "MT_BOSSTARGET" { continue }
+			thing = self.level.Things[index]; typeID = self.Catalog.Numbers[thing.Type]
 			actor = self.spawnActor(typeID - 1,thing.X,thing.Y,0)
+			actor.SpawnIndex = index + 1
 			if (actor.Flags & 0x400000) != 0 { self.totalKills += 1 }; if (actor.Flags & 0x800000) != 0 { self.totalItems += 1 }
 			actor.Angle = Angle((thing.Angle / 45) * (Angle90 / 2)); actor.Ambush = (thing.Flags & 8) != 0
 			if actor.Tics > 0 { actor.Tics = 1 + self.random.Play() % actor.Tics }
@@ -46,6 +56,7 @@ extend class Session
 	{
 		kind = self.Catalog.Types[typeID]; actor = new Actor; actor.ID = len(self.Actors) + 1; actor.Type = typeID
 		actor.X = x; actor.Y = y; actor.Flags = kind.Flags; actor.Radius = kind.Radius; actor.Height = kind.Height; actor.Health = kind.Health; actor.Reaction = kind.Reaction
+		if self.Skill == 5 { actor.Reaction = 0 }
 		actor.MoveDirection = 8
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x,y))]; actor.Z = sector.Floor
 		actor.Floor = sector.Floor
@@ -97,6 +108,11 @@ extend class Session
 			{
 				actor.Tics -= 1
 				if actor.Tics == 0 { self.setActorState(actor,self.Catalog.States[actor.State].Next); dirty = true }
+			}
+			else if actor.Tics == -1 and self.Skill == 5 and (actor.Flags & 0x400000) != 0
+			{
+				actor.MoveCount += 1
+				if actor.MoveCount >= 12 * 35 and (self.Time & 31) == 0 and self.random.Play() <= 4 { dirty = self.nightmareRespawn(actor) or dirty }
 			}
 		}
 		ret dirty

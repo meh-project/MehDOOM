@@ -50,6 +50,7 @@ fn DecodeSave(data:[]byte, wad:WAD) SavedGame,error
 fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 {
 	s = new Session(level,new Tables); s.Skill = info.Skill; s.Commercial = info.Commercial; s.Time = info.Ticks
+	s.Catalog.SetFast(s.Skill == 5)
 	play = r.Range(0,255); misc = r.Range(0,255); _ = s.random.Restore(play,misc)
 	s.totalKills = r.Range(0,2147483647); s.totalItems = r.Range(0,2147483647); s.totalSecrets = r.Range(0,len(level.Sectors)); s.messageTime = r.Range(-1,2147483647); s.Message = r.Text(256)
 	for b = strbytes(s.Message) { if b > 95 { r.Reject("invalid message character") } }

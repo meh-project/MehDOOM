@@ -17,6 +17,7 @@ class ActorCatalog
 	StateNames:map[string]int64
 	TypeNames:map[string]int64
 	Numbers:map[int64]int64
+	fast:bool
 	fn init()
 	{
 		self.States = new([]ActorState); self.Types = new([]ActorType)
@@ -62,6 +63,19 @@ class ActorCatalog
 	{
 		self.StateNames[name] = len(self.States)
 		state = new ActorState; state.Sprite = sprite; state.Frame = frame; state.Tics = tics; state.Action = action; state.Next = next; append(self.States,state)
+	}
+	fn SetFast(enabled:bool)
+	{
+		if self.fast == enabled { ret }; self.fast = enabled
+		for i = self.StateNames["S_SARG_RUN1"]; i <= self.StateNames["S_SARG_PAIN2"]; i += 1
+		{
+			state = self.States[i]; if enabled { state.Tics >>= 1 } else { state.Tics <<= 1 }; self.States[i] = state
+		}
+		for name = ["MT_BRUISERSHOT","MT_HEADSHOT","MT_TROOPSHOT"]
+		{
+			kind = self.Types[self.TypeNames[name]]; kind.Speed = 10 * FracUnit
+			if name == "MT_BRUISERSHOT" { kind.Speed = 15 * FracUnit }; if enabled { kind.Speed = 20 * FracUnit }
+		}
 	}
 	fn addType(name:string, fields:[]int64, sounds:[]string)
 	{

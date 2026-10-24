@@ -66,9 +66,13 @@ the current map. Combat timing is deterministic in headless input checks.
 Arch-vile fire attacks and corpse resurrection, and the Icon of Sin's spawn cubes,
 monster creation, telefragging and death sequence are implemented. Their stable
 entity links and timers survive save/load. Invisible boss destinations stay hidden.
+Nightmare uses faster demon states and fireballs, immediate initial monster
+reactions and delayed random corpse respawns at their original map positions.
+Occupied respawn points retry later. Spawn points and respawn counters survive
+save/load, including migration of existing MehDOOM saves.
 This is not yet a complete game. Remaining map specials, monster refinements,
 screen transitions, menu completeness and full acceptance checks remain.
-Nightmare behaviour and complete campaign playthroughs are not yet verified.
+Complete campaign playthroughs are not yet verified.
 See [NOTICE.md](NOTICE.md) for pinned source revisions and attribution.
 Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
 with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
@@ -191,6 +195,8 @@ mehc test lights_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test animations_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test donut_test.meh
 mehc test teleport_test.meh
+mehc test shoot_specials_test.meh
+mehc test nightmare_test.meh
 mehc test campaign_test.meh
 mehc test automap_test.meh
 mehc test intermission_test.meh

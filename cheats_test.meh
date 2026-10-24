@@ -90,7 +90,7 @@ fn testCheatSaveContinuation(t:test.Tester)
 	for i = 0; i < 100; i += 1 { input = new engine.TicInput; input.Forward = 1; input.Fire = i % 20 < 10; _ = s.Tick(input); _ = loaded.Session.Tick(input) }
 	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
 	t.expect(e == nil and binary.Equal(first,second),"cheated movement, combat, random streams and powers continue identically after load")
-	legacy,e = testsupport.WithoutCheats(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
+	legacy,e = testsupport.WithoutCheats(data,level,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
 	t.expect(e == nil and old.Session.Player.Cheats == 0 and old.Session.PlayerAlive(),"version-twelve saves migrate with cheats disabled")
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture")
 	for offset = [56,48]

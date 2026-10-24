@@ -14,7 +14,7 @@ struct CollisionLine
 }
 
 struct Opening { Bottom:int64; Top:int64; Low:int64 }
-struct MoveCheck { Fits:bool; FloatOK:bool; Floor:int64; Ceiling:int64; Dropoff:int64; Specials:[]int64 }
+struct MoveCheck { Fits:bool; FloatOK:bool; Floor:int64; Ceiling:int64; Dropoff:int64; Specials:[]int64; CeilingLine:int64 }
 
 // Collision reuses the map block grid and stable line indices for player checks.
 class Collision
@@ -90,7 +90,7 @@ class Collision
 		line = self.level.Lines[index]
 		if line.Back < 0 or (line.Flags & 4) == 0 or (!self.projectile and ((line.Flags & 1) != 0 or (self.monster and (line.Flags & 2) != 0))) { result.Fits = false; ret result }
 		opening = self.Opening(index)
-		if opening.Top < result.Ceiling { result.Ceiling = opening.Top }
+		if opening.Top < result.Ceiling { result.Ceiling = opening.Top; result.CeilingLine = index }
 		if opening.Bottom > result.Floor { result.Floor = opening.Bottom }
 		if opening.Low < result.Dropoff { result.Dropoff = opening.Low }
 		if line.Special != 0 { self.contacts.Add(index) }
@@ -124,7 +124,7 @@ class Collision
 		self.monster = ignore != 0
 		self.radius = radius
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(x, y))]
-		result = new MoveCheck; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
+		result = new MoveCheck; result.CeilingLine = -1; result.Fits = true; result.Floor = sector.Floor; result.Ceiling = sector.Ceiling; result.Dropoff = sector.Floor
 		if self.walking
 		{
 			// P_CheckPosition checks things before collecting touched specials.

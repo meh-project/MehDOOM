@@ -76,12 +76,15 @@ fn testActorCrossingRules(t:test.Tester)
 	for name = ["MT_ROCKET","MT_PLASMA","MT_BFG","MT_TROOPSHOT","MT_HEADSHOT","MT_BRUISERSHOT","MT_TRACER","MT_FATSHOT","MT_ARACHPLAZ"]
 	{
 		s = crossingRoom(t,4,0,8,false); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
-		a = s.spawnActor(s.Catalog.TypeNames[name],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 12 * engine.FracUnit
-		s.tickMissile(a); allowed = name == "MT_TRACER" or name == "MT_FATSHOT" or name == "MT_ARACHPLAZ"
+		a = s.spawnActor(s.Catalog.TypeNames[name],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 8 * engine.FracUnit
+		s.moveActorXY(a); allowed = name == "MT_TRACER" or name == "MT_FATSHOT" or name == "MT_ARACHPLAZ"
 		t.expect((len(s.doors) == 1) == allowed and (s.level.Lines[6].Special == 0) == allowed,"projectile crossing dispatch preserves the original type exceptions for " + name)
 	}
+	s = crossingRoom(t,4,0,8,false); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
+	a = s.spawnActor(s.Catalog.TypeNames["MT_FATSHOT"],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 12 * engine.FracUnit; s.moveActorXY(a)
+	t.expect(len(s.doors) == 0 and s.level.Lines[6].Special == 4,"an unsplit fast missile can cross a special without touching it at its destination, as in the original")
 	s = crossingRoom(t,39,0,8,true); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
-	a = s.spawnActor(s.Catalog.TypeNames["MT_ARACHPLAZ"],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 12 * engine.FracUnit; s.tickMissile(a)
+	a = s.spawnActor(s.Catalog.TypeNames["MT_ARACHPLAZ"],-4 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit); a.MomX = 12 * engine.FracUnit; s.moveActorXY(a)
 	t.expect(s.level.Lines[6].Special == 0 and a.X < 32 * engine.FracUnit,"an allowed missile consumes a one-shot teleport trigger without teleporting")
 	s = crossingRoom(t,97,0,8,true); if s == nil { ret }; s.Player.X = -192 * engine.FracUnit
 	for i = 0; i < 16; i += 1 { s.level.Blocks[i] = [7] }

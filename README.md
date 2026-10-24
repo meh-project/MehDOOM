@@ -126,6 +126,11 @@ either side of the crosshair; revenants use the raised muzzle and mancubi use th
 original spreads. Solid scenery stops projectiles, barons and hell knights share
 projectile immunity, and missiles cross monster-blocking lines. Map and effect
 spawning consume the original lastlook random draws in object order.
+Actor motion completes horizontal movement before the vertical step, using the
+original signed substeps, friction, missile impacts and sky-wall removal.
+Lost-soul floor bounces follow the Ultimate DOOM and DOOM II rules. These paths
+match 6,318 pinned C physics steps. Missiles check things in live block-list order;
+cached actor ceilings survive save/load and are reconstructed for older saves.
 Monster missile decisions, forced retaliation, ambush wake-up and player-search
 cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
 cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
@@ -386,6 +391,7 @@ bash tools/check-cheat-reference.sh
 bash tools/check-automap-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
+bash tools/check-actor-motion-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-navigation-reference.sh
 bash tools/check-noise-reference.sh

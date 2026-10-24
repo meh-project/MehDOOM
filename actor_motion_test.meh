@@ -1,0 +1,83 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testActorMotionReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_ACTOR_MOTION_REFERENCE"); if !ok { t.skip("run bash tools/check-actor-motion-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 6318 { t.fail("incomplete actor-motion reference samples"); ret }
+	tables = new engine.Tables; s:engine.Session; a:engine.Actor; flags:int64 = 0; skull = false
+	speeds = [-40 * engine.FracUnit,-16 * engine.FracUnit - 1,-1,0,1,8 * engine.FracUnit,15 * engine.FracUnit,16 * engine.FracUnit + 1,40 * engine.FracUnit]
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 20 { t.fail("invalid actor-motion reference row"); ret }; v = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid actor-motion reference integer"); ret }; append(v,value) }
+		mode = v[1]
+		if v[4] == 0
+		{
+			level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+			if mode == 7 or mode == 8 or mode == 10
+			{
+				level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; back = level.Sectors[1]; back.Floor = 0; back.Ceiling = 64 * engine.FracUnit
+				if mode == 10 { back.Floor = 32 * engine.FracUnit; back.Ceiling = 96 * engine.FracUnit }; level.Sectors[1] = back
+				if mode == 7 { for i = 0; i < 2; i += 1 { sector = level.Sectors[i]; sector.CeilingFlat = "F_SKY1"; level.Sectors[i] = sector } }
+			}
+			s = new engine.Session(level,tables); s.Commercial = v[0] != 0; s.Gear.Health = 0
+			skull = mode == 4 or mode == 5 or mode == 11 or mode == 12; name = "MT_TROOPSHOT"; if skull { name = "MT_SKULL" }
+			a = s.spawnActor(s.Catalog.TypeNames[name],0,0,32 * engine.FracUnit); a.Tics = 8; a.Height = 8 * engine.FracUnit; a.Radius = 6 * engine.FracUnit; a.Ceiling = 128 * engine.FracUnit
+			if mode == 1 { a.Z = 16 * engine.FracUnit; a.MomZ = -24 * engine.FracUnit }; if mode == 2 or mode == 3 { a.Z = 112 * engine.FracUnit; a.MomZ = 24 * engine.FracUnit }; if mode == 3 { a.Flags = a.Flags | 0x1000 }
+			if skull { a.Flags = a.Flags | 0x1000000 }; if mode == 4 { a.Z = 4 * engine.FracUnit; a.MomZ = -16 * engine.FracUnit }; if mode == 5 { a.Z = 136 * engine.FracUnit; a.MomZ = -4 * engine.FracUnit }
+			if mode == 6 or mode == 12 { a.X = 248 * engine.FracUnit }; if mode == 7 or mode == 8 { a.X = -8 * engine.FracUnit; a.Z = 80 * engine.FracUnit }
+			if mode == 9 { a.Flags = 0; a.Z = 0 }; if mode == 10 { a.Flags = 0x100000 | 0x400; a.X = -8 * engine.FracUnit; a.Z = 32 * engine.FracUnit; a.Floor = a.Z; a.Ceiling = 96 * engine.FracUnit }
+			a.MomX = speeds[v[2]]; a.MomY = speeds[v[3]]; flags = a.Flags; _ = s.random.Restore((mode * 17 + v[2] * 7 + v[3]) & 255,0)
+		}
+		generation = s.collision.generation
+		if !a.Removed
+		{
+			if a.MomX != 0 or a.MomY != 0 or (a.Flags & 0x1000000) != 0 { s.moveActorXY(a) }
+			if !a.Removed and (a.Z != a.Floor or a.MomZ != 0) { _ = s.moveActorZ(a,a.Floor,a.Ceiling) }
+		}
+		phase:int64 = 0; if (flags & 0x10000) != 0 and (a.Flags & 0x10000) == 0 { phase = 1 }; if skull and (a.Flags & 0x1000000) == 0 { phase = 2 }
+		removed:int64 = 0; if a.Removed { removed = 1 }; play,misc = s.random.State(); sounds = s.TakeSounds()
+		actual = [a.X,a.Y,a.Z,a.MomX,a.MomY,a.MomZ,a.Floor,a.Ceiling,a.Flags,a.Tics,phase,removed,play,len(sounds),s.collision.generation - generation]
+		for i = 0; i < len(actual); i += 1
+		{
+			if i == 14 and mode == 3 { continue } // NOCLIP bypasses the Meh line-query counter.
+			if actual[i] != v[i + 5] { t.fail(format("actor motion {}, part {}: expected {}, got {}",row,i,v[i + 5],actual[i])); ret }
+		}
+	}
+	t.expect(true,"6318 original C physics steps match XY/Z order, signed substeps, friction, sky removal, impacts, cached planes, lost-soul bounces, random draws and collision-query counts")
+}
+
+fn testMissileContactOrder(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.BlockX = -256 * engine.FracUnit; level.BlockY = -256 * engine.FracUnit; level.BlockWidth = 4; level.BlockHeight = 4; level.Blocks = new([][]int64)
+	for i = 0; i < 16; i += 1 { append(level.Blocks,[0,1,2,3]) }; s = new engine.Session(level,new engine.Tables); s.Gear.Health = 0
+	first = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],32 * engine.FracUnit,32 * engine.FracUnit,0); second = s.spawnActor(first.Type,32 * engine.FracUnit,32 * engine.FracUnit,0)
+	missile = s.spawnActor(s.Catalog.TypeNames["MT_TROOPSHOT"],0,32 * engine.FracUnit,32 * engine.FracUnit); missile.Owner = -1; missile.MomX = 16 * engine.FracUnit; s.moveActorXY(missile)
+	t.expect(first.Health == 60 and second.Health < 60,"projectiles hit the original block-list head rather than the first allocated overlapping monster")
+}
+
+fn testActorPlaneSaves(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); s.Gear.Invulnerable = 10000
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOPSHOT"],128 * engine.FracUnit,0,32 * engine.FracUnit); a.MomZ = 4 * engine.FracUnit
+	sector = level.Sectors[0]; sector.Ceiling = 64 * engine.FracUnit; level.Sectors[0] = sector; _ = s.clipSector(0,false)
+	t.expect(a.Ceiling == 128 * engine.FracUnit,"NOBLOCKMAP missiles retain their cached ceiling when a sector change cannot visit them")
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
+	t.expect(loaded.Session.Actors[a.ID - 1].Ceiling == a.Ceiling,"save/load preserves an actor's cached ceiling independently of current map geometry")
+	for i = 0; i < 80; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
+	left,e = s.SaveGame("fixture",false,map); right,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(left,right),"missile impacts and random state continue identically after loading cached planes")
+	legacy,e = testsupport.WithoutActorCeilings(data,level,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and old.Session.Actors[a.ID - 1].Ceiling == 64 * engine.FracUnit,"older actor records reconstruct their missing ceiling from the saved world")
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; sector = level.Sectors[1]; sector.Floor = 0; sector.Ceiling = 64 * engine.FracUnit; level.Sectors[1] = sector
+	line = level.Lines[6]; line.Flags = 7; level.Lines[6] = line; s = new engine.Session(level,new engine.Tables); a = s.spawnActor(s.Catalog.TypeNames["MT_TROOPSHOT"],0,0,32 * engine.FracUnit); map = new engine.Automap(level,s.tables)
+	data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; legacy,e = testsupport.WithoutActorCeilings(data,level,"fixture"); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
+	t.expect(e == nil and old.Session.Actors[a.ID - 1].Ceiling == 64 * engine.FracUnit,"legacy missile-plane reconstruction preserves projectile exceptions for blocking line flags")
+}

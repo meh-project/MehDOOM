@@ -15,25 +15,9 @@ extend class Session
 	fn impactMissile(actor:Actor)
 	{
 		actor.MomX = 0; actor.MomY = 0; actor.MomZ = 0
-		if (actor.Flags & 0x1000000) != 0 { actor.Flags = actor.Flags & ~0x1000000; self.setActorState(actor,self.Catalog.Types[actor.Type].Spawn); ret }
 		kind = self.Catalog.Types[actor.Type]; self.setActorState(actor,kind.Death)
 		if actor.Tics > 0 { actor.Tics -= self.random.Play() & 3; if actor.Tics < 1 { actor.Tics = 1 } }
 		actor.Flags = actor.Flags & ~0x10000; self.actorSound(actor,kind.DeathSound)
-	}
-	fn tickMissile(actor:Actor)
-	{
-		if (actor.Flags & 0x1000) != 0 { actor.X = Fixed(actor.X + actor.MomX); actor.Y = Fixed(actor.Y + actor.MomY); actor.Z = Fixed(actor.Z + actor.MomZ); self.linkActor(actor); ret }
-		speed = absolute(actor.MomX); if absolute(actor.MomY) > speed { speed = absolute(actor.MomY) }
-		steps = speed / (8 * FracUnit) + 1; if steps > 16 { steps = 16 }
-		dx = actor.MomX / steps; dy = actor.MomY / steps; dz = actor.MomZ / steps
-		for step = 0; step < steps; step += 1
-		{
-			x = actor.X + dx; y = actor.Y + dy; z = actor.Z + dz
-			check = self.checkMissileMove(actor,x,y,z,false); if !check.Fits { ret }
-			oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Z = z
-			self.linkActor(actor)
-			if self.actorCrossTriggers(actor,oldx,oldy,check.Specials) { ret }
-		}
 	}
 	fn homeMissile(actor:Actor)
 	{

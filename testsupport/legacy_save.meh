@@ -21,7 +21,7 @@ fn WithoutActorSearch(data:[]byte, level:engine.Map, identity:string) []byte,err
 // WithoutSectorSound retains the per-actor hearing words for old save migration.
 fn WithoutSectorSound(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
-	data,e = WithoutSaveDescription(data,identity); if e != nil { ret bytes(0),e }
+	data,e = WithoutSaveDescription(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity)
 	if r.Error != nil { ret bytes(0),r.Error }; if r.Version == 10 { ret data,nil }
 	if r.Version != 11 { ret bytes(0),error("legacy fixture requires save version eleven") }
@@ -32,9 +32,9 @@ fn WithoutSectorSound(data:[]byte, level:engine.Map, identity:string) []byte,err
 }
 
 // WithoutSaveDescription removes version-twelve metadata for migration checks.
-fn WithoutSaveDescription(data:[]byte, identity:string) []byte,error
+fn WithoutSaveDescription(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
-	data,e = WithoutCheats(data,identity); if e != nil { ret bytes(0),e }
+	data,e = WithoutCheats(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 11 { ret data,nil }; if r.Version != 12 { ret bytes(0),error("legacy fixture requires save version twelve") }
 	r = new engine.SaveReader(data); _ = r.Text(128); _ = r.Text(8); for i = 0; i < 4; i += 1 { _ = r.Int() }; start = r.at; _ = r.Text(23)
@@ -42,26 +42,38 @@ fn WithoutSaveDescription(data:[]byte, identity:string) []byte,error
 }
 
 // WithoutCheats restores the version-twelve header without changing records.
-fn WithoutCheats(data:[]byte, identity:string) []byte,error
+fn WithoutCheats(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
-	data,e = WithoutPlayerSize(data,identity); if e != nil { ret bytes(0),e }
+	data,e = WithoutPlayerSize(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 12 { ret data,nil }; if r.Version != 13 { ret bytes(0),error("legacy fixture requires save version thirteen") }
 	out = binary.Concat(data[0:r.at - 16],data[r.at:len(data) - 4]); out[8] = 12; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }
 
 // WithoutPlayerSize removes the dynamic body dimensions added in version 14.
-fn WithoutPlayerSize(data:[]byte, identity:string) []byte,error
+fn WithoutPlayerSize(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
-	data,e = WithoutPlayerAnimation(data,identity); if e != nil { ret bytes(0),e }
+	data,e = WithoutPlayerAnimation(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 13 { ret data,nil }; if r.Version != 14 { ret bytes(0),error("legacy fixture requires save version fourteen") }
 	out = binary.Concat(data[0:r.at - 16],data[r.at:len(data) - 4]); out[8] = 13; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }
 
-fn WithoutPlayerAnimation(data:[]byte, identity:string) []byte,error
+fn WithoutPlayerAnimation(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
+	data,e = WithoutActorCeilings(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 14 { ret data,nil }; if r.Version != 15 { ret bytes(0),error("legacy fixture requires save version fifteen") }
 	out = binary.Concat(data[0:r.at - 24],data[r.at:len(data) - 4]); out[8] = 14; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+fn WithoutActorCeilings(data:[]byte, level:engine.Map, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 15 { ret data,nil }; if r.Version != 16 { ret bytes(0),error("legacy fixture requires save version sixteen") }
+	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256); s = new engine.Session(level.CopyWorld(),new engine.Tables); s.loadPlayer(r); s.loadWorld(r)
+	count = r.Count(65536); start = r.at; r.at -= 8; s.loadActors(r)
+	if r.Error != nil { ret bytes(0),r.Error }; if r.at - start != count * 30 * 8 { ret bytes(0),error("update legacy fixture actor plane layout") }
+	out = binary.Clone(data[0:start]); for i = 0; i < count; i += 1 { at = start + i * 30 * 8; out = binary.Concat(out,data[at:at + 29 * 8]) }
+	out = binary.Concat(out,data[r.at:len(data) - 4]); out[8] = 15; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

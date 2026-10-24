@@ -80,7 +80,7 @@ fn testPlayerStateSaves(t:test.Tester)
 	}
 	t.expect(cries == 1,"the pending death cry occurs exactly once at the same tick after loading")
 	s.WeaponState = s.Catalog.StateNames["S_PISTOL1"]; s.WeaponTics = 2; s.WeaponY = 32 * engine.FracUnit
-	oldData,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; legacy,e = testsupport.WithoutPlayerAnimation(oldData,"fixture"); if e != nil { t.fail(e.str()); ret }
+	oldData,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; legacy,e = testsupport.WithoutPlayerAnimation(oldData,level,"fixture"); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	for i = 0; i < 80; i += 1 { _ = old.Session.Tick(new engine.TicInput) }; t.expect(len(old.Session.TakeSounds()) == 0 and old.Session.Gear.Ammo[0] == 50 and old.Session.WeaponY == 128 * engine.FracUnit,"older dead saves cancel unfinished attacks and resume at the completed death state without replaying a cry")
 	header = new engine.SaveReader(data); info = engine.readSaveInfo(header,"fixture")

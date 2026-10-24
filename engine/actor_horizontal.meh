@@ -1,0 +1,54 @@
+@mod engine
+
+// P_XYMovement translated from Chocolate Doom 3.1.1 p_mobj.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn stopSkullCharge(actor:Actor)
+	{
+		actor.Flags = actor.Flags & ~0x1000000; actor.MomX = 0; actor.MomY = 0; actor.MomZ = 0
+		self.setActorState(actor,self.Catalog.Types[actor.Type].Spawn)
+	}
+	fn moveActorXY(actor:Actor)
+	{
+		if actor.MomX == 0 and actor.MomY == 0 { if (actor.Flags & 0x1000000) != 0 { self.stopSkullCharge(actor) }; ret }
+		actor.MomX = clamp(actor.MomX,-30 * FracUnit,30 * FracUnit); actor.MomY = clamp(actor.MomY,-30 * FracUnit,30 * FracUnit)
+		xmove = actor.MomX; ymove = actor.MomY
+		for
+		{
+			dx = xmove; dy = ymove
+			if xmove > 15 * FracUnit or ymove > 15 * FracUnit { dx = xmove / 2; dy = ymove / 2; xmove >>= 1; ymove >>= 1 }
+			else { xmove = 0; ymove = 0 }
+			check = self.tryMovingActor(actor,Fixed(actor.X + dx),Fixed(actor.Y + dy))
+			if !check.Fits
+			{
+				if (actor.Flags & 0x10000) != 0
+				{
+					if check.CeilingLine >= 0
+					{
+						line = self.level.Lines[check.CeilingLine]
+						if line.Back >= 0 and self.level.Sectors[self.level.Sides[line.Back].Sector].CeilingFlat == "F_SKY1" { self.removeActor(actor); ret }
+					}
+					self.impactMissile(actor)
+				}
+				else { actor.MomX = 0; actor.MomY = 0 }
+			}
+			if xmove == 0 and ymove == 0 { break }
+		}
+		if (actor.Flags & (0x10000 | 0x1000000)) != 0 or actor.Z > actor.Floor { ret }
+		if (actor.Flags & 0x100000) != 0 and (absolute(actor.MomX) > FracUnit / 4 or absolute(actor.MomY) > FracUnit / 4)
+		{
+			sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]; if actor.Floor != sector.Floor { ret }
+		}
+		if absolute(actor.MomX) < 0x1000 and absolute(actor.MomY) < 0x1000 { actor.MomX = 0; actor.MomY = 0 }
+		else { actor.MomX = FixedMul(actor.MomX,0xe800); actor.MomY = FixedMul(actor.MomY,0xe800) }
+	}
+	fn tryMovingActor(actor:Actor, x:int64, y:int64) MoveCheck
+	{
+		if (actor.Flags & (0x10000 | 0x1000000 | 0x1000)) == 0 { check = self.tryActorMove(actor,x,y); check.CeilingLine = -1; ret check }
+		check = self.checkMissileMove(actor,x,y); if !check.Fits { ret check }
+		oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Floor = check.Floor; actor.Ceiling = check.Ceiling
+		self.linkActor(actor); _ = self.actorCrossTriggers(actor,oldx,oldy,check.Specials); ret check
+	}
+}

@@ -1,6 +1,6 @@
 @mod engine
 
-// Non-missile vertical movement translated from Chocolate Doom 3.1.1 p_mobj.c.
+// Non-player vertical movement translated from Chocolate Doom 3.1.1 p_mobj.c.
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 extend class Session
@@ -18,7 +18,10 @@ extend class Session
 		}
 		if actor.Z <= floor
 		{
+			if !self.Commercial and (actor.Flags & 0x1000000) != 0 { actor.MomZ = Fixed(0 - actor.MomZ) }
 			if actor.MomZ < 0 { actor.MomZ = 0 }; actor.Z = floor
+			if self.Commercial and (actor.Flags & 0x1000000) != 0 { actor.MomZ = Fixed(0 - actor.MomZ) }
+			if (actor.Flags & 0x10000) != 0 and (actor.Flags & 0x1000) == 0 { self.impactMissile(actor); ret true }
 		}
 		else if (actor.Flags & 512) == 0
 		{
@@ -27,6 +30,8 @@ extend class Session
 		if Fixed(actor.Z + actor.Height) > ceiling
 		{
 			if actor.MomZ > 0 { actor.MomZ = 0 }; actor.Z = Fixed(ceiling - actor.Height)
+			if (actor.Flags & 0x1000000) != 0 { actor.MomZ = Fixed(0 - actor.MomZ) }
+			if (actor.Flags & 0x10000) != 0 and (actor.Flags & 0x1000) == 0 { self.impactMissile(actor); ret true }
 		}
 		ret before != actor.Z or actor.MomZ != 0
 	}

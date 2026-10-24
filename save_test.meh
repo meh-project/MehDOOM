@@ -45,7 +45,7 @@ fn testSaveDescriptions(t:test.Tester)
 	t.expect(e == nil and info.Description == "BEFORE THE LIFT","save metadata retains a checked uppercase description")
 	loaded,e = restoreFixture(data,level); if e != nil { t.fail(e.str()); ret }; again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
 	t.expect(e == nil and binary.Equal(data,again),"named saves round-trip without changing game state or metadata")
-	legacy,e = testsupport.WithoutSaveDescription(data,"fixture"); if e != nil { t.fail(e.str()); ret }; old,e = restoreFixture(legacy,level)
+	legacy,e = testsupport.WithoutSaveDescription(data,level,"fixture"); if e != nil { t.fail(e.str()); ret }; old,e = restoreFixture(legacy,level)
 	t.expect(e == nil and old.Info.Description == "" and old.Session.Description == "","version-eleven saves load with an absent description")
 	for invalid = ["THIS DESCRIPTION IS MUCH TOO LONG","BAD\nNAME","BAD`NAME"] { data,e = s.SaveNamedGame("fixture",false,map,invalid); t.expect(e != nil,"reject unsupported or oversized save descriptions") }
 	data,e = s.SaveNamedGame("fixture",false,map,"NAME"); r = new engine.SaveReader(data); _ = r.Text(128); _ = r.Text(8); for i = 0; i < 4; i += 1 { _ = r.Int() }; start = r.at

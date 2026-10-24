@@ -37,7 +37,7 @@ extend class Session
 			if crush and (self.Time & 3) == 0 { self.damagePlayer(10,0); self.crushBlood(p.X,p.Y,p.Z + p.Height / 2) }; ret false
 		}
 		a = self.Actors[id - 1]; if a.Removed { ret true }
-		onfloor = a.Z == a.Floor; check = self.collision.CheckBody(a.X,a.Y,a.Z,a.Radius,a.Height,-2); a.Floor = check.Floor
+		onfloor = a.Z == a.Floor; check = self.collision.CheckBody(a.X,a.Y,a.Z,a.Radius,a.Height,-2); a.Floor = check.Floor; a.Ceiling = check.Ceiling
 		if onfloor { a.Z = check.Floor } else if Fixed(a.Z + a.Height) > check.Ceiling { a.Z = Fixed(check.Ceiling - a.Height) }
 		if check.Ceiling - check.Floor >= a.Height { ret true }
 		if a.Health <= 0 { self.setActorState(a,self.Catalog.StateNames["S_GIBS"]); a.Flags = a.Flags & ~2; a.Height = 0; a.Radius = 0; ret true }

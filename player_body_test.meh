@@ -80,7 +80,7 @@ fn testPlayerSizeSaves(t:test.Tester)
 	for i = 0; i < 80; i += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
 	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
 	t.expect(e == nil and binary.Equal(first,second),"corpse sliding below a low ceiling continues identically after saving")
-	legacy,e = testsupport.WithoutPlayerSize(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
+	legacy,e = testsupport.WithoutPlayerSize(data,level,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); old,e = engine.restoreSave(r,info,level.CopyWorld())
 	t.expect(e == nil and old.Session.Player.Dead and old.Session.Player.Height == 14 * engine.FracUnit,"version-thirteen dead players migrate to their original corpse height")
 	sector = level.Sectors[0]; sector.Ceiling = 0; level.Sectors[0] = sector; _ = s.clipSectorThing(-1,false); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld())

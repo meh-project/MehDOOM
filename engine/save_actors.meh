@@ -15,6 +15,7 @@ extend class Session
 			w.Int(a.SpawnIndex)
 			w.Int(a.Threshold)
 			w.Int(a.LastLook)
+			w.Int(a.Ceiling)
 		}
 	}
 	fn loadActors(r:SaveReader)
@@ -42,6 +43,13 @@ extend class Session
 			if a.SpawnIndex > 0 and self.Catalog.Numbers[self.level.Things[a.SpawnIndex - 1].Type] != a.Type + 1 { r.Reject("actor spawn point has a different type") }
 			if r.Version >= 5 { a.Threshold = r.Range(0,100) }
 			if r.Version >= 10 { a.LastLook = r.Range(0,3) }
+			if r.Version >= 16 { a.Ceiling = r.Int() }
+			else
+			{
+				if (a.Flags & 0x1000) != 0 { sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(a.X,a.Y))]; a.Ceiling = sector.Ceiling }
+				else if (a.Flags & 0x10000) != 0 { check = self.collision.CheckProjectile(a.X,a.Y,a.Z,a.Radius,a.Height,true); a.Ceiling = check.Ceiling }
+				else { check = self.collision.CheckBody(a.X,a.Y,a.Z,a.Radius,a.Height,-2); a.Ceiling = check.Ceiling }
+			}
 			if !a.Removed and a.State == 0 and self.Catalog.Types[a.Type].Spawn != 0 { r.Reject("live actor has no state") }; append(self.Actors,a)
 		}
 		self.collision.Actors = self.Actors

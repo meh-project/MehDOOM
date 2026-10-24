@@ -1,0 +1,40 @@
+@testinc app
+@testinc engine
+@inc test
+@inc os
+@inc strings
+@inc window
+
+fn finaleBit(value:bool) int64 { if value { ret 1 }; ret 0 }
+
+fn testFinaleTickerReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_FINALE_TICKER_REFERENCE"); if !ok { t.skip("run bash tools/check-finale-ticker-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 16384 { t.fail("incomplete finale ticker reference"); ret }
+	catalog = new engine.ActorCatalog; texts = ["STORY","A LONGER STORY\nWITH ANOTHER LINE","A\nB"]
+	for group = 0; group < 32; group += 1
+	{
+		script = new engine.FinaleScript; script.Text = texts[group % 3]; script.Commercial = group % 3 != 0; script.Cast = group % 3 == 2; script.Bunny = !script.Commercial and group % 4 == 2
+		screen = new app.Finale(script,catalog); starts = [0,49,50,51]; screen.ticks = starts[group % 4]
+		for step = 0; step < 512; step += 1
+		{
+			buttons = false
+			if group % 4 == 0 { buttons = true }; if group % 4 == 1 { buttons = step <= 3 }; if group % 4 == 2 { buttons = step == 200 }; if group % 4 == 3 { buttons = step % 17 == 9 }
+			event = new window.Event; event.Kind = 0; if step % 19 == 7 { event.Kind = window.KeyDown } else if step % 23 == 11 { event.Kind = window.KeyUp }
+			handled = false; revision = screen.revision; sounds = new([]string)
+			if !screen.Done
+			{
+				if event.Kind != 0 and screen.AcceptsInput(event) { handled = true; sound = screen.Advance(); if sound != "" { append(sounds,strings.ToLower(sound)) } }
+				sound = screen.Tick(buttons); if sound != "" { append(sounds,strings.ToLower(sound)) }
+			}
+			castFields = [0,0,0,0,0,0,0]
+			if screen.cast != nil { cast = screen.cast; castFields = [cast.Index,cast.State,finaleBit(cast.Dead),cast.tics,cast.frames,finaleBit(cast.melee),finaleBit(cast.attacking)] }
+			actual = [group,step,screen.stage,screen.ticks,finaleBit(screen.Done),finaleBit(screen.revision != revision)]
+			for field = castFields { append(actual,field) }; append(actual,finaleBit(handled)); append(actual,len(sounds))
+			parts = strings.Split(rows[group * 512 + step]," "); if len(parts) != 17 { t.fail("invalid finale ticker columns"); ret }
+			for i = 0; i < len(actual); i += 1 { expected,valid = parseInt(parts[i]); if !valid or actual[i] != expected { t.fail(format("finale group {} step {} field {}: expected {}, got {}",group,step,i,parts[i],actual[i])); ret } }
+			for i = 0; i < 2; i += 1 { name = "-"; if i < len(sounds) { name = sounds[i] }; if name != parts[15 + i] { t.fail(format("finale group {} step {} sound {} differs",group,step,i)); ret } }
+		}
+	}
+	t.expect(true,"16384 pinned C finale states match the button guard, held and released inputs, world-done timing, automatic episode art, cast restarts, wipe requests, cast responses and ordered sounds")
+}

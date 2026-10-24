@@ -125,8 +125,9 @@ class Preview
 			if self.finale.AcceptsInput(event)
 			{
 				name = self.finale.Advance(); if name != "" { self.menuSound(name) }
-				if self.finale.Done { ret self.finishFinale() }; ret self.redraw()
+				ret self.redraw()
 			}
+			self.input.Handle(event)
 			ret false,nil
 		}
 		if self.intermission != nil
@@ -191,7 +192,7 @@ class Preview
 		ticks = self.clock.Advance(event.Delta); changed = false
 		if self.finale != nil
 		{
-			for i = 0; i < ticks; i += 1 { sound = self.finale.Tick(); self.session.AdvanceGameTics(1); if sound != "" { self.menuSound(sound) }; if self.finale.Done { ret self.finishFinale() } }
+			for i = 0; i < ticks; i += 1 { sound = self.finale.Tick(self.input.ButtonsHeld()); self.session.AdvanceGameTics(1); if sound != "" { self.menuSound(sound) }; if self.finale.Done { ret self.finishFinale() } }
 			if ticks > 0 { ret self.redraw() }; ret false,nil
 		}
 		if self.intermission != nil

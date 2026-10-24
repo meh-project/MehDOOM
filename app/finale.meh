@@ -15,7 +15,7 @@ class Finale
 {
 	Frame:engine.Framebuffer; Done:bool
 	Script:engine.FinaleScript
-	stage:int64; ticks:int64; text:string
+	stage:int64; ticks:int64; text:string; revision:int64
 	cast:CastShow
 	catalog:engine.ActorCatalog
 	bunnyA:engine.Framebuffer; bunnyB:engine.Framebuffer
@@ -24,21 +24,25 @@ class Finale
 		self.Script = script; self.catalog = catalog; self.Frame = new engine.Framebuffer; self.text = strings.ToUpper(script.Text)
 	}
 	fn MusicTrack() string { if self.stage == 2 { ret "EVIL" }; if self.stage == 1 and self.Script.Bunny { ret "BUNNY" }; ret self.Script.Music }
-	fn AcceptsInput(event:window.Event) bool { ret (self.stage == 2 and event.Kind == window.KeyDown) or advancePressed(event) }
+	fn AcceptsInput(event:window.Event) bool { ret self.stage == 2 and event.Kind == window.KeyDown }
 	fn Advance() string
 	{
 		if self.stage == 2 { ret self.cast.Kill() }
-		if self.stage == 1 { self.Done = true; ret "" }
-		if (self.ticks - 10) / 3 < len(self.text) { self.ticks = len(self.text) * 3 + 10; ret "" }
-		if self.Script.Cast { self.stage = 2; self.cast = new CastShow(self.catalog) }
-		else if self.Script.Art != "" or self.Script.Bunny { self.stage = 1; self.ticks = 0 }
-		else { self.Done = true }; ret ""
+		ret ""
 	}
-	fn Tick() string
+	fn Tick(buttons:bool) string
 	{
+		if self.Script.Commercial and self.ticks > 50 and buttons
+		{
+			if self.Script.Cast
+			{
+				self.stage = 2; self.revision += 1; if self.cast == nil { self.cast = new CastShow(self.catalog) } else { self.cast.Restart() }
+			}
+			else { self.Done = true }
+		}
 		self.ticks += 1
 		if self.stage == 2 { ret self.cast.Tick() }
-		if self.stage == 0 and (self.Script.Art != "" or self.Script.Bunny) and self.ticks > len(self.text) * 3 + 250 { self.stage = 1; self.ticks = 0 }
+		if !self.Script.Commercial and self.stage == 0 and self.ticks > len(self.text) * 3 + 250 { self.stage = 1; self.ticks = 0; self.revision += 1 }
 		if self.stage == 1 and self.Script.Bunny and self.ticks >= 1185 and self.ticks <= 1210 and (self.ticks - 1180) % 5 == 0 { ret "PISTOL" }; ret ""
 	}
 	fn Draw(resources:engine.Resources) error

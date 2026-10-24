@@ -7,7 +7,7 @@ extend class Preview
 	fn screenKey() string
 	{
 		if !self.Menu.HasGame { ret "TITLE" }
-		if self.finale != nil { ret "FINALE:" + self.current + ":" + self.finale.stage.str() }
+		if self.finale != nil { ret "FINALE:" + self.current + ":" + self.finale.stage.str() + ":" + self.finale.revision.str() }
 		if self.intermission != nil { ret "INTERMISSION:" + self.current }
 		ret "LEVEL:" + self.current + ":" + self.levelRevision.str()
 	}

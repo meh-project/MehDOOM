@@ -74,12 +74,14 @@ fn testEpisodeFinaleWipes(t:test.Tester)
 	preview.session.Exit = 1; changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.TransitionActive() and preview.finale != nil and preview.intermission == nil,"episode boss exit melts directly into its story")
 	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
-	for i = 0; i < 2; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+	preview.finale.ticks = len(preview.finale.text) * 3 + 250; changed,e = preview.Handle(transitionFrame(1.0 / 35.0)); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.TransitionActive() and preview.finale.stage == 1 and preview.finale.ticks == 0,"story-to-art change has its own melt before advancing art time")
 	e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
 	changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
-	t.expect(preview.TransitionActive() and !preview.Menu.HasGame and preview.Menu.Screen == app.MenuMain,"episode completion melts back to the title and menu")
-	e = finishTransition(preview); t.expect(e == nil and preview.Menu.Status == "EPISODE COMPLETE" and !preview.WantsCapture(),"title transition finishes without starting gameplay or capturing the pointer")
+	t.expect(!preview.TransitionActive() and preview.Menu.HasGame and preview.finale.stage == 1,"episode art remains displayed after an advance key")
+	changed,e = preview.Handle(transitionKey(53)); changed,e = preview.menuAction(app.ActionEndGame); e = presentFixture(preview)
+	t.expect(e == nil and preview.TransitionActive() and !preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed,"ending the game from the menu melts back to the title")
+	e = finishTransition(preview); t.expect(e == nil and !preview.WantsCapture(),"title transition finishes without starting gameplay or capturing the pointer")
 }
 
 fn testIWADTransitionRoutes(t:test.Tester)
@@ -99,7 +101,7 @@ fn testIWADTransitionRoutes(t:test.Tester)
 	if game.Commercial
 	{
 		t.expect(preview.finale != nil and preview.current == "MAP06","DOOM II story destination stays frozen until presented")
-		for i = 0; i < 2; i += 1 { changed,e = preview.Handle(transitionKey(36)); if e != nil { t.fail(e.str()); ret } }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
+		changed,e = preview.Handle(transitionKey(14)); for i = 0; i < 52; i += 1 { if e == nil { changed,e = preview.Handle(transitionFrame(1.0 / 35.0)) } }; if e != nil { t.fail(e.str()); ret }; e = presentFixture(preview); if e != nil { t.fail(e.str()); ret }
 		t.expect(preview.TransitionActive() and preview.current == "MAP07","campaign story melts into the routed following map")
 		e = finishTransition(preview); if e != nil { t.fail(e.str()); ret }
 	}

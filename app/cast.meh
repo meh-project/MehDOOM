@@ -15,7 +15,11 @@ class CastShow
 		self.catalog = catalog; self.types = engine.CastTypes(); self.sounds = new(map[int64]string)
 		for pair = [["S_PLAY_ATK1","DSHTGN"],["S_POSS_ATK2","PISTOL"],["S_SPOS_ATK2","SHOTGN"],["S_VILE_ATK2","VILATK"],["S_SKEL_FIST2","SKESWG"],["S_SKEL_FIST4","SKEPCH"],["S_SKEL_MISS2","SKEATK"],["S_FATT_ATK2","FIRSHT"],["S_FATT_ATK5","FIRSHT"],["S_FATT_ATK8","FIRSHT"],["S_CPOS_ATK2","SHOTGN"],["S_CPOS_ATK3","SHOTGN"],["S_CPOS_ATK4","SHOTGN"],["S_TROO_ATK3","CLAW"],["S_SARG_ATK2","SGTATK"],["S_BOSS_ATK2","FIRSHT"],["S_BOS2_ATK2","FIRSHT"],["S_HEAD_ATK2","FIRSHT"],["S_SKULL_ATK2","SKLATK"],["S_SPID_ATK2","SHOTGN"],["S_SPID_ATK3","SHOTGN"],["S_BSPI_ATK2","PLASMA"],["S_CYBER_ATK2","RLAUNC"],["S_CYBER_ATK4","RLAUNC"],["S_CYBER_ATK6","RLAUNC"],["S_PAIN_ATK3","SKLATK"]]
 		{ self.sounds[catalog.StateNames[pair[0]]] = pair[1] }
-		self.setState(self.kind().See)
+		self.Restart()
+	}
+	fn Restart()
+	{
+		self.Index = 0; self.Dead = false; self.frames = 0; self.melee = false; self.attacking = false; self.setState(self.kind().See)
 	}
 	fn kind() engine.ActorType { ret self.catalog.Types[self.catalog.TypeNames[self.types[self.Index]]] }
 	fn setState(state:int64) { self.State = state; self.tics = self.catalog.States[state].Tics; if self.tics == -1 { self.tics = 15 } }

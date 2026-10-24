@@ -133,8 +133,9 @@ fn testEpisodeCompletion(t:test.Tester)
 	changed, e = preview.menuAction(app.ActionNewGame); preview.session.Exit = 1
 	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.finale != nil and preview.intermission == nil and !preview.WantsCapture(),"episode boss exit starts its story and releases capture")
-	for advance = 0; advance < 3; advance += 1 { changed,e = preview.Handle(menuKey(36)); if e != nil { t.fail(e.str()); ret } }
-	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuMain and preview.Menu.Status == "EPISODE COMPLETE" and !preview.WantsCapture(), "episode ending returns to the menu and releases capture")
+	preview.finale.ticks = len(preview.finale.text) * 3 + 250; changed,e = preview.Handle(frame); changed,e = preview.Handle(menuKey(36))
+	t.expect(e == nil and preview.finale.stage == 1 and preview.Menu.HasGame and !preview.WantsCapture(), "episode ending retains its art and releases capture")
+	changed,e = preview.Handle(menuKey(53)); t.expect(e == nil and preview.Menu.Screen == app.MenuMain,"Escape opens the menu over episode art")
 	changed, e = preview.menuAction(app.ActionNewGame); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.current == "E1M8" and preview.session.Exit == 0 and preview.WantsCapture(), "new game after completion restarts the launch map")
 }
@@ -151,7 +152,7 @@ fn testIWADStoryTransition(t:test.Tester)
 	for tick = 0; tick < 10; tick += 1 { changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret } }
 	t.expect(preview.finale != nil and preview.current == "MAP06" and preview.pendingLevel == "MAP07" and preview.MusicTrack() == "READ_M" and !preview.WantsCapture(),"MAP06 intermission leads to the story with MAP07 pending")
 	time = preview.session.Time; changed,e = preview.Handle(frame); t.expect(preview.session.Time == time,"story presentation freezes the completed world")
-	for advance = 0; advance < 2; advance += 1 { if e == nil { changed,e = preview.Handle(menuKey(36)) } }; if e != nil { t.fail(e.str()); ret }
+	changed,e = preview.Handle(menuKey(14)); for tick = 0; tick < 51; tick += 1 { if e == nil { changed,e = preview.Handle(frame) } }; if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.current == "MAP07" and preview.finale == nil and preview.session.Time == 0 and preview.WantsCapture(),"story finishes on the correct next map and restores gameplay capture")
 	t.expect(preview.session.Gear.Weapons[3] == 1 and preview.session.Gear.Ammo[1] == 23 and preview.session.Gear.Keys[0] == 0,"story transition carries weapons and ammunition while clearing old map keys")
 }
@@ -219,7 +220,7 @@ fn testIWADCastKeyboard(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set a DOOM II IWAD for cast keyboard input"); ret }; wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; if !game.Commercial { t.skip("DOOM II cast input"); ret }
 	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel("MAP01"); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
-	preview.Menu.HasGame = true; preview.Menu.Screen = app.MenuClosed; preview.finale = new app.Finale(engine.FinaleFor(game,"MAP30",""),preview.session.Catalog); _ = preview.finale.Advance(); _ = preview.finale.Advance()
+	preview.Menu.HasGame = true; preview.Menu.Screen = app.MenuClosed; preview.finale = new app.Finale(engine.FinaleFor(game,"MAP30",""),preview.session.Catalog); for tick = 0; tick < 52; tick += 1 { _ = preview.finale.Tick(true) }
 	changed,e = preview.Handle(menuKey(13)); t.expect(e == nil and changed and preview.finale.cast.Dead,"ordinary gameplay keys trigger cast deaths through the finale input path")
 	_ = preview.TakeSounds(); repeat = menuKey(13); repeat.Repeat = true; changed,e = preview.Handle(repeat)
 	t.expect(e == nil and preview.finale.cast.Dead and len(preview.TakeSounds()) == 0,"repeated cast input during a death does not replay its sound")

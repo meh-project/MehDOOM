@@ -24,15 +24,18 @@ fn testFinaleProgression(t:test.Tester)
 {
 	game = new engine.Game; game.Episodes = 4; catalog = new engine.ActorCatalog
 	screen = new app.Finale(engine.FinaleFor(game,"E1M8",""),catalog)
-	_ = screen.Advance(); t.expect(screen.stage == 0 and screen.ticks > len(screen.text) * 3,"first advance finishes the story text")
-	_ = screen.Advance(); t.expect(screen.stage == 1 and !screen.Done,"second advance shows episode artwork"); _ = screen.Advance(); t.expect(screen.Done,"episode art can return to the main menu")
+	_ = screen.Advance(); t.expect(screen.stage == 0 and screen.ticks == 0,"episode text ignores advance keys")
+	for i = 0; i < len(screen.text) * 3 + 250; i += 1 { _ = screen.Tick(true) }; t.expect(screen.stage == 0,"episode story retains the complete text wait despite held command buttons")
+	_ = screen.Tick(false); _ = screen.Advance(); t.expect(screen.stage == 1 and screen.ticks == 0 and !screen.Done,"episode art starts automatically and remains until a menu action")
 	screen = new app.Finale(engine.FinaleFor(game,"E3M8",""),catalog)
-	for i = 0; i < len(screen.text) * 3 + 251; i += 1 { _ = screen.Tick() }; t.expect(screen.stage == 1 and screen.MusicTrack() == "BUNNY","episode three automatically starts the bunny scroll and its music")
-	game.Commercial = true; screen = new app.Finale(engine.FinaleFor(game,"MAP06","MAP07"),catalog); _ = screen.Advance(); _ = screen.Advance(); t.expect(screen.Done,"mid-campaign story continues to the pending map")
-	screen = new app.Finale(engine.FinaleFor(game,"MAP30",""),catalog); _ = screen.Advance(); _ = screen.Advance()
+	for i = 0; i < len(screen.text) * 3 + 251; i += 1 { _ = screen.Tick(false) }; t.expect(screen.stage == 1 and screen.MusicTrack() == "BUNNY","episode three automatically starts the bunny scroll and its music")
+	game.Commercial = true; screen = new app.Finale(engine.FinaleFor(game,"MAP06","MAP07"),catalog)
+	for i = 0; i < 51; i += 1 { _ = screen.Tick(true) }; t.expect(!screen.Done and screen.ticks == 51,"DOOM II ignores held buttons through the first 51 ticks")
+	_ = screen.Tick(true); t.expect(screen.Done and screen.ticks == 52,"the next DOOM II tick continues directly to the pending map")
+	screen = new app.Finale(engine.FinaleFor(game,"MAP30",""),catalog); for i = 0; i < 52; i += 1 { _ = screen.Tick(true) }
 	t.expect(screen.stage == 2 and screen.MusicTrack() == "EVIL" and !screen.Done,"DOOM II ending starts the interactive cast")
 	_ = screen.Advance(); t.expect(screen.cast.Dead,"cast input plays the current monster death")
-	for i = 0; i < 300; i += 1 { _ = screen.Tick(); if screen.cast.Index != 0 { break } }; t.expect(screen.cast.Index == 1 and !screen.cast.Dead,"dead cast member advances to the next monster")
+	for i = 0; i < 300; i += 1 { _ = screen.Tick(false); if screen.cast.Index != 0 { break } }; t.expect(screen.cast.Index == 1 and !screen.cast.Dead,"dead cast member advances to the next monster")
 }
 
 fn testIWADFinales(t:test.Tester)
@@ -43,9 +46,9 @@ fn testIWADFinales(t:test.Tester)
 	if game.Commercial { pairs = [["MAP06","MAP07"],["MAP11","MAP12"],["MAP20","MAP21"],["MAP30",""],["MAP15","MAP31"],["MAP31","MAP32"]] }
 	for pair = pairs
 	{
-		screen = new app.Finale(engine.FinaleFor(game,pair[0],pair[1]),catalog); _ = screen.Advance(); e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }
+		screen = new app.Finale(engine.FinaleFor(game,pair[0],pair[1]),catalog); screen.ticks = len(screen.text) * 3 + 10; e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }
 		music,e = resources.Music(screen.MusicTrack()); if e != nil { t.fail(e.str()); ret }
-		_ = screen.Advance(); if screen.Script.Bunny { screen.ticks = 1205 }
+		if game.Commercial { _ = screen.Tick(true) } else { for i = 0; i < 241; i += 1 { _ = screen.Tick(false) } }; if screen.Script.Bunny { screen.ticks = 1205 }
 		if !screen.Done { e = screen.Draw(resources); if e != nil { t.fail(e.str()); ret }; music,e = resources.Music(screen.MusicTrack()); if e != nil { t.fail(e.str()); ret } }
 		t.expect(true,pair[0] + " story, background, artwork and music use valid IWAD assets")
 	}

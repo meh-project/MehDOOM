@@ -2,6 +2,8 @@
 @inc engine
 @inc window
 
+fn weaponKeys() []int64 { ret [18,19,20,21,23,22,26,28,25] }
+
 // HeldInput samples physical key state, independently of macOS typing repeat.
 class HeldInput
 {
@@ -29,8 +31,15 @@ class HeldInput
 		else if !event.Repeat { self.keys[int(event.Code)] = 1 }
 		if event.Kind == window.KeyDown and !event.Repeat
 		{
-			codes = [18,19,20,21,23,22,26,28,25]; for index = 0; index < 9; index += 1 { if event.Code == uint64(codes[index]) { self.weapon = index + 1 } }
+			codes = weaponKeys(); for index = 0; index < len(codes); index += 1 { if event.Code == uint64(codes[index]) { self.weapon = index + 1 } }
 		}
+	}
+	// Finale skips use command buttons, including held weapon keys, rather than
+	// key-repeat events or movement. Cast key-down events are consumed first.
+	fn ButtonsHeld() bool
+	{
+		if self.fire or self.keys[14] != 0 { ret true }
+		for code = weaponKeys() { if self.keys[code] != 0 { ret true } }; ret false
 	}
 	fn Read() engine.TicInput
 	{

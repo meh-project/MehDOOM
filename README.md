@@ -273,8 +273,12 @@ selection match 8,192 C cases, retaining patch offsets and the original strict
 screen-edge tests instead of clipping artwork.
 Full feature parity is not yet established. Complete campaign playthroughs and
 sustained native 35 Hz simulation with Metal and audio remain unverified.
-Original DOOM II finale skip-button timing is still incomplete. Exhaustive
-map-special and menu acceptance checks also remain.
+Finale bunny-scroll sound scheduling and animation behind open menus still need
+alignment. Exhaustive map-special and menu acceptance checks also remain.
+Finale tick and cast input behaviour match 16,384 pinned C states, including the
+DOOM II button guard, held inputs, direct world-done routing, automatic episode
+art and cast restart/wipe requests. Platform input checks cover use, fire and
+held weapon commands without relying on keyboard repeat.
 Finale text matches 512 images from the pinned C renderer with a synthetic font
 and tiled background, including reveal timing, variable glyph widths, blank
 character spacing, newlines and stopping the entire text at the right edge.
@@ -351,9 +355,11 @@ locked doors report the required key. New Game restarts the map selected at laun
 Use E on an exit switch to finish the map. During intermission, press Enter,
 E, Space or left-click to finish the statistics count-up; press again to proceed
 to the next-map screen. It advances automatically, or another press skips the wait.
-The same controls reveal story text and proceed to the next story/art stage.
-In the DOOM II cast ending, gameplay keys also play the current monster's death
-animation; repeated input during a death does not restart it.
+DOOM II stories continue when fire, use (E) or a weapon key is held after the
+first 51 ticks. DOOM I episode stories advance automatically to their ending art;
+the art remains until a menu action. In the DOOM II cast ending, key presses play
+the current monster's death animation; repeated input during a death does not
+restart it. As in the original ticker, held command buttons restart the cast.
 Escape opens the menu during intermissions and finales.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
@@ -548,6 +554,7 @@ bash tools/check-intermission-count-reference.sh
 bash tools/check-intermission-marker-reference.sh
 bash tools/check-cast-reference.sh
 bash tools/check-finale-text-reference.sh
+bash tools/check-finale-ticker-reference.sh
 bash tools/check-damage-reference.sh
 bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh

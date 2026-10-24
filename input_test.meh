@@ -26,6 +26,38 @@ fn testHeldInput(t:test.Tester)
 	t.expect(input.Read().Forward == 0 and !input.Read().Use, "typing repeats cannot re-arm controls cleared by focus loss")
 }
 
+fn testFinaleButtons(t:test.Tester)
+{
+	input = new app.HeldInput
+	for code = [14,18,19,20,21,23,22,26,28,25]
+	{
+		input.Handle(inputKey(uint64(code),KeyDown,false)); _ = input.TakeMouse(input.Read(),new app.Settings)
+		t.expect(input.ButtonsHeld(),"use and weapon keys remain command buttons after sampling")
+		input.Handle(inputKey(uint64(code),KeyUp,false)); t.expect(!input.ButtonsHeld(),"releasing a command key clears the finale button")
+	}
+	for code = [13,1,0,2,123,124,125,126,36,49]
+	{
+		input.Handle(inputKey(uint64(code),KeyDown,false)); t.expect(!input.ButtonsHeld(),"movement and unbound advance keys do not form command buttons"); input.Reset()
+	}
+	mouse = new Event; mouse.Kind = MouseDown; mouse.Code = 0; input.Handle(mouse); t.expect(input.ButtonsHeld(),"held fire is a finale command button")
+	input.Reset(); input.Handle(inputKey(14,KeyDown,true)); t.expect(!input.ButtonsHeld(),"typing repeat cannot restore a cleared finale command")
+}
+
+fn testFinaleInputSampling(t:test.Tester)
+{
+	preview = makeInputPreview(t); if preview == nil { ret }
+	script = new engine.FinaleScript; script.Text = "STORY"; script.Flat = "FLOOR"; script.Commercial = true; preview.finale = new app.Finale(script,preview.session.Catalog)
+	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0
+	changed,e = preview.Handle(inputKey(14,KeyDown,false)); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 50; i += 1 { changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret } }
+	t.expect(preview.finale != nil and preview.finale.ticks == 50,"held use does not bypass the original finale guard")
+	changed,e = preview.Handle(inputKey(14,KeyUp,false)); changed,e = preview.Handle(inputKey(123,KeyDown,false))
+	for i = 0; i < 10; i += 1 { changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret } }
+	t.expect(preview.finale != nil and preview.finale.ticks == 60,"releasing use before the guard expires prevents a later skip, even with movement held")
+	changed,e = preview.Handle(inputKey(18,KeyDown,false)); t.expect(e == nil and preview.finale != nil,"a weapon press records state without changing the screen outside a tick")
+	changed,e = preview.Handle(frame); t.expect(e == nil and preview.finale == nil and !preview.Menu.HasGame,"the next tick samples the held weapon command and completes the story")
+}
+
 fn testTicClock(t:test.Tester)
 {
 	for rate = [30, 60, 120, 144]

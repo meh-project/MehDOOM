@@ -6,7 +6,7 @@
 class FinaleScript
 {
 	Text:string; Flat:string; Music:string; Art:string
-	Bunny:bool; Cast:bool
+	Bunny:bool; Cast:bool; Commercial:bool
 }
 
 fn FinaleFor(game:Game, current:string, next:string) FinaleScript
@@ -26,7 +26,7 @@ fn FinaleFor(game:Game, current:string, next:string) FinaleScript
 		if index < 0 { ret nil }
 	}
 	flats = ["FLOOR4_8","SFLR6_1","MFLR8_4","MFLR8_3","SLIME16","RROCK14","RROCK07","RROCK17","RROCK13","RROCK19"]
-	texts = finaleTexts(); out = new FinaleScript; out.Text = texts[index]; out.Flat = flats[index]; out.Music = "READ_M"
+	texts = finaleTexts(); out = new FinaleScript; out.Text = texts[index]; out.Flat = flats[index]; out.Music = "READ_M"; out.Commercial = game.Commercial
 	if index < 4
 	{
 		art = ["CREDIT","VICTORY2","","ENDPIC"]; out.Art = art[index]; out.Bunny = index == 2; out.Music = "VICTOR"

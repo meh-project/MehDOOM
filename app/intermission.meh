@@ -15,6 +15,7 @@ class Intermission
 	animFrames:[]int64; animNext:[]int64
 	random:engine.Random; resetAnimations:bool
 	leaving:bool
+	pointerOn:bool
 	fn init(stats:engine.LevelStats, game:engine.Game, current:string, next:string, random:engine.Random)
 	{
 		self.Frame = new engine.Framebuffer; self.game = game; self.Current = current; self.Next = next
@@ -46,7 +47,7 @@ class Intermission
 		self.prepareAnimations()
 		self.ticks += 1
 		self.animate()
-		if self.entering > 0 { self.entering -= 1; if self.entering == 0 { if self.leaving { self.Done = true } else { self.leaving = true; self.entering = 10 } }; ret sounds }
+		if self.entering > 0 { self.entering -= 1; if self.entering == 0 { if self.leaving { self.Done = true } else { self.leaving = true; self.entering = 10 } } else if !self.leaving { self.pointerOn = (self.entering & 31) < 20 }; ret sounds }
 		if (self.state & 1) != 0 { self.pause -= 1; if self.pause == 0 { self.state += 1; self.pause = 35 }; ret sounds }
 		if self.state == 10 { ret sounds }
 		if (self.ticks & 3) == 0 { append(sounds,"PISTOL") }
@@ -92,6 +93,7 @@ class Intermission
 	fn Draw(resources:engine.Resources) error
 	{
 		self.prepareAnimations()
+		self.preparePointer()
 		self.Frame.Clear(0); background = "INTERPIC"; episode:int64 = 0
 		if !self.game.Commercial { episode = int(self.Current[1]) - 49; if episode < 3 { background = "WIMAP" + episode.str() } }
 		patch,e = resources.Patch(background); if e != nil { ret e }; self.Frame.DrawPatch(patch,(320 - patch.Width) / 2 + patch.Left,patch.Top)
@@ -116,9 +118,14 @@ class Intermission
 	{
 		nodes = [[[185,164],[148,143],[69,122],[209,102],[116,89],[166,55],[71,56],[135,29],[71,24]],[[254,25],[97,50],[188,64],[128,78],[214,92],[133,130],[208,136],[148,140],[235,158]],[[156,168],[48,154],[174,95],[265,75],[130,48],[279,23],[198,48],[140,25],[281,136]]]
 		last = int(self.Current[3]) - 49; if last == 8 { last = int(self.Next[3]) - 50 }
-		for i = 0; i <= last; i += 1 { e = self.patch(resources,"WISPLAT",nodes[episode][i][0],nodes[episode][i][1]); if e != nil { ret e } }
-		if self.SecretVisited { e = self.patch(resources,"WISPLAT",nodes[episode][8][0],nodes[episode][8][1]); if e != nil { ret e } }
-		if (self.ticks & 31) < 20 { next = int(self.Next[3]) - 49; e = self.patch(resources,"WIURH0",nodes[episode][next][0],nodes[episode][next][1]); if e != nil { ret e } }; ret nil
+		for i = 0; i <= last; i += 1 { e = self.mapMarker(resources,["WISPLAT"],nodes[episode][i][0],nodes[episode][i][1]); if e != nil { ret e } }
+		if self.SecretVisited { e = self.mapMarker(resources,["WISPLAT"],nodes[episode][8][0],nodes[episode][8][1]); if e != nil { ret e } }
+		if self.pointerOn { next = int(self.Next[3]) - 49; e = self.mapMarker(resources,["WIURH0","WIURH1"],nodes[episode][next][0],nodes[episode][next][1]); if e != nil { ret e } }; ret nil
+	}
+	fn preparePointer() { if self.leaving { self.pointerOn = true } }
+	fn mapMarker(resources:engine.Resources, names:[]string, x:int64, y:int64) error
+	{
+		for name = names { patch,e = resources.Patch(name); if e != nil { ret e }; if markerFits(patch,x,y) { self.Frame.DrawPatch(patch,x,y); ret nil } }; ret nil
 	}
 	fn animate()
 	{
@@ -147,4 +154,10 @@ class Intermission
 		}
 		ret nil
 	}
+}
+
+fn markerFits(patch:engine.Patch, x:int64, y:int64) bool
+{
+	left = x - patch.Left; top = y - patch.Top
+	ret left >= 0 and left + patch.Width < 320 and top >= 0 and top + patch.Height < 200
 }

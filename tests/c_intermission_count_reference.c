@@ -13,6 +13,7 @@ static void WI_initAnimatedBack(void) {}
 static void WI_updateAnimatedBack(void) {}
 static void S_StartSound(void *origin,int sound) {(void)origin;sounds=sounds*10+sound;}
 static void G_WorldDone(void) {done=1;}
+static void WI_drawShowNextLoc(void) {}
 #include "count.inc"
 int main(void)
 {
@@ -22,7 +23,8 @@ int main(void)
 		for(int step=0;step<1024;step++) {
 			sounds=0;
 			if(!done){bcnt++;acceleratestage=group%4==0?(step==45 || step==47 || step==70):group%4==1?(step==700 || step==702 || step==704):step==800;if(state==StatCount)WI_updateStats();else if(state==ShowNextLoc)WI_updateShowNextLoc();else WI_updateNoState();}
-			printf("%d %d %d %d %d %d %d %d %d %d %d %d %d\n",group,step,state,sp_state,cnt_pause,cnt,cnt_kills[0],cnt_items[0],cnt_secret[0],cnt_time,cnt_par,done,sounds);
+			if(state==NoState)WI_drawNoState();
+			printf("%d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",group,step,state,sp_state,cnt_pause,cnt,cnt_kills[0],cnt_items[0],cnt_secret[0],cnt_time,cnt_par,done,sounds,snl_pointeron);
 		}
 	}
 	return 0;

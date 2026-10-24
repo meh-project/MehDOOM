@@ -134,3 +134,15 @@ fn testSharedCosmeticRandomAcrossScreens(t:test.Tester)
 	for i = 0; i < 2; i += 1 { sound = preview.intermission.Advance(); preview.menuSound(sound); changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret } }
 	play,misc = preview.session.CosmeticRandom().State(); t.expect(play == 17 and misc == 234,"entering-screen animations draw after both advance sounds on the shared stream")
 }
+
+fn testIntermissionPointerPersistence(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }; changed,e = preview.finishLevel(); if e != nil { t.fail(e.str()); ret }
+	t.expect(!preview.intermission.pointerOn,"the first intermission begins with the original hidden map pointer")
+	preview.intermission.state = 10; _ = preview.intermission.Advance(); for i = 0; i < 13; i += 1 { _ = preview.intermission.Tick() }; changed,e = preview.redraw()
+	t.expect(e == nil and preview.intermission.entering == 127 and !preview.intermission.pointerOn,"map pointer blinking follows the location countdown")
+	_ = preview.intermission.Advance(); changed,e = preview.redraw()
+	t.expect(e == nil and preview.intermission.pointerOn and preview.intermissionPointer,"the departure screen draws and retains a solid pointer")
+	e = preview.startLevel(preview.initial.CopyWorld(),nil,true); if e != nil { t.fail(e.str()); ret }; changed,e = preview.finishLevel()
+	t.expect(e == nil and preview.intermission.pointerOn,"later intermissions inherit the original persistent pointer state")
+}

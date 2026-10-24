@@ -1,0 +1,41 @@
+@testinc app
+@testinc engine
+@inc test
+@inc os
+@inc strings
+@inc testsupport
+
+fn testIntermissionMarkerReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_INTERMISSION_MARKER_REFERENCE"); if !ok { t.skip("run bash tools/check-intermission-marker-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
+	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete map marker reference"); ret }
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 15 { t.fail("invalid marker reference columns"); ret }; values = new([]int64)
+		for part = parts { value,ok = parseInt(part); if !ok { t.fail("invalid marker reference integer"); ret }; append(values,value) }
+		chosen:int64 = -1
+		for i = 0; i < 2; i += 1
+		{
+			if i == 1 and values[13] == 0 { break }; patch = new engine.Patch; at = 5 + i * 4; patch.Width = values[at]; patch.Height = values[at + 1]; patch.Left = values[at + 2]; patch.Top = values[at + 3]
+			if app.markerFits(patch,values[3],values[4]) { chosen = i; break }
+		}
+		if chosen != values[14] { t.fail(format("map marker case {}: expected {}, got {}",n,values[14],chosen)); ret }
+	}
+	t.expect(true,"8192 C marker cases match strict screen bounds, patch offsets, fallback pointers and omitted markers at every episode's nodes")
+}
+
+fn testMarkerFallbackDrawing(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 2; i += 1
+	{
+		patch = new engine.Patch; patch.Width = 20; patch.Height = 1; patch.Left = i * 20; patch.Pixels = bytes(20); patch.Mask = bytes(20)
+		for pixel = 0; pixel < 20; pixel += 1 { patch.Pixels[pixel] = byte(i + 1); patch.Mask[pixel] = 1 }; resources.patches["WIURH" + i.str()] = patch
+	}
+	screen = new app.Intermission(new engine.LevelStats,new engine.Game,"E1M1","E1M2",new engine.Random)
+	e = screen.mapMarker(resources,["WIURH0","WIURH1"],310,20)
+	t.expect(e == nil and screen.Frame.Pixels[20 * 320 + 290] == 2 and screen.Frame.Pixels[20 * 320 + 309] == 2 and screen.Frame.Pixels[20 * 320 + 310] == 0,"map arrows use the fitting alternate patch without clipping the first variant")
+	screen.Frame.Clear(0); e = screen.mapMarker(resources,["WIURH0"],310,20)
+	t.expect(e == nil and screen.Frame.Pixels[20 * 320 + 310] == 0,"a marker with no fitting variant is omitted as in the original")
+	e = screen.mapMarker(resources,["MISSING"],10,10); t.expect(e != nil,"missing marker resources retain their actionable decoding error")
+}

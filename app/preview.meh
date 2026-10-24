@@ -27,6 +27,7 @@ class Preview
 	automap:engine.Automap
 	mapControls:MapControls
 	intermission:Intermission
+	intermissionPointer:bool
 	finale:Finale
 	pendingLevel:string
 	secretVisited:bool
@@ -294,6 +295,7 @@ class Preview
 		}
 		if !self.game.Commercial and self.current[3] == 57 { self.secretVisited = true }
 		self.intermission = new Intermission(self.session.Statistics(),self.game,self.current,name,self.session.CosmeticRandom()); self.intermission.SecretVisited = self.secretVisited
+		self.intermission.pointerOn = self.intermissionPointer
 		ret self.redraw()
 	}
 	fn advanceLevel() bool,error
@@ -334,7 +336,7 @@ class Preview
 		}
 		else if self.intermission != nil
 		{
-			e = self.intermission.Draw(self.resources); if e != nil { ret false,e }; base = self.intermission.Frame
+			e = self.intermission.Draw(self.resources); if e != nil { ret false,e }; self.intermissionPointer = self.intermission.pointerOn; base = self.intermission.Frame
 		}
 		else if self.Menu.HasGame
 		{

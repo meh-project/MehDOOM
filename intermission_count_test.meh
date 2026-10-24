@@ -10,11 +10,13 @@ fn testIntermissionCountReference(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_INTERMISSION_COUNT_REFERENCE"); if !ok { t.skip("run bash tools/check-intermission-count-reference.sh"); ret }; data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }
 	rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 32768 { t.fail("incomplete intermission count reference"); ret }; targets = [0,1,50,100,150]
+	pointer = false
 	for group = 0; group < 32; group += 1
 	{
 		game = new engine.Game; game.Commercial = group % 2 != 0; stats = new engine.LevelStats; stats.TotalKills = 100; stats.TotalItems = 100; stats.TotalSecrets = 100; stats.Kills = targets[group % 5]; stats.Items = targets[group / 3 % 5]; stats.Secrets = targets[group / 7 % 5]; stats.Ticks = group * 13 % 181 * 35
 		current = "E4M1"; next = "E4M2"; if group % 3 == 0 { current = "E4M1" } else { current = "E1M1"; next = "E1M2" }; if game.Commercial { current = "MAP01"; next = "MAP02" }
 		screen = new app.Intermission(stats,game,current,next,new engine.Random); if group % 3 == 0 { screen.Targets[4] = 0 } else { screen.Targets[4] = 30 }
+		screen.pointerOn = pointer
 		for step = 0; step < 1024; step += 1
 		{
 			accelerate = (group % 4 == 0 and (step == 45 or step == 47 or step == 70)) or (group % 4 == 1 and (step == 700 or step == 702 or step == 704)) or (group % 4 >= 2 and step == 800); code:int64 = 0
@@ -30,9 +32,10 @@ fn testIntermissionCountReference(t:test.Tester)
 			}
 			phase:int64 = 0; if screen.entering > 0 or screen.Done { phase = 1 }; if screen.leaving { phase = 2 }; done:int64 = 0; if screen.Done { done = 1 }
 			actual = [group,step,phase,screen.state,screen.pause,screen.entering]; for value = screen.Values { append(actual,value) }; append(actual,done); append(actual,code)
+			screen.preparePointer(); pointer = screen.pointerOn; marker:int64 = 0; if pointer { marker = 1 }; append(actual,marker)
 			parts = strings.Split(rows[group * 1024 + step]," "); if len(parts) != len(actual) { t.fail("invalid count reference columns"); ret }
 			for i = 0; i < len(actual); i += 1 { expected,ok = parseInt(parts[i]); if !ok or actual[i] != expected { t.fail(format("intermission group {} tick {} field {}: expected {}, got {}",group,step,i,parts[i],actual[i])); ret } }
 		}
 	}
-	t.expect(true,"32768 C states match count pauses, percentages, time/par values, ordered double sounds, skip input and original departure delays")
+	t.expect(true,"32768 C states match count pauses, percentages, time/par values, ordered double sounds, skip input, departure delays and persistent pointer visibility")
 }

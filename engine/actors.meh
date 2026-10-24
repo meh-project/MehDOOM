@@ -11,7 +11,7 @@ class Actor
 	State:int64; Tics:int64; Removed:bool; Ambush:bool
 	Alert:bool; Reaction:int64; MoveDirection:int64; MoveCount:int64
 	MomX:int64; MomY:int64; MomZ:int64; Owner:int64
-	Target:int64; LastOwner:int64; Heard:bool
+	Target:int64; LastOwner:int64
 	Floor:int64; SpawnIndex:int64 // One-based immutable map thing; zero for runtime spawns.
 	Threshold:int64
 	LastLook:int64
@@ -47,6 +47,7 @@ extend class Session
 	}
 	fn spawnThings()
 	{
+		self.soundTargets = integers(len(self.level.Sectors),0)
 		self.Actors = new([]Actor)
 		self.collision.blocks = new BlockLinks(self.level)
 		self.schedule = new([]Thinker); playerScheduled = false

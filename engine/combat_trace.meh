@@ -37,24 +37,4 @@ extend class Session
 		}
 		ret hit.Actor
 	}
-	fn noiseAlert()
-	{
-		sector = self.level.SubsectorSector(self.level.SubsectorAt(self.Player.X,self.Player.Y))
-		reached = integers(len(self.level.Sectors),0); reached[sector] = 2; queue = [sector]; at:int64 = 0
-		for at < len(queue)
-		{
-			sector = queue[at]; at += 1
-			for index = self.sectorLines[sector]
-			{
-				other = self.otherSector(index,sector); if other < 0 { continue }; opening = self.collision.Opening(index); if opening.Top <= opening.Bottom { continue }
-				remaining = reached[sector]; if (self.level.Lines[index].Flags & 64) != 0 { remaining -= 1 }
-				if remaining <= reached[other] { continue }; reached[other] = remaining; append(queue,other)
-			}
-		}
-		for actor = self.Actors
-		{
-			if actor.Removed or actor.Health <= 0 or self.Catalog.Types[actor.Type].See == 0 { continue }
-			sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); if reached[sector] > 0 { actor.Heard = true }
-		}
-	}
 }

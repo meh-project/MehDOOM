@@ -30,7 +30,7 @@ fn testMonsterDecisionReference(t:test.Tester)
 		allowed = s.missileRange(actor); play,misc = s.random.State(); actual = [decisionBool(allowed),decisionBool((actor.Flags & 64) != 0),play]
 		s.Gear.Health = 0; if n / 29 % 4 != 0 { s.Gear.Health = 100 }; actor.Angle = (n / 23 % 16) * (engine.Angle90 / 4); actor.LastLook = n / 37 % 4; actor.Target = targets[n / 53 % 3]
 		found = s.lookForPlayer(actor,n / 47 % 2 != 0); for value = [decisionBool(found),actor.Target,actor.LastLook] { append(actual,value) }
-		actor.LastLook = n / 37 % 4; actor.Target = targets[n / 53 % 3]; actor.Threshold = 79; actor.Ambush = n / 43 % 2 != 0; actor.Heard = n / 41 % 2 != 0
+		actor.LastLook = n / 37 % 4; actor.Target = targets[n / 53 % 3]; actor.Threshold = 79; actor.Ambush = n / 43 % 2 != 0; s.soundTargets[0] = 0; if n / 41 % 2 != 0 { s.soundTargets[0] = -1 }
 		awake = s.lookTarget(actor); play,misc = s.random.State(); for value = [decisionBool(awake),actor.Target,actor.LastLook,actor.Threshold,play] { append(actual,value) }
 		parts = strings.Split(rows[n]," "); for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("monster case {} part {}: expected {}, got {}",n,i,expected,actual[i])); ret } }
 	}
@@ -42,14 +42,14 @@ fn testMonsterWakeAndRetarget(t:test.Tester)
 	s = decisionSession(t); if s == nil { ret }; actor = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); s.Player.X = 256 * engine.FracUnit
 	actor.LastLook = 1; t.expect(!s.lookForPlayer(actor,false) and actor.LastLook == 0,"the original search cursor can defer its first single-player check")
 	t.expect(s.lookForPlayer(actor,false) and actor.Target == -1,"the next search finds the visible player")
-	s.Player.X = -256 * engine.FracUnit; actor.Target = 0; actor.LastLook = 0; actor.Ambush = true; actor.Heard = false; actor.Threshold = 79; s.actorAction(actor,"A_Look")
+	s.Player.X = -256 * engine.FracUnit; actor.Target = 0; actor.LastLook = 0; actor.Ambush = true; s.soundTargets[0] = 0; actor.Threshold = 79; s.actorAction(actor,"A_Look")
 	t.expect(!actor.Alert and actor.Target == 0 and actor.Threshold == 0,"an unwarned ambush monster ignores a distant player behind it and clears retaliation")
 	s.noiseAlert(); s.actorAction(actor,"A_Look"); t.expect(actor.Alert and actor.Target == -1,"hearing a sound lets an ambush monster acquire a visible player behind it")
 	dead = s.spawnActor(actor.Type,64 * engine.FracUnit,0,0); dead.Flags = 0; dead.Health = 0; actor.Target = dead.ID; actor.LastLook = 0; actor.State = s.Catalog.Types[actor.Type].See; s.chaseActor(actor)
 	t.expect(actor.Target == -1 and actor.State == s.Catalog.Types[actor.Type].See,"after infighting ends, a chasing monster reacquires the player in any direction")
 	for name = ["MT_CYBORG","MT_SPIDER"]
 	{
-		s = decisionSession(t); if s == nil { ret }; boss = s.spawnActor(s.Catalog.TypeNames[name],4096 * engine.FracUnit,0,0); boss.Heard = true; s.actorAction(boss,"A_Look"); sounds = s.TakeSounds()
+		s = decisionSession(t); if s == nil { ret }; boss = s.spawnActor(s.Catalog.TypeNames[name],4096 * engine.FracUnit,0,0); s.noiseAlert(); s.actorAction(boss,"A_Look"); sounds = s.TakeSounds()
 		t.expect(len(sounds) > 0 and sounds[0].Source == 0 and sounds[0].Name == s.Catalog.Types[boss.Type].SeeSound,"boss wake-up sounds use the original full-volume origin")
 	}
 }

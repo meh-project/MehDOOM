@@ -126,6 +126,11 @@ Monster door use follows touched-line order, respects secret and locked doors,
 and reopens closing doors without closing waiting ones. Walking responses and
 chase selection match 4,096 scripted C cases; map fixtures check contact order,
 height adjustment and save/load continuation.
+Gunshots leave persistent sector sound targets, including in empty sectors.
+Newly spawned and resurrected monsters can hear earlier shots; moving into an
+unheard sector does not carry old hearing along. Flood reach and sound-blocking
+depth match 8,192 pinned C cases. Saves retain sector targets and stable source
+identifiers; older saves infer hearing from actors in occupied sectors.
 Actors, the player body and sector effects share one ordered thinker schedule.
 Runtime additions receive their same-tick turn and removals are deferred as in
 the original; 120 callback/removal permutations match the pinned C scheduler.
@@ -329,6 +334,7 @@ bash tools/check-damage-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-navigation-reference.sh
+bash tools/check-noise-reference.sh
 bash tools/check-thinker-reference.sh
 bash tools/check-sight-reference.sh
 bash tools/check-radius-reference.sh

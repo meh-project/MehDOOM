@@ -14,7 +14,7 @@ extend class Session
 		w = new SaveWriter; w.Int(SaveVersion); w.Text(identity); w.Text(self.level.Name)
 		w.Values([self.Skill,self.Time]); w.Bool(self.Commercial); w.Bool(secretVisited)
 		play,misc = self.random.State(); w.Values([play,misc,self.totalKills,self.totalItems,self.totalSecrets,self.messageTime]); w.Text(self.Message)
-		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); self.saveSchedule(w); self.saveBlockLinks(w); map.save(w)
+		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); self.saveSchedule(w); self.saveBlockLinks(w); self.saveSoundTargets(w); map.save(w)
 		data = w.Finish(); if len(data) > MaxSaveBytes { ret bytes(0),error("save exceeds size limit") }; ret data,nil
 	}
 }
@@ -54,7 +54,7 @@ fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 	play = r.Range(0,255); misc = r.Range(0,255); _ = s.random.Restore(play,misc)
 	s.totalKills = r.Range(0,2147483647); s.totalItems = r.Range(0,2147483647); s.totalSecrets = r.Range(0,len(level.Sectors)); s.messageTime = r.Range(-1,2147483647); s.Message = r.Text(256)
 	for b = strbytes(s.Message) { if b > 95 { r.Reject("invalid message character") } }
-	s.loadPlayer(r); s.loadWorld(r); s.loadActors(r); s.loadSchedule(r); s.loadBlockLinks(r)
+	s.loadPlayer(r); s.loadWorld(r); s.loadActors(r); s.loadSchedule(r); s.loadBlockLinks(r); s.loadSoundTargets(r)
 	s.ResetFace()
 	map = new Automap(level,s.tables); map.load(r)
 	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }

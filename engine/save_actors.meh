@@ -9,7 +9,9 @@ extend class Session
 		{
 			w.Values([a.ID,a.Type,a.X,a.Y,a.Z,a.Angle,a.Radius,a.Height,a.Health,a.Flags,a.State,a.Tics])
 			w.Bool(a.Removed); w.Bool(a.Ambush); w.Bool(a.Alert)
-			w.Values([a.Reaction,a.MoveDirection,a.MoveCount,a.MomX,a.MomY,a.MomZ,a.Owner,a.Target,a.LastOwner]); w.Bool(a.Heard); w.Int(a.Floor)
+			w.Values([a.Reaction,a.MoveDirection,a.MoveCount,a.MomX,a.MomY,a.MomZ,a.Owner,a.Target,a.LastOwner])
+			// Retain the old hearing word for migration fixtures and record layout.
+			sector = self.level.SubsectorSector(self.level.SubsectorAt(a.X,a.Y)); w.Bool(self.soundTargets[sector] != 0); w.Int(a.Floor)
 			w.Int(a.SpawnIndex)
 			w.Int(a.Threshold)
 			w.Int(a.LastLook)
@@ -33,7 +35,8 @@ extend class Session
 			a.Radius = r.Range(0,2048 * FracUnit); a.Height = r.Range(0,2048 * FracUnit); a.Health = r.Int(); a.Flags = r.Range(0,0xffffffff)
 			a.State = r.Range(0,len(self.Catalog.States) - 1); a.Tics = r.Range(-1,2147483647); a.Removed = r.Bool(); a.Ambush = r.Bool(); a.Alert = r.Bool()
 			a.Reaction = r.Range(0,2147483647); a.MoveDirection = r.Range(0,8); a.MoveCount = r.Int(); a.MomX = r.Int(); a.MomY = r.Int(); a.MomZ = r.Int()
-			a.Owner = r.Range(-1,count); a.Target = r.Range(-1,count); a.LastOwner = r.Range(-1,count); a.Heard = r.Bool(); a.Floor = r.Int()
+			a.Owner = r.Range(-1,count); a.Target = r.Range(-1,count); a.LastOwner = r.Range(-1,count); heard = r.Bool(); a.Floor = r.Int()
+			if r.Version < 11 and heard and !a.Removed { sector = self.level.SubsectorSector(self.level.SubsectorAt(a.X,a.Y)); self.soundTargets[sector] = -1 }
 			if r.Version >= 4 { a.SpawnIndex = r.Range(0,len(self.level.Things)) }
 			else if i < len(origins) and self.Catalog.Numbers[self.level.Things[origins[i] - 1].Type] == a.Type + 1 { a.SpawnIndex = origins[i] }
 			if a.SpawnIndex > 0 and self.Catalog.Numbers[self.level.Things[a.SpawnIndex - 1].Type] != a.Type + 1 { r.Reject("actor spawn point has a different type") }

@@ -33,9 +33,10 @@ extend class Session
 	fn lookTarget(actor:Actor) bool
 	{
 		actor.Threshold = 0
-		if actor.Heard and self.Gear.Health > 0
+		sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); target = self.soundTargets[sector]
+		if self.targetShootable(target)
 		{
-			actor.Target = -1; if !actor.Ambush or self.seesTarget(actor) { ret true }
+			actor.Target = target; if !actor.Ambush or self.seesTarget(actor) { ret true }
 		}
 		ret self.lookForPlayer(actor,false)
 	}

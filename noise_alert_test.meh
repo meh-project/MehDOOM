@@ -1,0 +1,89 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@inc checksum
+
+fn testNoiseFloodReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_NOISE_REFERENCE"); if !ok { t.skip("run bash tools/check-noise-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete noise reference samples"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	for i = 1; i < 8; i += 1 { append(level.Sectors,level.Sectors[0]) }
+	level.Sides = new([]engine.Side); for i = 0; i < 8; i += 1 { side = new engine.Side; side.Sector = i; append(level.Sides,side) }
+	edges = [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[0,4],[1,5],[2,6],[3,7]]; level.Lines = new([]engine.Line)
+	for edge = edges { line = new engine.Line; line.V1 = 0; line.V2 = 1; line.Front = edge[0]; line.Back = edge[1]; append(level.Lines,line) }
+	s = new engine.Session(level,new engine.Tables); floors = [0,16,64]; ceilings = [0,32,80,128]
+	for n = 0; n < 4096; n += 1
+	{
+		for i = 0; i < 8; i += 1
+		{
+			sector = level.Sectors[i]; sector.Floor = floors[(n / 7 + i) % 3] * engine.FracUnit; sector.Ceiling = ceilings[(n / 5 + i / 2) % 4] * engine.FracUnit; level.Sectors[i] = sector
+			s.soundTargets[i] = (n / 29 + i) % 3 - 1
+		}
+		for i = 0; i < 12; i += 1
+		{
+			line = level.Lines[i]; line.Flags = 0; if (n / 11 + i) % 5 != 0 { line.Flags = 4 }; if (n / 3 + i * 3) % 4 == 0 { line.Flags = line.Flags | 64 }; level.Lines[i] = line
+		}
+		for phase = 0; phase < 2; phase += 1
+		{
+			start = (n + phase * 3) % 8; target:int64 = 1; if (n / 13 + phase) % 2 != 0 { target = -1 }
+			depth = s.noiseSectors(start); s.alertNoise(target,start); parts = strings.Split(rows[n * 2 + phase]," ")
+			for i = 0; i < 8; i += 1
+			{
+				expectedTarget,_ = parseInt(parts[i * 2]); expectedDepth,_ = parseInt(parts[i * 2 + 1])
+				if s.soundTargets[i] != expectedTarget or depth[i] != expectedDepth { t.fail(format("noise case {} phase {} sector {}: expected {}/{}, got {}/{}",n,phase,i,expectedTarget,expectedDepth,s.soundTargets[i],depth[i])); ret }
+			}
+			index = n / 17 % 12; line = level.Lines[index]; line.Flags = line.Flags ^ 4; level.Lines[index] = line
+		}
+	}
+	t.expect(true,"8192 pinned C floods match persistent sound targets, one-block limits, cheaper alternate routes and closed openings")
+}
+
+fn noiseDoorSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"
+	s = new engine.Session(level,new engine.Tables); s.Player.X = -192 * engine.FracUnit; s.Player.Y = 32 * engine.FracUnit; ret s
+}
+
+fn testPersistentSectorNoise(t:test.Tester)
+{
+	s = noiseDoorSession(t); if s == nil { ret }; kind = s.Catalog.TypeNames["MT_TROOP"]
+	present = s.spawnActor(kind,-64 * engine.FracUnit,32 * engine.FracUnit,0); s.noiseAlert()
+	t.expect(s.soundTargets[0] == -1 and s.soundTargets[1] == 0,"closed doors stop the flood at the emitting sector")
+	late = s.spawnActor(kind,-96 * engine.FracUnit,32 * engine.FracUnit,0); late.LastLook = 0
+	t.expect(s.lookTarget(late) and late.Target == -1,"a monster spawned after a shot hears the sector's persistent sound target behind it")
+	present.X = 128 * engine.FracUnit; present.LastLook = 0; present.Target = 0
+	t.expect(!s.lookTarget(present) and present.Target == 0,"a monster moving into an unheard sector does not carry hearing from its old position")
+	back = s.level.Sectors[1]; back.Ceiling = 128 * engine.FracUnit; s.level.Sectors[1] = back; s.noiseAlert(); back.Ceiling = 0; s.level.Sectors[1] = back
+	t.expect(s.soundTargets[1] == -1 and s.lookTarget(present),"closing a door after a shot leaves the reached sector's sound target intact")
+	present.Ambush = true; present.Target = 0; present.LastLook = 0
+	t.expect(!s.lookTarget(present),"ambush monsters still require sight of a persistent sound target")
+	s.ConfigureGame(3,false); t.expect(s.soundTargets[0] == 0 and s.soundTargets[1] == 0,"starting a fresh level clears sound targets")
+}
+
+fn restoreNoiseSave(data:[]byte, level:engine.Map) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,level.CopyWorld())
+}
+fn testSectorNoiseSave(t:test.Tester)
+{
+	s = noiseDoorSession(t); if s == nil { ret }; source = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-96 * engine.FracUnit,32 * engine.FracUnit,0)
+	s.soundTargets[0] = -1; s.soundTargets[1] = source.ID; map = new engine.Automap(s.level,s.tables)
+	data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = restoreNoiseSave(data,s.level); if e != nil { t.fail(e.str()); ret }
+	again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(data,again) and loaded.Session.soundTargets[1] == source.ID,"sound targets in empty sectors and stable source identifiers round-trip exactly")
+	late = loaded.Session.spawnActor(source.Type,128 * engine.FracUnit,32 * engine.FracUnit,0); late.LastLook = 0
+	t.expect(loaded.Session.lookTarget(late) and late.Target == source.ID,"after loading, a new monster acquires the saved sound source across a closed door")
+	legacy,e = testsupport.WithoutSectorSound(data,s.level,"fixture"); if e != nil { t.fail(e.str()); ret }; migrated,e = restoreNoiseSave(legacy,s.level); if e != nil { t.fail(e.str()); ret }
+	t.expect(migrated.Session.soundTargets[0] == -1 and migrated.Session.soundTargets[1] == 0,"version-ten saves infer occupied-sector hearing from their old actor flags")
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	candidate = new engine.Session(s.level.CopyWorld(),new engine.Tables); candidate.loadPlayer(r); candidate.loadWorld(r); candidate.loadActors(r); candidate.loadSchedule(r); candidate.loadBlockLinks(r); start = r.at
+	for offset = [0,8]
+	{
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,start + offset,99); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		invalid,e = restoreNoiseSave(bad,s.level); t.expect(e != nil,"reject malformed sound-target counts and out-of-range stable references")
+	}
+}

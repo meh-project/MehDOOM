@@ -1,0 +1,44 @@
+@mod engine
+
+// Sector sound targets and flood rules translated from p_enemy.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Session
+{
+	fn noiseSectors(start:int64) []int64
+	{
+		// Zero means unvisited; one/two mean zero/one sound-blocking lines.
+		// A cheaper route can revisit a sector, just as P_RecursiveSound does.
+		depth = integers(len(self.level.Sectors),0); depth[start] = 1; queue = [start]; at:int64 = 0
+		for at < len(queue)
+		{
+			sector = queue[at]; at += 1
+			for index = self.sectorLines[sector]
+			{
+				other = self.otherSector(index,sector); if other < 0 { continue }
+				opening = self.collision.Opening(index); if opening.Top <= opening.Bottom { continue }
+				cost = depth[sector]; if (self.level.Lines[index].Flags & 64) != 0 { cost += 1 }
+				if cost > 2 or (depth[other] != 0 and depth[other] <= cost) { continue }
+				depth[other] = cost; append(queue,other)
+			}
+		}
+		ret depth
+	}
+	fn alertNoise(target:int64, sector:int64)
+	{
+		depth = self.noiseSectors(sector)
+		for i = 0; i < len(depth); i += 1 { if depth[i] != 0 { self.soundTargets[i] = target } }
+	}
+	fn noiseAlert() { sector = self.level.SubsectorSector(self.level.SubsectorAt(self.Player.X,self.Player.Y)); self.alertNoise(-1,sector) }
+
+	fn saveSoundTargets(w:SaveWriter)
+	{
+		w.Int(len(self.soundTargets)); w.Values(self.soundTargets)
+	}
+	fn loadSoundTargets(r:SaveReader)
+	{
+		if r.Version < 11 { ret }
+		if r.Int() != len(self.level.Sectors) { r.Reject("sound target count does not match map"); ret }
+		for i = 0; i < len(self.soundTargets) and r.Error == nil; i += 1 { self.soundTargets[i] = r.Range(-1,len(self.Actors)) }
+	}
+}

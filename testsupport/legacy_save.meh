@@ -6,6 +6,7 @@
 // older migration checks can retain their original record layouts.
 fn WithoutActorSearch(data:[]byte, level:engine.Map, identity:string) []byte,error
 {
+	data,e = WithoutSectorSound(data,level,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity)
 	if r.Error != nil { ret bytes(0),r.Error }; if r.Version != 10 { ret bytes(0),error("legacy fixture requires save version ten") }
 	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
@@ -15,4 +16,16 @@ fn WithoutActorSearch(data:[]byte, level:engine.Map, identity:string) []byte,err
 	out = binary.Clone(data[0:start])
 	for i = 0; i < count; i += 1 { at = start + i * 29 * 8; out = binary.Concat(out,data[at:at + 28 * 8]) }
 	out = binary.Concat(out,data[r.at:len(data) - 4]); out[8] = 9; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutSectorSound retains the per-actor hearing words for old save migration.
+fn WithoutSectorSound(data:[]byte, level:engine.Map, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity)
+	if r.Error != nil { ret bytes(0),r.Error }; if r.Version == 10 { ret data,nil }
+	if r.Version != 11 { ret bytes(0),error("legacy fixture requires save version eleven") }
+	for i = 0; i < 6; i += 1 { _ = r.Int() }; _ = r.Text(256)
+	s = new engine.Session(level.CopyWorld(),new engine.Tables); s.loadPlayer(r); s.loadWorld(r); s.loadActors(r); s.loadSchedule(r); s.loadBlockLinks(r)
+	start = r.at; s.loadSoundTargets(r); if r.Error != nil { ret bytes(0),r.Error }
+	out = binary.Concat(data[0:start],data[r.at:len(data) - 4]); out[8] = 10; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

@@ -16,7 +16,7 @@ fn testSaveContinuation(t:test.Tester)
 	s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false); s.Gear.Invulnerable = 10000; s.Gear.Strength = 127
 	_ = s.startDoor(1,0,2 * engine.FracUnit)
 	floor = new engine.FloorMotion; floor.Sector = 0; floor.Kind = engine.MotionPerpetual; floor.Speed = engine.FracUnit; floor.Direction = 1; floor.Low = 0; floor.High = 16 * engine.FracUnit; floor.Wait = 10; s.addFloor(floor)
-	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,128 * engine.FracUnit,0); a.Target = -1; a.Alert = true; a.Heard = true
+	a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],-128 * engine.FracUnit,128 * engine.FracUnit,0); a.Target = -1; a.Alert = true; s.noiseAlert()
 	_ = s.launchMissile("MT_TROOPSHOT",a.X,a.Y,32 * engine.FracUnit,engine.Angle270,0,a.ID)
 	for tick = 0; tick < 19; tick += 1 { _ = s.Tick(new engine.TicInput) }; _ = s.TakeSounds()
 	map = new engine.Automap(level,s.tables); map.Active = true; map.Grid = true; map.Mark(); map.Overview()

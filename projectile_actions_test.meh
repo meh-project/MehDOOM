@@ -1,0 +1,40 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc strings
+@inc os
+
+fn testProjectileActionsReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_PROJECTILE_ACTIONS_REFERENCE"); if !ok { t.skip("run bash tools/check-projectile-actions-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete projectile action reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Reject = bytes(1); world = level.Sectors[0]; world.Floor = -4096 * engine.FracUnit; world.Ceiling = 4096 * engine.FracUnit; level.Sectors[0] = world
+	s = new engine.Session(level,new engine.Tables); s.Gear.Health = 0
+	actions = ["A_TroopAttack","A_HeadAttack","A_BruisAttack","A_CyberAttack","A_BspiAttack","A_SkelMissile","A_SkelWhoosh","A_SkelFist","A_FatRaise","A_FatAttack1","A_FatAttack2","A_FatAttack3"]
+	types = ["MT_TROOP","MT_HEAD","MT_BRUISER","MT_CYBORG","MT_BABY","MT_UNDEAD","MT_UNDEAD","MT_UNDEAD","MT_FATSO","MT_FATSO","MT_FATSO","MT_FATSO"]
+	ranges = [0,1,43,63,64,65,128,224]; heights = [0,80,160]; healths = [100,0,-20]
+	for n = 0; n < len(rows); n += 1
+	{
+		parts = strings.Split(rows[n]," "); if len(parts) != 33 { t.fail("invalid projectile action columns"); ret }; v = new([]int64)
+		for i = 0; i < 29; i += 1 { value,ok = parseInt(parts[i]); if !ok { t.fail("invalid projectile action integer"); ret }; append(v,value) }
+		if v[0] != n { t.fail("unordered projectile action samples"); ret }
+		s.Actors = new([]engine.Actor); s.Sounds = new([]engine.SoundEvent); s.Catalog.SetFast(n / 1024 % 2 != 0)
+		actor = s.spawnActor(s.Catalog.TypeNames[types[n % 12]],-96 * engine.FracUnit,-64 * engine.FracUnit,0); actor.Z = n / 17 % 3 * 16 * engine.FracUnit; actor.Flags = 32; actor.Ambush = true; actor.Angle = n % 16 * (engine.Angle90 / 4)
+		target = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],actor.X + ranges[n / 12 % 8] * engine.FracUnit,actor.Y + n / 96 % 3 * 16 * engine.FracUnit,0); target.Z = heights[n / 288 % 3] * engine.FracUnit; target.Health = healths[n / 864 % 3]; target.Flags = 0; if n / 61 % 2 != 0 { target.Flags = 0x40000 }
+		actor.Target = 0; if n / 37 % 4 != 0 { actor.Target = target.ID }; s.level.Reject[0] = 1; if n / 29 % 2 != 0 { s.level.Reject[0] = 0 }
+		_ = s.random.Restore((n * 37 + n / 7) % 256,0); s.actorAction(actor,actions[n % 12]); play,misc = s.random.State(); sounds = s.TakeSounds()
+		actual = [actor.Angle,actor.Flags,actor.Z,play,len(s.Actors) - 2,len(sounds)]
+		for slot = 0; slot < 2; slot += 1
+		{
+			if slot + 2 >= len(s.Actors) { for i = 0; i < 11; i += 1 { append(actual,0) }; continue }
+			m = s.Actors[slot + 2]; for value = [m.Type,m.X,m.Y,m.Z,m.MomX,m.MomY,m.MomZ,m.Angle,m.Tics,m.Owner,m.Target] { append(actual,value) }
+			if m.LastOwner != actor.ID or (m.Flags & 0x10000) == 0 { t.fail("projectile fixture lost its source relationship or hit an unexpected obstacle"); ret }
+		}
+		for i = 0; i < len(actual); i += 1 { if actual[i] != v[i + 1] { t.fail(format("projectile action {} part {}: expected {}, got {}",n,i,v[i + 1],actual[i])); ret } }
+		for i = 0; i < len(sounds); i += 1
+		{
+			origin,ok = parseInt(parts[29 + i * 2]); if !ok or sounds[i].Source != origin or sounds[i].Name != strings.ToUpper(parts[30 + i * 2]) { t.fail(format("projectile action {} sound {} differs",n,i)); ret }
+		}
+	}
+	t.expect(true,"8192 C cases match twelve melee/projectile actions, null/dead targets, facing, sounds, fast speeds, shadow random draws, spawn half-steps, mancubus spreads and revenant tracking relationships")
+}

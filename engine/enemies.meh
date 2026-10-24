@@ -107,19 +107,19 @@ extend class Session
 		if action == "A_SargAttack" { self.faceTarget(actor); if self.meleeRange(actor) { self.hurtTarget(actor,4 * (self.random.Play() % 10 + 1)) }; ret }
 		if action == "A_TroopAttack" or action == "A_HeadAttack" or action == "A_BruisAttack"
 		{
-			self.faceTarget(actor); name = "MT_TROOPSHOT"; multiplier:int64 = 3; sides:int64 = 8
+			if actor.Target == 0 { ret }; if action != "A_BruisAttack" { self.faceTarget(actor) }; name = "MT_TROOPSHOT"; multiplier:int64 = 3; sides:int64 = 8
 			if action == "A_HeadAttack" { name = "MT_HEADSHOT"; multiplier = 10; sides = 6 }; if action == "A_BruisAttack" { name = "MT_BRUISERSHOT"; multiplier = 10 }
-			if self.meleeRange(actor) { self.actorSound(actor,"CLAW"); self.hurtTarget(actor,multiplier * (self.random.Play() % sides + 1)) } else { self.enemyMissile(actor,name,0) }; ret
+			if self.meleeRange(actor) { if action != "A_HeadAttack" { self.actorSound(actor,"CLAW") }; self.hurtTarget(actor,multiplier * (self.random.Play() % sides + 1)) } else { self.enemyMissile(actor,name,0) }; ret
 		}
-		if action == "A_CyberAttack" { self.faceTarget(actor); self.enemyMissile(actor,"MT_ROCKET",0); ret }
-		if action == "A_BspiAttack" { self.faceTarget(actor); self.enemyMissile(actor,"MT_ARACHPLAZ",0); ret }
+		if action == "A_CyberAttack" { if actor.Target == 0 { ret }; self.faceTarget(actor); self.enemyMissile(actor,"MT_ROCKET",0); ret }
+		if action == "A_BspiAttack" { if actor.Target == 0 { ret }; self.faceTarget(actor); self.enemyMissile(actor,"MT_ARACHPLAZ",0); ret }
 		if action == "A_SkullAttack" { self.chargeSkull(actor); ret }
-		if action == "A_SkelWhoosh" { self.faceTarget(actor); self.actorSound(actor,"SKESWG"); ret }
-		if action == "A_SkelFist" { self.faceTarget(actor); if self.meleeRange(actor) { self.actorSound(actor,"SKEPCH"); self.hurtTarget(actor,6 * (self.random.Play() % 10 + 1)) }; ret }
+		if action == "A_SkelWhoosh" { if actor.Target == 0 { ret }; self.faceTarget(actor); self.actorSound(actor,"SKESWG"); ret }
+		if action == "A_SkelFist" { if actor.Target == 0 { ret }; self.faceTarget(actor); if self.meleeRange(actor) { damage = 6 * (self.random.Play() % 10 + 1); self.actorSound(actor,"SKEPCH"); self.hurtTarget(actor,damage) }; ret }
 		if action == "A_SkelMissile"
 		{
-			self.faceTarget(actor); actor.Z += 16 * FracUnit; missile = self.enemyMissile(actor,"MT_TRACER",0); actor.Z -= 16 * FracUnit
-			if missile != nil { missile.X = Fixed(missile.X + missile.MomX); missile.Y = Fixed(missile.Y + missile.MomY); self.linkActor(missile) }; ret
+			if actor.Target == 0 { ret }; self.faceTarget(actor); actor.Z = Fixed(actor.Z + 16 * FracUnit); missile = self.enemyMissile(actor,"MT_TRACER",0); actor.Z = Fixed(actor.Z - 16 * FracUnit)
+			if missile != nil { missile.X = Fixed(missile.X + missile.MomX); missile.Y = Fixed(missile.Y + missile.MomY); missile.Target = actor.Target; self.linkActor(missile) }; ret
 		}
 		if action == "A_Tracer" { self.homeMissile(actor); ret }
 		if action == "A_FatRaise" { self.faceTarget(actor); self.actorSound(actor,"MANATK"); ret }

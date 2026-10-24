@@ -21,11 +21,11 @@ extend class Session
 	}
 	fn aimedMissile(actor:Actor, targetID:int64, name:string) Actor
 	{
-		target = self.targetInfo(targetID); if target.Health <= 0 { ret nil }
-		missile = self.makeMissile(name,actor.X,actor.Y,actor.Z + 32 * FracUnit,0,actor.ID); missile.Target = targetID
+		target = self.targetInfo(targetID)
+		missile = self.makeMissile(name,actor.X,actor.Y,Fixed(actor.Z + 32 * FracUnit),0,actor.ID)
 		angle = self.tables.PointAngle(actor.X,actor.Y,target.X,target.Y); if target.Shadow { angle = Angle(angle + (self.random.Sub() << 20)) }; self.turnMissile(missile,angle)
-		travel = approxDistance(target.X - actor.X,target.Y - actor.Y) / self.Catalog.Types[missile.Type].Speed; if travel < 1 { travel = 1 }
-		missile.MomZ = (target.Z - actor.Z) / travel; self.checkMissileSpawn(missile); ret missile
+		travel = Fixed(approxDistance(Fixed(target.X - actor.X),Fixed(target.Y - actor.Y))) / self.Catalog.Types[missile.Type].Speed; if travel < 1 { travel = 1 }
+		missile.MomZ = Fixed(target.Z - actor.Z) / travel; self.checkMissileSpawn(missile); ret missile
 	}
 	fn enemyMissile(actor:Actor, name:string, offset:int64) Actor
 	{

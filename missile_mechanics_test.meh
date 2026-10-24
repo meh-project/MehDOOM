@@ -86,6 +86,6 @@ fn testRevenantAndMancubusLaunches(t:test.Tester)
 	{
 		s = missileRoom(t); if s == nil { ret }; names = ["MT_TROOP","MT_HEAD","MT_BRUISER"]; attacks = ["A_TroopAttack","A_HeadAttack","A_BruisAttack"]
 		actor = s.spawnActor(s.Catalog.TypeNames[names[i]],-128 * engine.FracUnit,0,0); actor.Target = -1; actor.Ambush = true; _ = s.random.Restore(0,0); s.actorAction(actor,attacks[i]); play,misc = s.random.State()
-		t.expect(play == 2 and !actor.Ambush,"ranged monster attacks consume spawn and lifetime draws without an unused melee damage roll and clear ambush status")
+		t.expect(play == 2 and actor.Ambush == (i == 2),"ranged monster attacks retain original spawn/lifetime draws and baron attacks preserve ambush status without facing")
 	}
 }

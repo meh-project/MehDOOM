@@ -137,6 +137,11 @@ either side of the crosshair; revenants use the raised muzzle and mancubi use th
 original spreads. Solid scenery stops projectiles, barons and hell knights share
 projectile immunity, and missiles cross monster-blocking lines. Map and effect
 spawning consume the original lastlook random draws in object order.
+Twelve combined melee/projectile actions match 8,192 additional C cases, covering
+dead and null targets, fast missile speeds, shadow aiming, launch clocks, spreads,
+sound origins and revenant tracking references. Cacodemon melee remains silent;
+baron attacks retain the original facing behaviour. Ordinary missiles retain
+their source without carrying an unused homing target.
 Actor motion completes horizontal movement before the vertical step, using the
 original signed substeps, friction, missile impacts and sky-wall removal.
 Lost-soul floor bounces follow the Ultimate DOOM and DOOM II rules. These paths
@@ -449,6 +454,7 @@ bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-monster-actions-reference.sh
+bash tools/check-projectile-actions-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh

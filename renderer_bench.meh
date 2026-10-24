@@ -13,6 +13,12 @@ fn benchWorld(b:benchmark.Bench)
 	level, e = engine.LoadMap(wad, name); if e != nil { eprintln(e.str()); exit(1) }
 	renderer, e = new engine.Renderer(level, resources, engine.SkyName(game, name))
 	if e != nil { eprintln(e.str()); exit(1) }
+	wideWidth,wide = os.Getenv("MEHDOOM_BENCH_WIDTH")
+	if wide
+	{
+		width,valid = parseInt(wideWidth); if !valid { eprintln("invalid benchmark width"); exit(2) }
+		e = renderer.SetWidth(width); if e != nil { eprintln(e.str()); exit(2) }
+	}
 	view = engine.PlayerStartCamera(level)
 	// Warm the reusable plane and masked-wall pools before measurement.
 	for i = 0; i < 128; i += 1

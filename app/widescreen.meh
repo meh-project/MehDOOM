@@ -1,0 +1,53 @@
+@mod app
+@inc engine
+@inc window
+
+// WideWidth adds horizontal pixels at the original vertical projection scale.
+fn WideWidth(pixelWidth:int64, pixelHeight:int64) int64
+{
+	if pixelWidth <= 0 or pixelHeight <= 0 { ret 320 }
+	width = int(120.0 * float64(pixelWidth) / float64(pixelHeight) + 0.5) * 2
+	if width < 320 { width = 320 }; if width > 2560 { width = 2560 }; ret width
+}
+
+extend class Preview
+{
+	fn SyncViewport(canvas:window.Canvas) bool,error
+	{
+		mode = window.ScaleContents; if self.Settings.Widescreen { mode = window.ExpandCanvas }
+		current,e = canvas.ResizeMode(); if e != nil { ret false,e }; if current != mode { e = canvas.SetResizeMode(mode); if e != nil { ret false,e } }
+		size,e = canvas.Size(); if e != nil { ret false,e }; if size.SceneWidth <= 0.0 or size.SceneHeight <= 0.0 { ret false,nil }
+		width:int64 = 320; if self.Settings.Widescreen { width = WideWidth(size.PixelWidth,size.PixelHeight) }
+		layoutChanged = self.sceneWidth != size.SceneWidth or self.sceneHeight != size.SceneHeight or current != mode
+		self.sceneWidth = size.SceneWidth; self.sceneHeight = size.SceneHeight
+		if width != self.viewportWidth { self.viewportWidth = width; self.hasPresented = false; self.wipe = nil; layoutChanged = true }
+		worldChanged = self.world.Frame.Width != width; if worldChanged { e = self.world.SetWidth(width); if e != nil { ret false,e } }
+		aspect = float64(width) / 240.0; self.viewWidth = size.SceneWidth
+		if self.viewWidth > size.SceneHeight * aspect { self.viewWidth = size.SceneHeight * aspect }
+		self.viewHeight = self.viewWidth / aspect; self.viewLeft = (size.SceneWidth - self.viewWidth) / 2.0; self.viewTop = (size.SceneHeight - self.viewHeight) / 2.0
+		if self.Settings.Widescreen and size.SceneWidth / size.SceneHeight >= 4.0 / 3.0 and size.SceneWidth / size.SceneHeight <= 2560.0 / 240.0
+		{
+			self.viewLeft = 0.0; self.viewTop = 0.0; self.viewWidth = size.SceneWidth; self.viewHeight = size.SceneHeight
+		}
+		if worldChanged or layoutChanged { changed,e = self.redraw(); ret true,e }; ret false,nil
+	}
+	fn composeClassic(frame:engine.Framebuffer) engine.Framebuffer
+	{
+		if frame.Width == self.viewportWidth { ret frame }
+		_ = self.classicCanvas.Resize(self.viewportWidth); self.classicCanvas.Clear(0)
+		left = (self.viewportWidth - frame.Width) / 2
+		for y = 0; y < 200; y += 1 { for x = 0; x < frame.Width; x += 1 { self.classicCanvas.Pixels[y * self.viewportWidth + x + left] = frame.Pixels[y * frame.Width + x] } }
+		self.classicCanvas.OriginX = (self.viewportWidth - 320) / 2; ret self.classicCanvas
+	}
+	fn insideView(x:float64, y:float64) bool
+	{
+		if self.viewWidth <= 0.0 { ret x >= 0.0 and x < 1.0 and y >= 0.0 and y < 0.75 }
+		ret x >= self.viewLeft and x < self.viewLeft + self.viewWidth and y >= self.viewTop and y < self.viewTop + self.viewHeight
+	}
+	fn menuEvent(event:window.Event) window.Event
+	{
+		if self.viewWidth <= 0.0 or (event.Kind != window.MouseMoved and event.Kind != window.MouseDown) { ret event }
+		event.X = ((event.X - self.viewLeft) * float64(self.viewportWidth) / self.viewWidth - float64((self.viewportWidth - 320) / 2)) / 320.0
+		event.Y = (event.Y - self.viewTop) * 200.0 / self.viewHeight / 320.0; ret event
+	}
+}

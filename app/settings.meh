@@ -11,6 +11,7 @@ class Settings
 	AlwaysRun:bool
 	ShowFPS:bool
 	Fullscreen:bool
+	Widescreen:bool
 	Sensitivity:int64
 	SoundVolume:int64
 	MusicVolume:int64
@@ -18,7 +19,7 @@ class Settings
 	fn init() { self.FreeLook = true; self.ShowMessages = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5 }
 	fn Encode() string
 	{
-		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma)
+		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen))
 	}
 	fn Save(path:string) error
 	{
@@ -59,6 +60,7 @@ fn ParseSettings(data:string) Settings, error
 		else if parts[0] == "always_run" { out.AlwaysRun = value == 1 }
 		else if parts[0] == "show_fps" { out.ShowFPS = value == 1 }
 		else if parts[0] == "fullscreen" { out.Fullscreen = value == 1 }
+		else if parts[0] == "widescreen" { out.Widescreen = value == 1 }
 		else if parts[0] == "show_messages" { out.ShowMessages = value == 1 }
 		else { ret nil, error("unknown setting: " + parts[0]) }
 	}

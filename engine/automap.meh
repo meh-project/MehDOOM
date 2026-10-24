@@ -6,6 +6,7 @@
 class Automap
 {
 	Active:bool; Follow:bool; Grid:bool
+	width:int64
 	X:int64; Y:int64; Scale:int64
 	Marks:[]Vertex
 	level:Map; tables:Tables
@@ -14,6 +15,7 @@ class Automap
 	savedX:int64; savedY:int64; savedFollow:bool
 	fn init(level:Map, tables:Tables)
 	{
+		self.width = 320
 		self.level = level; self.tables = tables; self.Follow = true; self.Marks = new([]Vertex)
 		left = level.Vertices[0].X; right = left; top = level.Vertices[0].Y; bottom = top
 		for v = level.Vertices { if v.X < left { left = v.X }; if v.X > right { right = v.X }; if v.Y < bottom { bottom = v.Y }; if v.Y > top { top = v.Y } }
@@ -41,7 +43,7 @@ class Automap
 		if !self.Follow { self.X = clamp(self.X + dx * 4 * FracUnit * FracUnit / self.Scale,self.left,self.right); self.Y = clamp(self.Y + dy * 4 * FracUnit * FracUnit / self.Scale,self.bottom,self.top) }
 	}
 	fn Mark() { point = new Vertex; point.X = self.X; point.Y = self.Y; if len(self.Marks) == 10 { self.Marks = new([]Vertex) }; append(self.Marks,point) }
-	fn Point(x:int64, y:int64) int64,int64 { ret 160 + (x - self.X) * self.Scale / FracUnit / FracUnit,84 - (y - self.Y) * self.Scale / FracUnit / FracUnit }
+	fn Point(x:int64, y:int64) int64,int64 { ret self.width / 2 + (x - self.X) * self.Scale / FracUnit / FracUnit,84 - (y - self.Y) * self.Scale / FracUnit / FracUnit }
 	fn wallColour(line:Line, reveal:bool) int64
 	{
 		if (line.Flags & 128) != 0 { ret -1 }
@@ -53,18 +55,19 @@ class Automap
 	}
 	fn Draw(frame:Framebuffer, view:Camera, reveal:bool)
 	{
-		for i = 0; i < 320 * 168; i += 1 { frame.Pixels[i] = 0 }
+		self.width = frame.Width
+		for i = 0; i < frame.Width * 168; i += 1 { frame.Pixels[i] = 0 }
 		if self.Follow { self.X = view.X; self.Y = view.Y }
 		if self.Grid
 		{
-			span = 320 * FracUnit * FracUnit / self.Scale
+			span = frame.Width * FracUnit * FracUnit / self.Scale
 			for axis = 0; axis < 2; axis += 1
 			{
 				centre = self.X; if axis == 1 { centre = self.Y }; unit = 128 * FracUnit
 				start = (centre - span) / unit * unit
 				for at = start; at <= centre + span; at += unit
 				{
-					x,y = self.Point(at,at); if axis == 0 { MapLine(frame,x,0,x,167,104) } else { MapLine(frame,0,y,319,y,104) }
+					x,y = self.Point(at,at); if axis == 0 { MapLine(frame,x,0,x,167,104) } else { MapLine(frame,0,y,frame.Width - 1,y,104) }
 				}
 			}
 		}
@@ -82,14 +85,14 @@ class Automap
 			x2,y2 = self.Point(view.X + segment[2] * cosine - segment[3] * sine,view.Y + segment[2] * sine + segment[3] * cosine)
 			MapLine(frame,x1,y1,x2,y2,209)
 		}
-		MapLine(frame,159,84,161,84,96)
+		MapLine(frame,frame.Width / 2 - 1,84,frame.Width / 2 + 1,84,96)
 		for mark = self.Marks { x,y = self.Point(mark.X,mark.Y); MapLine(frame,x - 2,y,x + 2,y,231); MapLine(frame,x,y - 2,x,y + 2,231) }
 	}
 }
 
-fn mapOutcode(x:int64, y:int64) int64
+fn mapOutcode(x:int64, y:int64, width:int64) int64
 {
-	code:int64 = 0; if x < 0 { code = code | 1 }; if x > 319 { code = code | 2 }; if y < 0 { code = code | 4 }; if y > 167 { code = code | 8 }; ret code
+	code:int64 = 0; if x < 0 { code = code | 1 }; if x >= width { code = code | 2 }; if y < 0 { code = code | 4 }; if y > 167 { code = code | 8 }; ret code
 }
 
 // Clip before rasterising: zoomed or off-screen walls must take bounded work.
@@ -97,11 +100,11 @@ fn MapLine(frame:Framebuffer, x1:int64, y1:int64, x2:int64, y2:int64, colour:byt
 {
 	for
 	{
-		a = mapOutcode(x1,y1); b = mapOutcode(x2,y2); if (a | b) == 0 { break }; if (a & b) != 0 { ret }
+		a = mapOutcode(x1,y1,frame.Width); b = mapOutcode(x2,y2,frame.Width); if (a | b) == 0 { break }; if (a & b) != 0 { ret }
 		code = a; if code == 0 { code = b }; x:int64 = 0; y:int64 = 0
 		if (code & 8) != 0 { y = 167; x = x1 + (x2 - x1) * (y - y1) / (y2 - y1) }
 		else if (code & 4) != 0 { y = 0; x = x1 + (x2 - x1) * (y - y1) / (y2 - y1) }
-		else if (code & 2) != 0 { x = 319; y = y1 + (y2 - y1) * (x - x1) / (x2 - x1) }
+		else if (code & 2) != 0 { x = frame.Width - 1; y = y1 + (y2 - y1) * (x - x1) / (x2 - x1) }
 		else { x = 0; y = y1 + (y2 - y1) * (x - x1) / (x2 - x1) }
 		if code == a { x1 = x; y1 = y } else { x2 = x; y2 = y }
 	}
@@ -109,7 +112,7 @@ fn MapLine(frame:Framebuffer, x1:int64, y1:int64, x2:int64, y2:int64, colour:byt
 	if x1 > x2 { sx = -1 }; if y1 > y2 { sy = -1 }; distance = dx + dy
 	for
 	{
-		frame.Pixels[y1 * 320 + x1] = colour; if x1 == x2 and y1 == y2 { break }; twice = 2 * distance
+		frame.Pixels[y1 * frame.Width + x1] = colour; if x1 == x2 and y1 == y2 { break }; twice = 2 * distance
 		if twice >= dy { distance += dy; x1 += sx }; if twice <= dx { distance += dx; y1 += sy }
 	}
 }

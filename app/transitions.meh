@@ -23,7 +23,8 @@ extend class Preview
 	}
 	fn rememberPresentation()
 	{
-		for i = 0; i < 64000; i += 1 { self.presentedFrame.Pixels[i] = self.Frame.Pixels[i] }; self.hasPresented = true
+		_ = self.presentedFrame.Resize(self.Frame.Width)
+		for i = 0; i < len(self.Frame.Pixels); i += 1 { self.presentedFrame.Pixels[i] = self.Frame.Pixels[i] }; self.hasPresented = true
 	}
 	fn showWipe() bool,error
 	{

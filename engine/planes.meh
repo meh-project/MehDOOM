@@ -9,7 +9,7 @@ extend class Renderer
 	fn newPlane(height:int64, name:string, light:int64) int64
 	{
 		index = self.planeCount
-		if index == len(self.planes) { append(self.planes, new Visplane) }
+		if index == len(self.planes) { append(self.planes,new Visplane(self.Frame.Width)) }
 		self.planeCount += 1; self.planes[index].Reset(height, name, light)
 		ret index
 	}
@@ -51,7 +51,7 @@ extend class Renderer
 				{
 					column = Angle(self.view.Angle + self.Projection.XToAngle[x]) >> 22
 					self.wallColumn(self.sky, x, plane.Top[x + 1], plane.Bottom[x + 1], column, 100 * FracUnit, FracUnit, -1, false)
-					for y = plane.Top[x + 1]; y <= plane.Bottom[x + 1]; y += 1 { if y >= 0 and y < 200 { self.Depth[y * 320 + x] = 0 } }
+					for y = plane.Top[x + 1]; y <= plane.Bottom[x + 1]; y += 1 { if y >= 0 and y < 200 { self.Depth[y * self.Frame.Width + x] = 0 } }
 				}
 				continue
 			}
@@ -104,8 +104,8 @@ extend class Renderer
 		for x = x1; x <= x2; x += 1
 		{
 			spot = (position >> 26) | ((position >> 4) & 0xfc0)
-			self.Frame.Pixels[y * 320 + x] = colours[light * 256 + int(flat[spot])]
-			self.Depth[y * 320 + x] = scale
+			self.Frame.Pixels[y * self.Frame.Width + x] = colours[light * 256 + int(flat[spot])]
+			self.Depth[y * self.Frame.Width + x] = scale
 			position = Angle(position + step)
 		}
 	}

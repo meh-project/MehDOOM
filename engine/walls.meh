@@ -68,7 +68,7 @@ extend class Renderer
 			upperHeight = Fixed(upperHeight + side.YOffset); lowerHeight = Fixed(lowerHeight + side.YOffset)
 			if cached.Middle != nil
 			{
-				if self.maskedCount == len(self.masked) { append(self.masked, new MaskedWall) }
+				if self.maskedCount == len(self.masked) { append(self.masked,new MaskedWall(self.Frame.Width)) }
 				masked = self.masked[self.maskedCount]; self.maskedCount += 1
 				masked.Texture = cached.Middle; masked.Start = start; masked.Stop = stop; masked.Scale = scale; masked.Step = step
 				masked.Mid = clamp(front.Ceiling, -2147483648, back.Ceiling) - view.Z
@@ -175,7 +175,7 @@ extend class Renderer
 			if row >= 0 and row < texture.Height
 			{
 				source = row * texture.Width + column
-				if !masked or texture.Mask[source] != 0 { self.Frame.Pixels[y * 320 + x] = colours[light * 256 + int(texture.Pixels[source])]; self.Depth[y * 320 + x] = scale }
+				if !masked or texture.Mask[source] != 0 { self.Frame.Pixels[y * self.Frame.Width + x] = colours[light * 256 + int(texture.Pixels[source])]; self.Depth[y * self.Frame.Width + x] = scale }
 			}
 			frac = Fixed(frac + step)
 		}

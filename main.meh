@@ -72,6 +72,7 @@ fn main()
 		}
 		if e == nil
 		{
+			viewportChanged,viewportError = preview.SyncViewport(canvas); changed = changed or viewportChanged; if viewportError != nil { e = viewportError }
 			platformChanged, platformError = preview.SyncPlatform(app); changed = changed or platformChanged
 			if platformError != nil { eprintln("mehdoom: " + platformError.str()) }
 			if preview.SettingsDirty

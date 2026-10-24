@@ -39,6 +39,15 @@ fn drawHUD(frame:engine.Framebuffer, resources:engine.Resources, gear:engine.Inv
 // Keep the original widget coordinates and crop the centred background.
 fn drawHUDBackground(frame:engine.Framebuffer, patch:engine.Patch)
 {
+	for y = 168; y < 200 and frame.Width > 320; y += 1
+	{
+		row = y - 168; if row >= patch.Height { row = patch.Height - 1 }
+		for x = 0; x < frame.OriginX; x += 1
+		{
+			frame.Pixels[y * frame.Width + x] = patch.Pixels[row * patch.Width]
+			frame.Pixels[y * frame.Width + frame.Width - x - 1] = patch.Pixels[row * patch.Width + patch.Width - 1]
+		}
+	}
 	frame.DrawPatch(patch,(engine.ScreenWidth - patch.Width) / 2 + patch.Left,168 + patch.Top)
 }
 

@@ -43,15 +43,15 @@ extend class Renderer
 		dx = actor.X - view.X; dy = actor.Y - view.Y
 		forward = FixedMul(dx,tables.Cos(view.Angle)) + FixedMul(dy,tables.Sin(view.Angle)); if forward < 4 * FracUnit { ret nil }
 		side = FixedMul(dx,tables.Sin(view.Angle)) - FixedMul(dy,tables.Cos(view.Angle))
-		if absolute(side) > forward * 4 { ret nil }
+		if absolute(side) > forward * (self.Frame.Width / 160 + 2) { ret nil }
 		angle = tables.PointAngle(view.X,view.Y,actor.X,actor.Y)
 		rotation = (Angle(angle - actor.Angle + 9 * (Angle90 / 4)) >> 29) + 1
 		frame,e = self.resources.Sprite(state.Sprite,state.Frame,rotation); if e != nil { ret e }
 		patch,e = self.resources.Patch(frame.Name); if e != nil { ret e }
-		scale = FixedDiv(160 * FracUnit,forward); left = 160 * FracUnit + FixedMul(side,scale) - patch.Left * scale
-		if frame.Flip { left = 160 * FracUnit + FixedMul(side,scale) - (patch.Width - patch.Left) * scale }
+		scale = FixedDiv(160 * FracUnit,forward); left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - patch.Left * scale
+		if frame.Flip { left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - (patch.Width - patch.Left) * scale }
 		top = self.centerY * FracUnit - FixedMul(actor.Z + patch.Top * FracUnit - view.Z,scale)
-		x1 = clamp((left + FracUnit - 1) >> 16,0,320); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,319)
+		x1 = clamp((left + FracUnit - 1) >> 16,0,self.Frame.Width); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,self.Frame.Width - 1)
 		y1 = clamp((top + FracUnit - 1) >> 16,0,200); y2 = clamp((top + patch.Height * scale - 1) >> 16,-1,199)
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
 		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + clamp(scale >> 12,0,47)]
@@ -61,7 +61,7 @@ extend class Renderer
 			px = (x * FracUnit - left) / scale; if frame.Flip { px = patch.Width - 1 - px }; if px < 0 or px >= patch.Width { continue }
 			for y = y1; y <= y2; y += 1
 			{
-				pixel = y * 320 + x; if self.Depth[pixel] >= scale { continue }
+				pixel = y * self.Frame.Width + x; if self.Depth[pixel] >= scale { continue }
 				py = (y * FracUnit - top) / scale; if py < 0 or py >= patch.Height { continue }; source = py * patch.Width + px
 				if patch.Mask[source] == 0 { continue }
 				if (actor.Flags & 0x40000) != 0

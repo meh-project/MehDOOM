@@ -20,8 +20,8 @@ extend class Renderer
 	{
 		// Original fuzz columns omit the top and bottom view rows.
 		if y <= 0 or y >= 199 { ret }
-		neighbour = (y + self.fuzzOffsets[self.fuzz]) * 320 + x
-		self.Frame.Pixels[y * 320 + x] = self.resources.Colormap[6 * 256 + int(self.Frame.Pixels[neighbour])]
+		neighbour = (y + self.fuzzOffsets[self.fuzz]) * self.Frame.Width + x
+		self.Frame.Pixels[y * self.Frame.Width + x] = self.resources.Colormap[6 * 256 + int(self.Frame.Pixels[neighbour])]
 		self.fuzz = (self.fuzz + 1) % 50
 	}
 	fn weaponLight(state:ActorState, invisible:int64) int64
@@ -36,17 +36,17 @@ extend class Renderer
 		if stateIndex == 0 { ret nil }; state = catalog.States[stateIndex]
 		sprite,e = self.resources.Sprite(state.Sprite,state.Frame,1); if e != nil { ret e }
 		patch,e = self.resources.Patch(sprite.Name); if e != nil { ret e }
-		light = self.weaponLight(state,invisible); x -= patch.Left; y -= patch.Top
+		light = self.weaponLight(state,invisible); x += (self.Frame.Width - 320) / 2 - patch.Left; y -= patch.Top
 		// Draw columns in the original order so adjacent fuzz reads agree.
 		for px = 0; px < patch.Width; px += 1
 		{
-			dx = x + px; if dx < 0 or dx >= 320 { continue }; sx = px; if sprite.Flip { sx = patch.Width - 1 - px }
+			dx = x + px; if dx < 0 or dx >= self.Frame.Width { continue }; sx = px; if sprite.Flip { sx = patch.Width - 1 - px }
 			for py = 0; py < patch.Height; py += 1
 			{
 				dy = y + py; if dy < 0 or dy >= 200 { continue }; source = py * patch.Width + sx
 				if patch.Mask[source] == 0 { continue }
 				if light < 0 { self.drawFuzzPixel(dx,dy) }
-				else { self.Frame.Pixels[dy * 320 + dx] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }
+				else { self.Frame.Pixels[dy * self.Frame.Width + dx] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }
 			}
 		}
 		ret nil

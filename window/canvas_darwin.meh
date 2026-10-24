@@ -216,6 +216,14 @@ class Texture
 	id:uint64
 	// UpdatePixels waits for GPU readers before replacing the same RGBA8 storage.
 	fn UpdatePixels(pixels:[]byte) error { ret canvasUpdate(self.handle, self.id, pixels) }
+	// SetPixels reuses storage at the same size and replaces it after a resize.
+	fn SetPixels(width:int64, height:int64, pixels:[]byte) error
+	{
+		if self.id == 0 { ret error("texture is closed") }
+		if self.Width() == width and self.Height() == height { ret self.UpdatePixels(pixels) }
+		id,e = canvasUpload(self.handle,width,height,pixels); if e != nil { ret e }
+		canvasTextureClose(self.handle,self.id); self.id = id; ret nil
+	}
 	fn Width() int64 { w, h = canvasTextureSize(self.handle, self.id); ret w }
 	fn Height() int64 { w, h = canvasTextureSize(self.handle, self.id); ret h }
 	fn FullRegion() SpriteRegion, error { ret self.Region(0, 0, self.Width(), self.Height()) }

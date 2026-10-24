@@ -53,13 +53,20 @@ const ScreenHeight:int64 = 200
 // Framebuffer reuses indexed and RGBA storage across every rendered frame.
 class Framebuffer
 {
+	Width:int64; OriginX:int64
 	Pixels:[]byte
 	RGBA:[]byte
 
 	fn init()
 	{
+		self.Width = ScreenWidth
 		self.Pixels = bytes(ScreenWidth * ScreenHeight)
 		self.RGBA = bytes(ScreenWidth * ScreenHeight * 4)
+	}
+	fn Resize(width:int64) error
+	{
+		if width < 1 or width > 4096 { ret error("framebuffer width must be between 1 and 4096") }
+		if width != self.Width { self.Width = width; self.Pixels = bytes(width * ScreenHeight); self.RGBA = bytes(width * ScreenHeight * 4) }; self.OriginX = 0; ret nil
 	}
 
 	fn Clear(index:byte)
@@ -73,7 +80,7 @@ class Framebuffer
 	{ self.drawPatch(patch,x,y,true) }
 	fn drawPatch(patch:Patch, x:int64, y:int64, flip:bool)
 	{
-		x -= patch.Left; y -= patch.Top
+		x += self.OriginX - patch.Left; y -= patch.Top
 		// Clip before indexing. UI patches are small; transparent posts retain
 		// the underlying framebuffer, including palette index zero.
 		for py = 0; py < patch.Height; py += 1
@@ -81,9 +88,9 @@ class Framebuffer
 			dy = y + py; if dy < 0 or dy >= ScreenHeight { continue }
 			for px = 0; px < patch.Width; px += 1
 			{
-				dx = x + px; if dx < 0 or dx >= ScreenWidth { continue }
+				dx = x + px; if dx < 0 or dx >= self.Width { continue }
 				sx = px; if flip { sx = patch.Width - 1 - px }; source = py * patch.Width + sx
-				if patch.Mask[source] != 0 { self.Pixels[dy * ScreenWidth + dx] = patch.Pixels[source] }
+				if patch.Mask[source] != 0 { self.Pixels[dy * self.Width + dx] = patch.Pixels[source] }
 			}
 		}
 	}
@@ -112,7 +119,8 @@ class Framebuffer
 			{
 				sx = (x * 2 + 1) * patch.Width / (width * 2)
 				source = sy * patch.Width + sx
-				if patch.Mask[source] != 0 { self.Pixels[(top + y) * ScreenWidth + left + x] = patch.Pixels[source] }
+				dx = self.OriginX + left + x
+				if dx >= 0 and dx < self.Width and patch.Mask[source] != 0 { self.Pixels[(top + y) * self.Width + dx] = patch.Pixels[source] }
 			}
 		}
 	}

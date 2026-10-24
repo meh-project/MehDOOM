@@ -49,7 +49,7 @@ class Menu
 	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = "" }
 	fn count() int64
 	{
-		if self.Screen == MenuSettings { ret 11 }
+		if self.Screen == MenuSettings { ret 12 }
 		if self.Screen == MenuEpisode { ret self.Episodes }
 		if self.Screen == MenuSkill { ret 5 }
 		if self.Screen == MenuSave or self.Screen == MenuLoad { ret 7 }
@@ -189,7 +189,7 @@ class Menu
 		}
 		if self.Screen == MenuSettings
 		{
-			if self.Selected == 10 { self.Open(); ret ActionNone }
+			if self.Selected == 11 { self.Open(); ret ActionNone }
 			if self.Selected == 0 { self.Config.FreeLook = !self.Config.FreeLook }
 			if self.Selected == 1 { self.Config.InvertMouse = !self.Config.InvertMouse }
 			if self.Selected == 2
@@ -203,6 +203,7 @@ class Menu
 			if self.Selected == 7 { value = self.Config.MusicVolume + direction; if value < 0 { value = 0 }; if value > 10 { value = 10 }; self.Config.MusicVolume = value }
 			if self.Selected == 8 { self.Config.ShowMessages = !self.Config.ShowMessages }
 			if self.Selected == 9 { self.Config.Gamma = (self.Config.Gamma + direction + 5) % 5 }
+			if self.Selected == 10 { self.Config.Widescreen = !self.Config.Widescreen }
 			ret ActionSetting
 		}
 		row = self.Selected
@@ -218,11 +219,12 @@ class Menu
 	}
 	fn Draw(background:engine.Framebuffer, resources:engine.Resources) error
 	{
+		e = self.Frame.Resize(background.Width); if e != nil { ret e }; self.Frame.OriginX = (background.Width - 320) / 2
 		if self.Screen == MenuHelp
 		{
 			if len(self.HelpPages) == 0 { ret error("help screen has no page") }; patch,e = resources.Patch(self.HelpPages[self.HelpPage]); if e != nil { ret e }; self.Frame.Clear(0); self.Frame.FitPatch(patch); ret nil
 		}
-		for i = 0; i < 64000; i += 1
+		for i = 0; i < len(background.Pixels); i += 1
 		{
 			pixel = background.Pixels[i]
 			shade:int64 = 0; if self.HasGame { shade = 8 }; if self.Screen != MenuMain { shade = 16 }
@@ -245,8 +247,8 @@ class Menu
 		if self.Screen == MenuSettings
 		{
 			patch, e = resources.Patch("M_OPTTTL"); if e != nil { ret e }; self.Frame.DrawPatch(patch, 160 - patch.Width / 2, 10)
-			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "MESSAGES", "GAMMA", "BACK"]
-			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10",toggleText(self.Config.ShowMessages),self.Config.Gamma.str() + "/4", ""]
+			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "MESSAGES", "GAMMA", "WIDESCREEN", "BACK"]
+			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10",toggleText(self.Config.ShowMessages),self.Config.Gamma.str() + "/4",toggleText(self.Config.Widescreen), ""]
 			for i = 0; i < 8; i += 1
 			{
 				row = i + self.Scroll
@@ -301,7 +303,7 @@ fn DrawText(frame:engine.Framebuffer, resources:engine.Resources, text:string, x
 		code = int(text[i]); if code == 32 { x += 4; continue }
 		if code < 33 or code > 95 { ret error("menu: unsupported font character") }
 		patch, e = resources.Patch("STCFN0" + code.str()); if e != nil { ret e }
-		if x + patch.Width > 320 { break }; frame.DrawPatch(patch, x, y); x += patch.Width
+		if x + patch.Width > frame.Width - frame.OriginX { break }; frame.DrawPatch(patch, x, y); x += patch.Width
 	}
 	ret nil
 }

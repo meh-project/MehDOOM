@@ -40,6 +40,9 @@ class Preview
 	paused:bool; quickSlot:int64
 	displayPalettes:[]byte; displayGamma:int64
 	hudNotice:string; hudNoticeTicks:int64
+	viewportWidth:int64; classicCanvas:engine.Framebuffer
+	viewLeft:float64; viewTop:float64; viewWidth:float64; viewHeight:float64
+	sceneWidth:float64; sceneHeight:float64
 
 	fn init(level:engine.Map, resources:engine.Resources, game:engine.Game) error
 	{
@@ -54,6 +57,7 @@ class Preview
 		self.Sounds = new([]engine.SoundEvent)
 		self.wipeRandom = new engine.Random; self.presentedFrame = new engine.Framebuffer
 		self.quickSlot = -1
+		self.viewportWidth = 320; self.classicCanvas = new engine.Framebuffer
 		self.displayGamma = -1
 		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
 		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
@@ -96,7 +100,7 @@ class Preview
 		consumed,shortcutChanged,shortcutError = self.shortcut(event); if consumed { ret shortcutChanged,shortcutError }
 		if self.Menu.Screen != MenuClosed
 		{
-			action, changed = self.Menu.Handle(event)
+			action, changed = self.Menu.Handle(self.menuEvent(event))
 			if !changed { ret false, nil }; self.menuSound("PSTOP"); ret self.menuAction(action)
 		}
 		if event.Kind == window.KeyDown and event.Code == 53 and !event.Repeat
@@ -140,7 +144,7 @@ class Preview
 		if self.automap.Active and self.mapControls.Handle(self.automap,event) { ret self.redraw() }
 		if event.Kind == window.MouseDown and event.Code == 0 and !self.captured
 		{
-			if event.X < 0.0 or event.X >= 1.0 or event.Y < 0.0 or event.Y >= 0.75 { ret false, nil }
+			if !self.insideView(event.X,event.Y) { ret false,nil }
 			self.clearInput(); self.captured = true; self.captureRequested = true
 			// Recapture is a UI action, never a firing input.
 			ret self.redraw()
@@ -317,6 +321,7 @@ class Preview
 				e = self.world.DrawWeapon(self.session.Catalog,self.session.WeaponState,y,x,gear.Invisible); if e != nil { ret false,e }
 				e = self.world.DrawWeapon(self.session.Catalog,self.session.FlashState,y,x,gear.Invisible); if e != nil { ret false,e }
 			}
+			base.OriginX = (base.Width - 320) / 2
 			if self.automap.Active
 			{
 				self.automap.Draw(base,self.session.Player.Camera(),gear.Map)
@@ -324,7 +329,7 @@ class Preview
 				for i = 0; i < len(self.automap.Marks); i += 1
 				{
 					mark = self.automap.Marks[i]; x,y = self.automap.Point(mark.X,mark.Y)
-					if x >= 0 and x < 310 and y >= 0 and y < 150 { e = DrawText(base,self.resources,i.str(),x + 3,y); if e != nil { ret false,e } }
+					if x >= 0 and x < base.Width - 10 and y >= 0 and y < 150 { e = DrawText(base,self.resources,i.str(),x + 3 - base.OriginX,y); if e != nil { ret false,e } }
 				}
 			}
 			e = drawHUD(base,self.resources,self.session.Gear,self.session.Face); if e != nil { ret false,e }
@@ -336,6 +341,7 @@ class Preview
 				else { e = DrawText(base,self.resources,"PAUSED",130,4); if e != nil { ret false,e } }
 			}
 		}
+		base = self.composeClassic(base)
 		if self.Menu.Screen != MenuClosed
 		{
 			e = self.Menu.Draw(base, self.resources); if e != nil { ret false, e }; self.Frame = self.Menu.Frame
@@ -375,7 +381,7 @@ class Preview
 
 	fn Draw(canvas:window.Canvas, texture:window.Texture) error
 	{
-		e = self.preparePresentation(); if e != nil { ret e }
+		changed,e = self.SyncViewport(canvas); if e != nil { ret e }; e = self.preparePresentation(); if e != nil { ret e }
 		if self.displayGamma != self.Settings.Gamma
 		{
 			palettes,e = engine.GammaPalette(self.resources.Palettes,self.Settings.Gamma); if e != nil { ret e }; self.displayPalettes = palettes; self.displayGamma = self.Settings.Gamma
@@ -383,9 +389,9 @@ class Preview
 		palette = self.gamePalette()
 		if palette >= len(self.resources.Palettes) / 768 { palette = 0 }
 		e = self.Frame.Convert(self.displayPalettes, palette)
-		if e == nil { e = texture.UpdatePixels(self.Frame.RGBA) }
+		if e == nil { e = texture.SetPixels(self.Frame.Width,200,self.Frame.RGBA) }
 		if e == nil { e = canvas.Begin(window.RGBA(0.0, 0.0, 0.0, 1.0)) }
-		if e == nil { e = canvas.DrawImageSampled(texture, 0.0, 0.0, 1.0, 0.75, window.NearestSampling) }
+		if e == nil { e = canvas.DrawImageSampled(texture,self.viewLeft,self.viewTop,self.viewWidth,self.viewHeight,window.NearestSampling) }
 		if e == nil { e = canvas.Present() }
 		if e == nil { self.presented += 1; self.rememberPresentation() }; ret e
 	}

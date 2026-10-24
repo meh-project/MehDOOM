@@ -1,0 +1,90 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc binary
+@inc os
+@inc image
+@inc canvaspng
+@impl objc windowOpen "window/window.m"
+
+fn testWideProjection(t:test.Tester)
+{
+	classic = new engine.Projection; wide = new engine.Projection
+	for width = [426,560,854,2560]
+	{
+		wide.SetWidth(width); offset = (width - 320) / 2
+		t.expect(wide.ClipAngle > classic.ClipAngle and len(wide.XToAngle) == width + 1,"wider projection expands horizontal field of view")
+		for x = 0; x <= 320; x += 1 { if classic.XToAngle[x] != wide.XToAngle[x + offset] { t.fail("widescreen changed the original central viewing rays"); ret } }
+		for y = 0; y < 200; y += 1 { if classic.YSlope[y] != wide.YSlope[y] { t.fail("widescreen changed the vertical field of view"); ret } }
+		t.expect(true,"wider projection leaves the vertical field of view unchanged")
+	}
+	t.expect(app.WideWidth(1920,1080) == 426 and app.WideWidth(2560,1080) == 568 and app.WideWidth(1280,1024) == 320,"viewport width follows display aspect with even pixel columns")
+}
+
+fn testWideRendering(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; view = engine.PlayerStartCamera(level)
+	e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }; original = binary.Clone(renderer.Frame.Pixels)
+	for width = [426,568,854,320]
+	{
+		e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }; frame = renderer.Frame
+		for turn = 0; turn < 8; turn += 1 { view.Angle = turn * engine.Angle90 / 2; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret } }
+		view.Angle = engine.PlayerStartCamera(level).Angle; e = renderer.Render(view)
+		t.expect(e == nil and len(frame.Pixels) == width * 200 and len(renderer.Depth) == width * 200 and frame == renderer.Frame,"world, masked walls and planes render across the resized viewport")
+	}
+	t.expect(binary.Equal(original,renderer.Frame.Pixels),"returning to classic proportions restores the original image")
+	t.expect(renderer.SetWidth(319) != nil and renderer.SetWidth(427) != nil and renderer.Frame.Width == 320,"invalid renderer dimensions leave the active viewport intact")
+}
+
+fn testWideNativePresentation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; preview.Menu.HasGame = true; preview.Menu.Open(); preview.Settings.Widescreen = true
+	application,e = new Application("MehDOOM widescreen checks",960,540,false); if e != nil { t.fail(e.str()); ret }
+	canvas,e = application.Canvas(); if e != nil { t.fail(e.str()); application.Close(); ret }
+	texture,e = canvas.UploadPixels(320,200,preview.Frame.RGBA); if e != nil { t.fail(e.str()); application.Close(); ret }
+	e = preview.Draw(canvas,texture); if e != nil { t.fail(e.str()); texture.Close(); application.Close(); ret }
+	t.expect(preview.Frame.Width == 426 and texture.Width() == 426 and preview.Menu.Frame.OriginX == 53,"widescreen expands the GPU image and centres proportioned menu artwork")
+	t.expect(preview.viewLeft == 0.0 and preview.viewTop == 0.0 and preview.viewWidth == preview.sceneWidth and preview.viewHeight == preview.sceneHeight,"widescreen uses the full available display area")
+	event = new Event; event.Kind = MouseMoved; event.X = preview.viewLeft + float64(53 + 105) / 426.0 * preview.viewWidth; event.Y = preview.viewTop + 82.0 / 200.0 * preview.viewHeight
+	changed,e = preview.Handle(event); t.expect(e == nil and preview.Menu.Selected == 1,"mouse selection follows the centred menu after widescreen resizing")
+	preview.Settings.Widescreen = false; e = preview.Draw(canvas,texture)
+	t.expect(e == nil and preview.Frame.Width == 320 and texture.Width() == 320,"disabling widescreen restores classic rendering and replaces the GPU storage safely")
+	texture.Close(); application.Close()
+}
+
+fn testWideTransitionsAndMap(t:test.Tester)
+{
+	first = new engine.Framebuffer; second = new engine.Framebuffer; _ = first.Resize(426); _ = second.Resize(426); first.Clear(10); second.Clear(20)
+	melt = new engine.Melt(first,second,new engine.Random); for i = 0; i < 100 and !melt.Done; i += 1 { melt.Advance(1) }
+	t.expect(melt.Done and melt.Frame.Width == 426 and binary.Equal(melt.Frame.Pixels,second.Pixels),"screen melts cover every widescreen column")
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; map = new engine.Automap(level,new engine.Tables); map.Draw(first,engine.PlayerStartCamera(level),true); x,y = map.Point(map.X,map.Y)
+	t.expect(x == 213 and first.Pixels[84 * 426 + 213] == 96,"automap uses the full viewport and retains its centred crosshair")
+}
+
+fn testWideIWADRendering(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for wide campaign scenes"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E1M1","E2M1","E3M1","E4M1"]; if game.Commercial { names = ["MAP01","MAP12","MAP21","MAP30"] }
+	for name = names
+	{
+		level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); r,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }
+		for width = [426,568]
+		{
+			e = r.SetWidth(width); if e != nil { t.fail(e.str()); ret }
+			for angle = 0; angle < 8; angle += 1 { view = s.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = r.RenderActors(view,s.Actors,s.Catalog); if e != nil { t.fail(e.str()); ret } }
+			e = r.DrawWeapon(s.Catalog,s.WeaponState,s.WeaponY >> 16,1,0); if e != nil { t.fail(e.str()); ret }
+			r.Frame.OriginX = (width - 320) / 2; e = app.drawHUD(r.Frame,resources,s.Gear,s.Face); if e != nil { t.fail(e.str()); ret }
+		}
+		t.expect(true,name + " renders wider world geometry, sprites and the proportioned status bar")
+		directory,dump = os.Getenv("MEHDOOM_WIDE_DUMP"); if dump and name == names[0]
+		{
+			e = r.Frame.Convert(resources.Palettes,0); if e != nil { t.fail(e.str()); ret }; img,e = image.New(r.Frame.Width,200); if e != nil { t.fail(e.str()); ret }; pixels = img.Pixels(); for i = 0; i < len(pixels); i += 1 { pixels[i] = r.Frame.RGBA[i] }
+			data,e = canvaspng.Encode(img); if e != nil { t.fail(e.str()); ret }; file,e = os.Create(os.PathJoin(directory,name + "-wide.png"),0o600); if e != nil { t.fail(e.str()); ret }; count,e = file.write(data); closeError = file.close(); if e != nil or closeError != nil or count != len(data) { t.fail("could not write wide scene preview"); ret }
+		}
+	}
+}

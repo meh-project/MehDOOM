@@ -225,7 +225,10 @@ Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
 8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
 
 Options provides free look, invert mouse, sensitivity, always run, fullscreen,
-FPS display, sound volume and music volume (0 mutes). With always run enabled, Shift walks.
+FPS display, sound volume and music volume (0 mutes). Widescreen expands the
+horizontal field of view to fill a wide window or fullscreen display while keeping
+the vertical view, weapon, HUD and menus proportioned. Classic 4:3 is the default.
+With always run enabled, Shift walks.
 Use Up/Down to select,
 Left/Right or Enter to change a setting, and Escape to return; mouse selection
 also works. FPS counts presented frames, so it falls while the view is idle.
@@ -313,6 +316,7 @@ mehc test finale_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
 mehc test settings_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test widescreen_test.meh
 mehc test save_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test save_menu_test.meh
 mehc test sound_test.meh
@@ -355,6 +359,7 @@ bash tools/check-radius-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
 MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
+MEHDOOM_BENCH_WIDTH=568 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
 ```
 
 The reference check requires the pinned Chocolate Doom source at

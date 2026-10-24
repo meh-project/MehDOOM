@@ -11,12 +11,12 @@ class Visplane
 	Height:int64; Name:string; Light:int64
 	MinX:int64; MaxX:int64
 	Top:[]int64; Bottom:[]int64
-	fn init() { self.Top = integers(322, 255); self.Bottom = integers(322, 0) }
+	fn init(width:int64) { self.Top = integers(width + 2,255); self.Bottom = integers(width + 2,0) }
 	fn Reset(height:int64, name:string, light:int64)
 	{
 		self.Height = height; self.Name = name; self.Light = light
-		self.MinX = 320; self.MaxX = -1
-		for x = 0; x < 322; x += 1 { self.Top[x] = 255; self.Bottom[x] = 0 }
+		self.MinX = len(self.Top) - 2; self.MaxX = -1
+		for x = 0; x < len(self.Top); x += 1 { self.Top[x] = 255; self.Bottom[x] = 0 }
 	}
 }
 
@@ -25,9 +25,9 @@ class MaskedWall
 	Texture:WallTexture
 	Start:int64; Stop:int64; Scale:int64; Step:int64; Mid:int64; Light:int64
 	Columns:[]int64; Top:[]int64; Bottom:[]int64
-	fn init()
+	fn init(width:int64)
 	{
-		self.Columns = integers(320, 0); self.Top = integers(320, -1); self.Bottom = integers(320, 200)
+		self.Columns = integers(width,0); self.Top = integers(width,-1); self.Bottom = integers(width,200)
 	}
 }
 
@@ -79,9 +79,19 @@ class Renderer
 		ret nil
 	}
 
+	// SetWidth expands horizontal coverage without changing the vertical scale.
+	fn SetWidth(width:int64) error
+	{
+		if width < 320 or width > 2560 or (width & 1) != 0 { ret error("render width must be an even number between 320 and 2560") }
+		if width == self.Frame.Width { ret nil }; e = self.Frame.Resize(width); if e != nil { ret e }
+		self.Depth = integers(width * 200,0); self.Projection.SetWidth(width)
+		self.ceilingClip = integers(width,-1); self.floorClip = integers(width,200); self.solid = bytes(width)
+		self.planes = new([]Visplane); self.masked = new([]MaskedWall); ret nil
+	}
 	// Render replaces the reusable indexed frame from a fixed-point viewpoint.
 	fn Render(view:Camera) error
 	{
+		self.Frame.OriginX = 0
 		e = self.refreshSides(); if e != nil { ret e }
 		self.view = view; self.view.Angle = Angle(view.Angle)
 		centre = 100 + (clamp(view.Pitch, -50 * FracUnit, 50 * FracUnit) >> 16)
@@ -91,9 +101,9 @@ class Renderer
 			for y = 0; y < 200; y += 1 { self.Projection.YSlope[y] = FixedDiv(160 * FracUnit, absolute((y - centre) * FracUnit + FracUnit / 2)) }
 		}
 		self.Frame.Clear(0); self.planeCount = 0; self.maskedCount = 0
-		for pixel = 0; pixel < 64000; pixel += 1 { self.Depth[pixel] = 0 }
+		for pixel = 0; pixel < len(self.Depth); pixel += 1 { self.Depth[pixel] = 0 }
 		self.VisitedSubsectors = 0; self.DrawnRanges = 0
-		for x = 0; x < 320; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = 200; self.solid[x] = 0 }
+		for x = 0; x < self.Frame.Width; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = 200; self.solid[x] = 0 }
 		for y = 0; y < 200; y += 1 { self.cachedHeight[y] = -1 }
 		self.baseXScale = FixedDiv(self.Projection.Tables.Cos(view.Angle - Angle90), 160 * FracUnit)
 		self.baseYScale = -FixedDiv(self.Projection.Tables.Sin(view.Angle - Angle90), 160 * FracUnit)

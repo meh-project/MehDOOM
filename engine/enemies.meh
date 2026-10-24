@@ -81,7 +81,11 @@ extend class Session
 		}
 		if action == "A_FaceTarget" { self.faceTarget(actor); ret }
 		if action == "A_Pain" { self.actorSound(actor,kind.PainSound); ret }
-		if action == "A_Scream" { self.actorSound(actor,kind.DeathSound); ret }
+		if action == "A_Scream"
+		{
+			if kind.DeathSound != "" and (kind.Name == "MT_CYBORG" or kind.Name == "MT_SPIDER") { self.sound(kind.DeathSound,0,0,0) }
+			else { self.actorSound(actor,kind.DeathSound) }; ret
+		}
 		if action == "A_PlayerScream" { self.actorSound(actor,self.playerDeathSound(actor.Health)); ret }
 		if action == "A_XScream" { self.actorSound(actor,"SLOP"); ret }
 		if action == "A_Fall" { actor.Flags = actor.Flags & ~2; ret }
@@ -101,7 +105,8 @@ extend class Session
 		}
 		if action == "A_CPosRefire" or action == "A_SpidRefire"
 		{
-			self.faceTarget(actor); if self.random.Play() < 40 { ret }; if !self.seesTarget(actor) { self.setActorState(actor,kind.See) }; ret
+			self.faceTarget(actor); threshold:int64 = 40; if action == "A_SpidRefire" { threshold = 10 }
+			if self.random.Play() < threshold { ret }; if !self.seesTarget(actor) { self.setActorState(actor,kind.See) }; ret
 		}
 		if action == "A_SargAttack" { self.faceTarget(actor); if self.meleeRange(actor) { self.hurtTarget(actor,4 * (self.random.Play() % 10 + 1)) }; ret }
 		if action == "A_TroopAttack" or action == "A_HeadAttack" or action == "A_BruisAttack"

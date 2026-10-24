@@ -157,6 +157,10 @@ Monster missile decisions, forced retaliation, ambush wake-up and player-search
 cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
 cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
 each monster's search cursor, with migration of older saves.
+Chaingunner and spider-family refire checks retain separate random-byte thresholds
+of 40 and 10. Boss death screams use full-volume global origins. Refire decisions,
+pain/death sounds, random variants and player death cries match 4,096 C action
+cases across all 137 actor types, including dead/hidden targets and shadow facing.
 Flying monsters adjust height in four-unit steps when approaching a passage.
 Monster door use follows touched-line order, respects secret and locked doors,
 and reopens closing doors without closing waiting ones. Walking responses and
@@ -441,6 +445,7 @@ bash tools/check-pickup-reference.sh
 bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
 bash tools/check-monster-reference.sh
+bash tools/check-monster-actions-reference.sh
 bash tools/check-vile-reference.sh
 bash tools/check-monster-spawn-reference.sh
 bash tools/check-sound-channels-reference.sh

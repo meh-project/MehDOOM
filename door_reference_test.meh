@@ -1,0 +1,66 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn testDoorReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_PLATFORM_REFERENCE"); if !ok { t.skip("run bash tools/check-door-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 10400 { t.fail("incomplete door reference samples"); ret }
+	for type = 0; type < 8; type += 1
+	{
+		level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.Gear.Health = 0
+		closing = type == 2 or type == 3 or type == 7; world = level.Sectors[0]; world.Ceiling = 0; if closing { world.Ceiling = 128 * engine.FracUnit }; level.Sectors[0] = world
+		a = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],64 * engine.FracUnit,64 * engine.FracUnit,0); a.Height = 56 * engine.FracUnit
+		door = new engine.Door; door.Sector = 0; door.Kind = type; if type >= 5 { door.Kind = type - 5 }
+		door.Speed = 2 * engine.FracUnit; if type >= 5 { door.Speed = 8 * engine.FracUnit }; door.Top = 124 * engine.FracUnit; if type == 3 { door.Top = 128 * engine.FracUnit }
+		door.Direction = 1; if closing { door.Direction = -1 }; if type == 4 { door.Direction = 2; door.Timer = 3 }; append(s.doors,door); s.sectorDoor[0] = 1
+		for tick = 0; tick < 1300; tick += 1
+		{
+			a.Flags = 0; if (tick / 41 + type) % 3 != 0 { a.Flags = 4 }; _ = s.tickDoor(0); removed:int64 = 0; if s.doors[0] == nil { removed = 1 }
+			soundCode:int64 = 0; for sound = s.TakeSounds()
+			{
+				code:int64 = 0; if sound.Name == "DOROPN" { code = 1 }; if sound.Name == "DORCLS" { code = 2 }; if sound.Name == "BDOPN" { code = 3 }; if sound.Name == "BDCLS" { code = 4 }
+				if code == 0 { t.fail("unexpected door sound " + sound.Name); ret }; soundCode = soundCode * 10 + code
+			}
+			actual = [type,tick,level.Sectors[0].Ceiling,a.Z,door.Direction,door.Timer,door.Kind,removed,soundCode]; parts = strings.Split(rows[type * 1300 + tick]," ")
+			for i = 0; i < len(actual); i += 1 { expected,_ = parseInt(parts[i]); if actual[i] != expected { t.fail(format("door type {} tick {} part {}: expected {}, got {}",type,tick,i,expected,actual[i])); ret } }
+		}
+	}
+	t.expect(true,"10400 pinned C door ticks match clipping, blocking, waits, reversals, removal and sound events")
+}
+
+fn testDoorCorpseAndDrop(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; world = level.Sectors[1]; world.Ceiling = 24 * engine.FracUnit; level.Sectors[1] = world
+	s = new engine.Session(level,new engine.Tables); corpse = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,32 * engine.FracUnit,0); corpse.Health = 0; corpse.Height = 14 * engine.FracUnit
+	drop = s.spawnActor(s.Catalog.Numbers[2007] - 1,128 * engine.FracUnit,96 * engine.FracUnit,0); drop.Flags = drop.Flags | 0x20000
+	_ = s.startDoor(1,2,2 * engine.FracUnit); for i = 0; i < 20; i += 1 { _ = s.tickDoor(0) }
+	t.expect(corpse.Height == 0 and corpse.Radius == 0 and corpse.State == s.Catalog.StateNames["S_GIBS"] and (corpse.Flags & 2) == 0,"closing doors flatten corpses through the shared sector clipping path")
+	t.expect(drop.Removed and s.doors[0] == nil and level.Sectors[1].Ceiling == 0,"closing doors remove crushed drops and finish at the floor")
+}
+
+fn testBlockedDoorSave(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; world = level.Sectors[1]; world.Ceiling = 80 * engine.FracUnit; level.Sectors[1] = world
+	s = new engine.Session(level,new engine.Tables); barrel = s.spawnActor(s.Catalog.TypeNames["MT_BARREL"],128 * engine.FracUnit,32 * engine.FracUnit,0)
+	_ = s.startDoor(1,0,8 * engine.FracUnit); s.doors[0].Direction = -1; _ = s.TakeSounds()
+	for i = 0; i < 3; i += 1 { _ = s.Tick(new engine.TicInput) }
+	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }; reversed = false
+	for i = 0; i < 100; i += 1
+	{
+		_ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput)
+		left,e = s.SaveGame("fixture",false,map); right,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+		if e != nil or !binary.Equal(left,right) { t.fail("blocked door movement diverged after loading"); ret }
+		first = s.TakeSounds(); second = loaded.Session.TakeSounds(); if len(first) != len(second) { t.fail("door sounds diverged after loading"); ret }
+		for j = 0; j < len(first); j += 1
+		{
+			if first[j].Name != second[j].Name or first[j].Source != second[j].Source { t.fail("door sound order diverged after loading"); ret }
+			if first[j].Name == "DOROPN" { reversed = true }
+		}
+	}
+	t.expect(reversed and barrel.Health == 20,"a blocked fast door reverses with the original sound and continues identically after save/load without harming its obstruction")
+}

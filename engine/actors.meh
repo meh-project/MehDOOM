@@ -136,26 +136,3 @@ extend class Session
 		self.removeActor(actor)
 	}
 }
-
-extend class Session
-{
-	// Only actors touching the changed sector participate in obstruction checks.
-	// Unrelated closed spaces elsewhere in the map must not stall a mover.
-	fn sectorActorsFit(sector:int64) bool
-	{
-		for actor = self.Actors
-		{
-			if actor.Removed or actor.Health <= 0 or (actor.Flags & 4) == 0 { continue }
-			touches = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)) == sector
-			if !touches
-			{
-				self.collision.radius = actor.Radius
-				for index = self.sectorLines[sector] { if self.collision.crossesBox(index,actor.X,actor.Y) { touches = true; break } }
-			}
-			if !touches { continue }
-			check = self.collision.CheckBody(actor.X,actor.Y,actor.Z,actor.Radius,actor.Height,-2)
-			if check.Ceiling - check.Floor < actor.Height { ret false }
-		}
-		ret true
-	}
-}

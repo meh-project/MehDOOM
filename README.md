@@ -142,6 +142,10 @@ remaining movement, and original projectile-specific trigger exceptions apply.
 Sector crushing visits the original padded block bounds in column-first order,
 following live actor links after damage, removals and re-linking. Its traversal
 matches 8,192 pinned C cases; crushing random order and save continuation are checked.
+Doors use the same plane movement and sector clipping as crushers and lifts.
+Normal, fast and timed doors match 10,400 pinned C ticks for heights, obstruction
+reversals, waits, thinker removal and sounds; closing doors flatten corpses and
+remove crushed drops without damaging living obstructions.
 Actors, the player body and sector effects share one ordered thinker schedule.
 Runtime additions receive their same-tick turn and removals are deferred as in
 the original; 120 callback/removal permutations match the pinned C scheduler.
@@ -343,6 +347,7 @@ bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-platform-reference.sh
 bash tools/check-ceiling-reference.sh
+bash tools/check-door-reference.sh
 bash tools/check-light-reference.sh
 bash tools/check-melt-reference.sh
 bash tools/check-damage-reference.sh

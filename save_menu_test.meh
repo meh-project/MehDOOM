@@ -51,15 +51,18 @@ fn testIWADSaveMenu(t:test.Tester)
 	level,e = engine.LoadMap(wad,name); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
 	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
-	changed,e = preview.menuAction(app.ActionNewGame); preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
+	changed,e = preview.menuAction(app.ActionNewGame); preview.AudioReset = false; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
 	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
 	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")
+	t.expect(!preview.AudioReset,"opening save slots leaves existing sound effects running")
 	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	e = enterSaveName(preview,[14,18,46,18]); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"saving resumes gameplay")
+	t.expect(!preview.AudioReset,"successful saving does not reset effects in the unchanged world")
 	preview.session.Gear.Ammo[1] = 0; preview.session.Player.X += 10 * engine.FracUnit; preview.lastHUDMessage = "STALE"; preview.recallTicks = 100
 	changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(preview.session.Gear.Weapons[3] == 1 and preview.session.Gear.Ammo[1] == 19 and preview.automap.Active and len(preview.automap.Marks) == 1,"F3 loading restores inventory, automap and marks")
+	t.expect(preview.AudioReset,"loading requests an audio reset for the replaced world")
 	t.expect(preview.lastHUDMessage != "STALE" and preview.recallTicks == 0,"loading resets message history and removes a recalled message from the replaced world")
 	fresh,e = new app.Preview(level,resources,game); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; fresh.Store = preview.Store
 	changed,e = fresh.Handle(saveKey(99)); changed,e = fresh.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }

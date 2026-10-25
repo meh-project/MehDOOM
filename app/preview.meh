@@ -104,14 +104,14 @@ class Preview
 		if self.quitting
 		{
 			if event.Kind == window.Frame { ret self.frame(event) }
-			if event.Kind == window.WindowClosed { self.releaseInput() }; ret false,nil
+			if event.Kind == window.WindowClosed { self.releaseInput(); self.AudioReset = true }; ret false,nil
 		}
 		if event.Kind == window.Activation
 		{
-			self.active = event.Code != 0; self.releaseInput()
+			self.active = event.Code != 0; self.releaseInput(); self.AudioReset = true
 			if self.active { ret self.redraw() }; ret false, nil
 		}
-		if event.Kind == window.WindowClosed { self.releaseInput(); ret false, nil }
+		if event.Kind == window.WindowClosed { self.releaseInput(); self.AudioReset = true; ret false, nil }
 		if event.Kind == window.Frame { ret self.frame(event) }
 		if !self.active { ret false, nil }
 		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.intermission == nil and self.finale == nil
@@ -200,7 +200,7 @@ class Preview
 			if event.Delta > 0.0 { self.quitRemaining -= event.Delta; if self.quitRemaining <= 0.0 { self.QuitRequested = true } }
 			ret self.QuitRequested,nil
 		}
-		if event.Delta <= 0.0 { self.releaseInput(); ret false, nil }
+		if event.Delta <= 0.0 { self.releaseInput(); self.AudioReset = true; ret false, nil }
 		if !self.active { self.clock.Reset(); ret false, nil }
 		if self.wipe != nil
 		{
@@ -261,13 +261,13 @@ class Preview
 		if action == ActionQuickSave or action == ActionQuickLoad { ret self.quickAction(action) }
 		if action == ActionEndGame
 		{
-			self.wipe = nil; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.releaseInput(); ret self.redraw()
+			self.wipe = nil; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.releaseInput(); self.AudioReset = true; ret self.redraw()
 		}
 		if action == ActionQuit
 		{
 			if !self.quitting
 			{
-				self.releaseInput(); self.quitting = true; self.quitRemaining = QuitDelaySeconds
+				self.releaseInput(); self.AudioReset = true; self.quitting = true; self.quitRemaining = QuitDelaySeconds
 				self.menuSound(engine.QuitSound(self.game,self.session.GameTic))
 			}; ret true,nil
 		}
@@ -326,7 +326,7 @@ class Preview
 		name, e = engine.NextMap(self.game, self.current, self.session.Exit == 2)
 		if e != nil { ret false, e }
 		self.session.FinishLevel()
-		self.releaseInput(); self.automap.Active = false
+		self.releaseInput(); self.AudioReset = true; self.automap.Active = false
 		if !self.game.Commercial and name == ""
 		{
 			self.finale = new Finale(engine.FinaleFor(self.game,self.current,name),self.session.Catalog); self.finale.bunnyStage = self.bunnyStage; self.pendingLevel = name; ret self.redraw()
@@ -363,7 +363,7 @@ class Preview
 		self.captured = self.Menu.Screen == MenuClosed and !self.paused; self.captureRequested = self.captured
 		ret self.redraw()
 	}
-	fn releaseInput() { self.captured = false; self.captureRequested = false; self.AudioReset = true; self.clearInput() }
+	fn releaseInput() { self.captured = false; self.captureRequested = false; self.clearInput() }
 
 	fn redraw() bool, error
 	{

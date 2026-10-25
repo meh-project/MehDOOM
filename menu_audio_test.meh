@@ -1,0 +1,39 @@
+@dot window
+@testinc app
+@testinc engine
+@testinc audio
+@inc testsupport
+@inc test
+@impl objc windowOpen "window/window.m"
+@impl objc NativeAudioChecks "tests/audio.m"
+extern fn NativeVoiceTicket(slot:int64) uint64
+
+fn applyMenuAudio(preview:app.Preview, output:audio.Output) error
+{
+	if preview.AudioReset { output.Stop(); preview.AudioReset = false }
+	e = output.Play(preview.TakeAudioEvents(),preview.Listener(),8); if e != nil { ret e }
+	ret output.Update(preview.AudioActors(),preview.Listener(),8)
+}
+
+fn testMenuEffectsContinue(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
+	buffer,e = audio.doomAudioLoad(bytes(44100 * 2)); if e != nil { output.Close(); t.fail(e.str()); ret }
+	for name = ["PISTOL","SWTCHN","SWTCHX","PSTOP","STNMOV"] { output.buffers[name] = buffer }
+	for keys = [[53,53],[122,36],[118,53],[120,53],[99,53],[97,53],[101,53],[109,45],[98,45],[35,35]]
+	{
+		preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { output.Close(); t.fail(e.str()); ret }; preview.AudioReset = false; output.Stop()
+		effect = new engine.SoundEvent; effect.Name = "PISTOL"; effect.Origin = 9999; e = output.Play([effect],preview.Listener(),8); if e != nil { output.Close(); t.fail(e.str()); ret }; ticket = NativeVoiceTicket(0)
+		if ticket == 0 { output.Close(); t.fail("missing initial native voice"); ret }
+		for code = keys
+		{
+			key = new Event; key.Kind = KeyDown; key.Code = uint64(code); changed,e = preview.Handle(key); if e == nil { e = applyMenuAudio(preview,output) }; _ = changed
+			if e != nil { output.Close(); t.fail(e.str()); ret }
+			if !audio.doomAudioVoicePlaying(0) or NativeVoiceTicket(0) != ticket or output.channels.Voices[0] == nil or output.channels.Voices[0].Origin != 9999 { output.Close(); t.fail("menu/pause interrupted the existing native voice for key " + code.str()); ret }
+		}
+		activation = new Event; activation.Kind = Activation; activation.Code = 0; changed,e = preview.Handle(activation); if e == nil { e = applyMenuAudio(preview,output) }; _ = changed
+		if e != nil or audio.doomAudioVoicePlaying(0) { output.Close(); t.fail("focus-loss audio reset did not stop the old native voice"); ret }
+	}
+	output.Close(); t.expect(true,"ten menu/pause paths preserve an existing native voice and its playback ticket, while focus loss still stops it")
+}

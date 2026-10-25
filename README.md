@@ -476,6 +476,10 @@ including blank lines, unusual characters and the original long-line buffer rule
 Quick-action confirmation cues run before saving or loading, as in the original
 deferred callbacks. Saves capture both random streams after those cues, and
 quickload does not advance the freshly restored cosmetic stream.
+Opening menus, pausing and saving leave existing effects playing; Pause affects
+music only, matching the original sound controls. Offline native checks retain
+the same voice and playback ticket through ten menu/pause paths. Loading and
+other world changes, focus loss and suspension still reset stale effects.
 Confirming Quit plays the original game-specific farewell sound, selected by
 the global tick counter, then waits 1.5 seconds before closing. Gameplay and menu
 input stop during the wait; the pointer is released immediately. The response
@@ -535,6 +539,7 @@ mehc test framebuffer_test.meh
 mehc test keyboard_test.meh
 mehc test pointer_test.meh
 mehc test audio_test.meh
+mehc test menu_audio_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test inspector_gui_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
 ```

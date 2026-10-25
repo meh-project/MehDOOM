@@ -78,6 +78,8 @@ class Output
 	fn Update(actors:[]engine.Actor, listener:engine.Camera, volume:int64) error
 	{
 		if !self.open { ret nil }
+		// Master mute takes precedence over MAP08's distance-volume floor.
+		if volume <= 0 { self.Stop(); ret nil }
 		for slot = 0; slot < len(self.channels.Voices); slot += 1
 		{
 			voice = self.channels.Voices[slot]; if voice == nil { continue }

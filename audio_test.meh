@@ -123,6 +123,11 @@ fn testNativeSoundPosition(t:test.Tester)
 		if e != nil { output.Close(); t.fail(e.str()); ret }
 		if expected == 0 { t.expect(!audio.doomAudioVoicePlaying(0),"ordinary distant sounds are culled before native allocation") }
 		else { t.expect(true,"native playback retains original rounded volume, separation, map-eight distance floor and co-located centring") }
+		if event.MapEight
+		{
+			e = output.Update(new([]engine.Actor),listener,0)
+			t.expect(e == nil and !audio.doomAudioVoicePlaying(0) and output.channels.Voices[0] == nil,"master mute overrides MAP08's minimum distance volume")
+		}
 	}
 	output.Close()
 }

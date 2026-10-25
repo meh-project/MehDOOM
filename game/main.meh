@@ -66,7 +66,7 @@ fn main()
 		{
 			musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())
 			if musicError != nil { eprintln("doom: " + musicError.str()) }
-			if preview.AudioReset or preview.Settings.SoundVolume == 0 { sound.Stop() }; preview.AudioReset = false
+			if preview.AudioReset { sound.Stop() }; preview.AudioReset = false
 			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
 			if soundError != nil { eprintln("doom: " + soundError.str()) }
 			soundError = sound.Update(preview.AudioActors(),preview.Listener(),preview.Settings.SoundVolume)

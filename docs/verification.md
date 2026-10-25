@@ -17,6 +17,7 @@ reproduce with that access.
 | Check | Result and scope |
 | --- | --- |
 | DOOM II MAP01 gameplay | 350 simulation ticks in 10.029 seconds (34.90 Hz), with Metal presentation, music and effects |
+| DOOM II MAP08 gameplay | 2,100 ticks in 60.031 seconds (34.98 Hz), 2,098 presentations and 434 effect starts; maximum event work 55.04 ms at 320 × 200 with live music/effects |
 | Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
 | DOOM II quit | Farewell audio and clean native shutdown in 1.514 seconds, with no retained mouse capture |
 | Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
@@ -46,6 +47,11 @@ IWAD transition and finale checks passed with both supplied games:
 These checks drive the application state directly and render in memory. They
 prove the listed presentation flows, rather than map navigation, native audio
 output or complete campaign playthroughs. No new test harness was added.
+
+The current Ultimate DOOM save-menu integration check also passes all twelve
+assertions: inventory and automap restoration, loading from the title, gameplay
+flag retention, failed-write preservation and recovery from a malformed save.
+It uses temporary slots and leaves Application Support saves untouched.
 
 ## Engine and application observations
 

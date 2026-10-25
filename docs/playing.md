@@ -32,9 +32,10 @@ be controlled or saved.
 | WASD | Move and strafe |
 | Up/Down | Move forwards/backwards |
 | Left/Right | Turn |
+| Option + Left/Right | Strafe |
 | Mouse | Turn and, with free look enabled, look up/down |
-| Left mouse button | Fire |
-| E | Use doors and switches |
+| Left mouse button or Control | Fire |
+| E or Space | Use doors and switches |
 | Shift | Run; walk when Always Run is enabled |
 | 1–7 | Select weapons; 1 and 3 cycle their alternatives |
 | 8 / 9 | Select chainsaw / super shotgun directly |
@@ -42,7 +43,7 @@ be controlled or saved.
 | Escape | Open menu and release mouse capture |
 | P or F15/Pause | Pause or resume |
 | Enter | Recall the last HUD message; restart after death |
-| E after death | Restart the map |
+| E or Space after death | Restart the map |
 | `+` or `=` / `−` | Hide / restore the status bar |
 
 Click the gameplay view to capture the pointer. This click is consumed rather

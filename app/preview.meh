@@ -176,7 +176,7 @@ class Preview
 			if self.cheatActions() { ret self.redraw() }
 		}
 		if self.paused { if cheatChanged { ret self.redraw() }; ret false,nil }
-		if !self.session.PlayerAlive() and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 76 or event.Code == 14)
+		if !self.session.PlayerAlive() and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 76 or event.Code == 14 or event.Code == 49)
 		{
 			level = self.initial.CopyWorld(); e:error
 			if self.current != self.initial.Name { level,e = self.resources.LoadLevel(self.current); if e != nil { ret false,e } }

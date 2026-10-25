@@ -29,13 +29,13 @@ fn testHeldInput(t:test.Tester)
 fn testFinaleButtons(t:test.Tester)
 {
 	input = new app.HeldInput
-	for code = [14,18,19,20,21,23,22,26,28,25]
+	for code = [14,49,18,19,20,21,23,22,26,28,25]
 	{
 		input.Handle(inputKey(uint64(code),KeyDown,false)); _ = input.TakeMouse(input.Read(),new app.Settings)
 		t.expect(input.ButtonsHeld(),"use and weapon keys remain command buttons after sampling")
 		input.Handle(inputKey(uint64(code),KeyUp,false)); t.expect(!input.ButtonsHeld(),"releasing a command key clears the finale button")
 	}
-	for code = [13,1,0,2,123,124,125,126,36,49]
+	for code = [13,1,0,2,123,124,125,126,36]
 	{
 		input.Handle(inputKey(uint64(code),KeyDown,false)); t.expect(!input.ButtonsHeld(),"movement and unbound advance keys do not form command buttons"); input.Reset()
 	}
@@ -168,4 +168,22 @@ fn testFiringAndWeaponInput(t:test.Tester)
 	t.expect(sample.Weapon == 3 and input.TakeMouse(input.Read(),settings).Weapon == 0,"weapon selection is consumed once across catch-up ticks")
 	input.Handle(inputKey(20,KeyDown,true)); sample = input.TakeMouse(input.Read(),settings); t.expect(sample.Weapon == 0,"typing repeat does not repeat weapon changes")
 	event.Kind = MouseDown; input.Handle(event); input.Reset(); t.expect(!input.Read().Fire,"focus and menu resets release held firing")
+}
+
+fn testClassicKeyboardControls(t:test.Tester)
+{
+	input = new app.HeldInput
+	modifier = inputKey(59,ModifiersChanged,false); modifier.Modifiers = Control; input.Handle(modifier)
+	t.expect(input.Read().Fire and input.ButtonsHeld(),"Control holds fire and forms a finale command")
+	mouse = inputKey(0,MouseDown,false); input.Handle(mouse); modifier.Modifiers = 0; input.Handle(modifier)
+	t.expect(input.Read().Fire,"releasing Control retains mouse firing")
+	mouse.Kind = MouseUp; input.Handle(mouse); t.expect(!input.Read().Fire,"both firing sources released")
+	input.Handle(inputKey(49,KeyDown,false)); t.expect(input.Read().Use,"Space uses doors and switches")
+	input.Handle(inputKey(49,KeyUp,false)); t.expect(!input.Read().Use,"Space release stops use")
+	arrow = inputKey(123,KeyDown,false); arrow.Modifiers = Option; input.Handle(arrow)
+	t.expect(input.Read().Side == -1 and input.Read().Turn == 0,"Option converts left arrow into left strafe")
+	modifier.Modifiers = 0; input.Handle(modifier)
+	t.expect(input.Read().Turn == 1 and input.Read().Side == 0,"releasing Option restores held arrow turning")
+	modifier.Modifiers = Control | Option; input.Handle(modifier); input.Reset()
+	t.expect(!input.Read().Fire and !input.Read().Use and input.Read().Side == 0 and !input.ButtonsHeld(),"focus reset releases keyboard actions and modifiers")
 }

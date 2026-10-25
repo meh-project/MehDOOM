@@ -9,12 +9,14 @@ class HeldInput
 {
 	keys:[]byte
 	run:bool
+	controlFire:bool
+	strafe:bool
 	mouseX:float64
 	mouseY:float64
 	fire:bool
 	weapon:int64
 	fn init() { self.keys = bytes(128) }
-	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false; self.mouseX = 0.0; self.mouseY = 0.0; self.fire = false; self.weapon = 0 }
+	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false; self.controlFire = false; self.strafe = false; self.mouseX = 0.0; self.mouseY = 0.0; self.fire = false; self.weapon = 0 }
 	fn Handle(event:window.Event)
 	{
 		if (event.Kind == window.MouseDown or event.Kind == window.MouseUp) and event.Code == 0 { self.fire = event.Kind == window.MouseDown; ret }
@@ -26,6 +28,8 @@ class HeldInput
 		}
 		if event.Kind != window.KeyDown and event.Kind != window.KeyUp and event.Kind != window.ModifiersChanged { ret }
 		self.run = (event.Modifiers & window.Shift) != 0
+		self.controlFire = (event.Modifiers & window.Control) != 0
+		self.strafe = (event.Modifiers & window.Option) != 0
 		if event.Code >= 128 or event.Kind == window.ModifiersChanged { ret }
 		if event.Kind == window.KeyUp { self.keys[int(event.Code)] = 0 }
 		else if !event.Repeat { self.keys[int(event.Code)] = 1 }
@@ -38,7 +42,7 @@ class HeldInput
 	// key-repeat events or movement. Cast key-down events are consumed first.
 	fn ButtonsHeld() bool
 	{
-		if self.fire or self.keys[14] != 0 { ret true }
+		if self.fire or self.controlFire or self.keys[14] != 0 or self.keys[49] != 0 { ret true }
 		for code = weaponKeys() { if self.keys[code] != 0 { ret true } }; ret false
 	}
 	fn Read() engine.TicInput
@@ -47,8 +51,13 @@ class HeldInput
 		if self.keys[13] != 0 or self.keys[126] != 0 { out.Forward += 1 }
 		if self.keys[1] != 0 or self.keys[125] != 0 { out.Forward -= 1 }
 		if self.keys[2] != 0 { out.Side += 1 }; if self.keys[0] != 0 { out.Side -= 1 }
-		if self.keys[123] != 0 { out.Turn += 1 }; if self.keys[124] != 0 { out.Turn -= 1 }
-		out.Use = self.keys[14] != 0; out.Fire = self.fire; ret out
+		if self.strafe
+		{
+			if self.keys[123] != 0 { out.Side -= 1 }; if self.keys[124] != 0 { out.Side += 1 }
+			if out.Side < -1 { out.Side = -1 }; if out.Side > 1 { out.Side = 1 }
+		}
+		else { if self.keys[123] != 0 { out.Turn += 1 }; if self.keys[124] != 0 { out.Turn -= 1 } }
+		out.Use = self.keys[14] != 0 or self.keys[49] != 0; out.Fire = self.fire or self.controlFire; ret out
 	}
 	fn TakeMouse(input:engine.TicInput, settings:Settings) engine.TicInput
 	{

@@ -13,7 +13,7 @@ fn testSpriteOrderReference(t:test.Tester)
 	{
 		parts = strings.Split(row," "); if len(parts) < 2 { t.fail("invalid sprite order columns"); ret }; count,ok = parseInt(parts[1]); if !ok or count < 0 or count > 512 or len(parts) != 2 + count * 2 { t.fail("invalid sprite order count"); ret }
 		order = new([]engine.ProjectedActor)
-		for i = 0; i < count; i += 1 { scale,ok = parseInt(parts[i + 2]); if !ok { t.fail("invalid reference scale"); ret }; entry = new engine.ProjectedActor; entry.Index = i; entry.Scale = scale; append(order,entry) }
+		for i = 0; i < count; i += 1 { scale,ok = parseInt(parts[i + 2]); if !ok { t.fail("invalid reference scale"); ret }; entry = new engine.ProjectedActor; entry.Index = i; entry.Order = i; entry.Scale = scale; append(order,entry) }
 		engine.sortProjectedActors(order)
 		for i = 0; i < count; i += 1 { expected,ok = parseInt(parts[2 + count + i]); if !ok or order[i].Index != expected { t.fail("C sprite order differs in sample " + parts[0]); ret } }
 	}
@@ -68,4 +68,44 @@ fn testEqualScaleSpriteOverdraw(t:test.Tester)
 	e = r.Render(view); if e == nil { e = r.drawActor(a,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }; red = binary.Clone(r.Frame.Pixels)
 	e = r.RenderActors(view,[b,a],catalog); if e != nil { t.fail(e.str()); ret }
 	t.expect(!binary.Equal(red,blue) and binary.Equal(red,r.Frame.Pixels),"reversing equal-scale projection order changes the visible sprite as in the original painter")
+}
+
+fn testLiveSectorSpriteOrder(t:test.Tester)
+{
+	r,catalog,first,second = layeringRenderer(t); if r == nil { ret }; r.level.Name = "E1M1"; s = new engine.Session(r.level,r.Projection.Tables); s.Catalog = catalog
+	a = s.spawnActor(catalog.TypeNames["MT_TROOP"],0,0,0); a.State = first; b = s.spawnActor(catalog.TypeNames["MT_TROOP"],0,0,0); b.State = second
+	view = engine.PlayerStartCamera(r.level); view.X = -80 * engine.FracUnit; view.Angle = 0
+	e = r.Render(view); if e == nil { e = r.drawActor(a,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }; red = binary.Clone(r.Frame.Pixels)
+	e = r.RenderSession(view,s); if e != nil { t.fail(e.str()); ret }
+	t.expect(binary.Equal(red,r.Frame.Pixels),"a sector's head-inserted thing list determines equal-scale sprite overlap instead of spawn-array order")
+	s.linkActor(a); e = r.Render(view); if e == nil { e = r.drawActor(b,catalog.States[second]) }; if e != nil { t.fail(e.str()); ret }; blue = binary.Clone(r.Frame.Pixels)
+	e = r.RenderSession(view,s); if e != nil { t.fail(e.str()); ret }
+	t.expect(!binary.Equal(red,blue) and binary.Equal(blue,r.Frame.Pixels),"relinking inside one sector changes equal-scale overlap to follow its live list")
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; reader = new engine.SaveReader(data); info = engine.readSaveInfo(reader,"fixture"); loaded,e = engine.restoreSave(reader,info,s.level.CopyWorld()); if e != nil { t.fail(e.str()); ret }; loaded.Session.Catalog = catalog
+	e = r.RenderSession(view,loaded.Session); t.expect(e == nil and binary.Equal(blue,r.Frame.Pixels),"save/load retains the visible overlap of equal-scale sprites")
+}
+
+fn testBSPSectorSpriteCollection(t:test.Tester)
+{
+	base,catalog,first,second = layeringRenderer(t); if base == nil { ret }; level,unused,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; _ = unused; level.Sectors[1] = level.Sectors[0]
+	r,e = new engine.Renderer(level,base.resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; e = r.SetViewHeight(168); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,r.Projection.Tables); s.Catalog = catalog
+	a = s.spawnActor(catalog.TypeNames["MT_TROOP"],-48 * engine.FracUnit,0,0); a.State = first
+	b = s.spawnActor(catalog.TypeNames["MT_TROOP"],48 * engine.FracUnit,0,0); b.State = second
+	// Direct coordinate changes preserve cached sectors, as in A_VileAttack.
+	a.X = 0; b.X = 0
+	for side = 0; side < 2; side += 1
+	{
+		view = engine.PlayerStartCamera(level); view.X = -128 * engine.FracUnit; view.Angle = 0; last = b
+		if side == 1 { view.X = 128 * engine.FracUnit; view.Angle = engine.Angle180; last = a }
+		e = r.Render(view); if e == nil { e = r.drawActor(last,catalog.States[last.State]) }; if e != nil { t.fail(e.str()); ret }; expected = binary.Clone(r.Frame.Pixels)
+		e = r.RenderSession(view,s); if e != nil { t.fail(e.str()); ret }
+		t.expect(r.spriteSectorCount == 2 and r.spriteSectors[0] == side and r.spriteSectors[1] == 1 - side,"sprite sectors follow front-to-back BSP traversal from either side of a portal")
+		t.expect(binary.Equal(expected,r.Frame.Pixels),"equal-scale sprites from distinct cached sectors follow BSP collection order")
+	}
+	dark = level.Sectors[0]; dark.Light = 0; level.Sectors[0] = dark; bright = level.Sectors[1]; bright.Light = 255; level.Sectors[1] = bright
+	r.resources.Colormap[31 * 256 + 55] = 155; lightView = engine.PlayerStartCamera(level); lightView.X = 128 * engine.FracUnit; lightView.Angle = engine.Angle180
+	e = r.RenderSession(lightView,s); t.expect(e == nil and r.Frame.Pixels[84 * 320 + 160] == 155,"sprite lighting follows its cached collection sector after a direct coordinate change")
+	for i = 0; i < len(level.Sides); i += 1 { mapSide = level.Sides[i]; mapSide.Sector = 0; level.Sides[i] = mapSide }; s.linkActor(a); s.linkActor(b)
+	e = r.RenderSession(lightView,s); if e != nil { t.fail(e.str()); ret }; count:int64 = 0; for entry = r.spriteOrder { if entry.Index >= 0 { count += 1 } }
+	t.expect(r.VisitedSubsectors == 2 and r.spriteSectorCount == 1 and count == 2,"a sector shared by several BSP leaves contributes its sprites only once")
 }

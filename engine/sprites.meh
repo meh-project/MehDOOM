@@ -4,13 +4,13 @@
 // Sprite projection uses the original fixed-point view transform and patches.
 // Adapted from Chocolate Doom 3.1.1 r_things.c. GPL-2.0-or-later; see LICENSE.
 struct SpriteFrame { Name:string; Flip:bool }
-struct ProjectedActor { Index:int64; Scale:int64; Side:int64 }
+struct ProjectedActor { Index:int64; Scale:int64; Side:int64; Order:int64; Sector:int64 }
 
 // R_SortVisSprites selects the smallest scale first, retaining projection order
-// for ties. Including the original index makes the in-place heap sort stable.
+// for ties. Including the collection ordinal makes the in-place heap sort stable.
 fn sortProjectedActors(order:[]ProjectedActor)
 {
-	sort.HeapSort(order,fn (a:ProjectedActor,b:ProjectedActor) bool { if a.Scale != b.Scale { ret a.Scale < b.Scale }; ret a.Index < b.Index })
+	sort.HeapSort(order,fn (a:ProjectedActor,b:ProjectedActor) bool { if a.Scale != b.Scale { ret a.Scale < b.Scale }; ret a.Order < b.Order })
 }
 
 extend class Resources
@@ -37,15 +37,35 @@ extend class Resources
 extend class Renderer
 {
 	fn RenderActors(view:Camera, actors:[]Actor, catalog:ActorCatalog) error
+	{ ret self.renderActorLists(view,actors,catalog,nil) }
+	fn RenderSession(view:Camera, session:Session) error
+	{
+		session.pruneSectorLinks(); ret self.renderActorLists(view,session.Actors,session.Catalog,session.sectorLinks)
+	}
+	fn collectActor(actor:Actor, index:int64, sector:int64, count:int64) int64
+	{
+		if actor.Removed or actor.State == 0 or (actor.Flags & 8) != 0 { ret count }
+		scale,side = self.actorProjection(actor); if scale == 0 { ret count }; entry = new ProjectedActor; entry.Index = index; entry.Scale = scale; entry.Side = side; entry.Order = count; entry.Sector = sector
+		if count == len(self.spriteOrder) { append(self.spriteOrder,entry) } else { self.spriteOrder[count] = entry }; ret count + 1
+	}
+	fn renderActorLists(view:Camera, actors:[]Actor, catalog:ActorCatalog, links:SectorLinks) error
 	{
 		e = self.Render(view); if e != nil { ret e }
 		count:int64 = 0
-		for index = 0; index < len(actors); index += 1
+		if links != nil
 		{
-			actor = actors[index]
-			if actor.Removed or actor.State == 0 or (actor.Flags & 8) != 0 { continue }
-			scale,side = self.actorProjection(actor); if scale == 0 { continue }; entry = new ProjectedActor; entry.Index = index; entry.Scale = scale; entry.Side = side
-			if count == len(self.spriteOrder) { append(self.spriteOrder,entry) } else { self.spriteOrder[count] = entry }; count += 1
+			for i = 0; i < self.spriteSectorCount; i += 1
+			{
+				sector = self.spriteSectors[i]
+				for id = links.Heads[sector]; id != 0; id = links.Next[id] { count = self.collectActor(actors[id - 1],id - 1,sector,count) }
+			}
+		}
+		else
+		{
+			for index = 0; index < len(actors); index += 1
+			{
+				actor = actors[index]; sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); count = self.collectActor(actor,index,sector,count)
+			}
 		}
 		// Reuse the high-water storage without retaining stale actor references.
 		for index = count; index < len(self.spriteOrder); index += 1 { entry = new ProjectedActor; entry.Index = -1; self.spriteOrder[index] = entry }
@@ -53,7 +73,7 @@ extend class Renderer
 		for entry = self.spriteOrder
 		{
 			if entry.Index < 0 { continue }; actor = actors[entry.Index]
-			e = self.drawProjectedActor(actor,catalog.States[actor.State],entry.Scale,entry.Side); if e != nil { ret e }
+			e = self.drawProjectedActor(actor,catalog.States[actor.State],entry.Scale,entry.Side,entry.Sector); if e != nil { ret e }
 		}
 		ret nil
 	}
@@ -68,9 +88,9 @@ extend class Renderer
 	}
 	fn drawActor(actor:Actor, state:ActorState) error
 	{
-		scale,side = self.actorProjection(actor); if scale == 0 { ret nil }; ret self.drawProjectedActor(actor,state,scale,side)
+		scale,side = self.actorProjection(actor); if scale == 0 { ret nil }; sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); ret self.drawProjectedActor(actor,state,scale,side,sector)
 	}
-	fn drawProjectedActor(actor:Actor, state:ActorState, scale:int64, side:int64) error
+	fn drawProjectedActor(actor:Actor, state:ActorState, scale:int64, side:int64, sectorIndex:int64) error
 	{
 		view = self.view; tables = self.Projection.Tables
 		angle = tables.PointAngle(view.X,view.Y,actor.X,actor.Y)
@@ -82,7 +102,7 @@ extend class Renderer
 		top = self.centerY * FracUnit - FixedMul(actor.Z + patch.Top * FracUnit - view.Z,scale)
 		x1 = clamp((left + FracUnit - 1) >> 16,0,self.Frame.Width); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,self.Frame.Width - 1)
 		y1 = clamp((top + FracUnit - 1) >> 16,0,self.ViewHeight); y2 = clamp((top + patch.Height * scale - 1) >> 16,-1,self.ViewHeight - 1)
-		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
+		sector = self.level.Sectors[sectorIndex]
 		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + clamp(scale >> 12,0,47)]
 		if (state.Frame & 32768) != 0 { light = 0 }; light = self.colourLight(light)
 		for x = x1; x <= x2; x += 1

@@ -112,6 +112,19 @@ fn playerExtraTraceValues(s:engine.Session) []int64
 	ret values
 }
 
+fn sectorChainTraceFingerprint(s:engine.Session) []int64
+{
+	fingerprint = new GameplayFingerprint
+	for sector = 0; sector < len(s.sectorLinks.Heads); sector += 1
+	{
+		fingerprint.Add([sector])
+		for id = s.sectorLinks.Heads[sector]; id != 0; id = s.sectorLinks.Next[id]
+		{
+			a = s.Actors[id - 1]; fingerprint.Add([a.Type,a.X,a.Y,a.Z,a.Angle,a.State,a.Tics])
+		}
+	}; ret [fingerprint.Hash,fingerprint.Check]
+}
+
 fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
 {
 	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
@@ -124,6 +137,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 	for i = 1; i <= 9; i += 1 { append(labels,"owned weapon " + i.str()) }
 	for i = 0; i < 4; i += 1 { append(labels,"max ammo " + i.str()) }
 	for label = ["backpack","weapon state","weapon tics","weapon x","weapon y","flash state","flash tics","player body state","player body tics","player reaction"] { append(labels,label) }
+	append(labels,"sector chain hash"); append(labels,"sector chain check")
 	for tick = 0; tick < len(rows); tick += 1
 	{
 		command,ok = demo.Next(); if !ok { t.fail("recording ended before its C trace"); ret }; if (command.Buttons & 128) != 0 { t.fail("special demo command needs explicit ticker dispatch"); ret }
@@ -133,6 +147,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 		count,hash,check = actorTraceFingerprint(s); append(actual,count); append(actual,hash); append(actual,check)
 		for value = worldTraceFingerprints(s,resources) { append(actual,value) }
 		for value = playerExtraTraceValues(s) { append(actual,value) }
+		for value = sectorChainTraceFingerprint(s) { append(actual,value) }
 		parts = strings.Split(rows[tick]," "); if len(parts) != len(labels) { t.fail("invalid full-engine trace columns"); ret }
 		for field = 0; field < len(labels); field += 1
 		{

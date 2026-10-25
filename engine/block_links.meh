@@ -53,6 +53,6 @@ extend class Session
 		links = self.collision.blocks; links.Sync(-1,self.Player.X,self.Player.Y,0,false)
 		for actor = self.Actors { links.Sync(actor.ID,actor.X,actor.Y,actor.Flags,actor.Removed) }
 	}
-	fn linkActor(actor:Actor) { self.collision.blocks.Link(actor.ID,actor.X,actor.Y,actor.Flags) }
-	fn removeActor(actor:Actor) { self.stopActorSound(actor); actor.Removed = true; self.collision.blocks.Unlink(actor.ID) }
+	fn linkActor(actor:Actor) { self.collision.blocks.Link(actor.ID,actor.X,actor.Y,actor.Flags); self.sectorLinks.Link(actor) }
+	fn removeActor(actor:Actor) { self.stopActorSound(actor); actor.Removed = true; self.collision.blocks.Unlink(actor.ID); self.sectorLinks.Unlink(actor.ID) }
 }

@@ -45,7 +45,7 @@ fn benchWorld(b:benchmark.Bench)
 		if i % 70 < 50 { input.Forward = 1 } else { input.Turn = 1 }
 		input.Use = i % 35 == 0
 		input.Fire = true
-		_ = session.Tick(input); _ = session.TakeSounds(); e = renderer.RenderActors(session.Player.Camera(),session.Actors,session.Catalog)
+		_ = session.Tick(input); _ = session.TakeSounds(); e = renderer.RenderSession(session.Player.Camera(),session)
 		if e == nil { e = renderer.Frame.Convert(resources.Palettes, 0) }
 		if e != nil { eprintln(e.str()); exit(1) }
 	}

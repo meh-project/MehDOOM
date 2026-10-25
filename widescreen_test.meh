@@ -78,7 +78,7 @@ fn testWideIWADRendering(t:test.Tester)
 		for width = [426,568]
 		{
 			e = r.SetWidth(width); if e != nil { t.fail(e.str()); ret }
-			for angle = 0; angle < 8; angle += 1 { view = s.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = r.RenderActors(view,s.Actors,s.Catalog); if e != nil { t.fail(e.str()); ret } }
+			for angle = 0; angle < 8; angle += 1 { view = s.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = r.RenderSession(view,s); if e != nil { t.fail(e.str()); ret } }
 			e = r.DrawWeapon(s.Catalog,s.WeaponState,s.WeaponY >> 16,1,0); if e != nil { t.fail(e.str()); ret }
 			r.Frame.OriginX = (width - 320) / 2; e = app.drawHUD(r.Frame,resources,s.Gear,s.Face); if e != nil { t.fail(e.str()); ret }
 		}

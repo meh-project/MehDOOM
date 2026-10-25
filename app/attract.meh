@@ -54,7 +54,7 @@ class AttractShow
 		e = world.SetViewHeight(168); if e != nil { ret e }
 		e = world.SetWidth(width); if e != nil { ret e }; e = world.SetFieldOfView(fieldOfView); if e != nil { ret e }
 		world.ExtraLight = s.ExtraLight; world.FixedColormap = engine.PlayerColormap(gear); world.AnimationTick = s.Time - 1
-		if world.AnimationTick < 0 { world.AnimationTick = 0 }; e = world.RenderActors(s.Player.Camera(),s.Actors,s.Catalog); if e != nil { ret e }
+		if world.AnimationTick < 0 { world.AnimationTick = 0 }; e = world.RenderSession(s.Player.Camera(),s); if e != nil { ret e }
 		for state = [s.WeaponState,s.FlashState] { e = world.DrawWeapon(s.Catalog,state,s.WeaponY >> 16,s.WeaponX >> 16,gear.Invisible); if e != nil { ret e } }
 		world.Frame.OriginX = (width - 320) / 2; e = drawHUD(world.Frame,self.resources,gear,s.Face); if e != nil { ret e }
 		if message != "" { e = DrawText(world.Frame,self.resources,message,0,0); if e != nil { ret e } }

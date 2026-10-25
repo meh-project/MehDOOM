@@ -114,8 +114,19 @@ fn WithoutGameTic(data:[]byte, identity:string) []byte,error
 // WithoutMarkCursor creates a version-nineteen fixture without the new cursor.
 fn WithoutMarkCursor(data:[]byte, identity:string) []byte,error
 {
+	data,e = WithoutSectorLinks(data,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 19 { ret data,nil }; if r.Version != 20 { ret bytes(0),error("legacy fixture requires save version twenty") }
 	if len(r.data) - 8 < r.at { ret bytes(0),error("truncated mark-cursor fixture") }
 	out = binary.Clone(data[0:len(r.data) - 8]); out[8] = 19; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutSectorLinks restores the version-twenty fixed-size trailer.
+fn WithoutSectorLinks(data:[]byte, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 20 { ret data,nil }; if r.Version != 21 { ret bytes(0),error("legacy fixture requires save version twenty-one") }
+	r.at = len(r.data) - 8; count = r.Range(0,65536); start = len(r.data) - 8 - count * 16
+	if r.Error != nil or start < 16 { ret bytes(0),error("invalid sector-links fixture") }
+	out = binary.Clone(data[0:start]); out[8] = 20; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

@@ -45,9 +45,10 @@ fn testAutomapMarkSaveContinuation(t:test.Tester)
 		t.expect(e == nil and loaded.Automap.NextMark == count % 10,"legacy saves infer the first available mark slot or restart at zero when full")
 	}
 	map.ClearMarks(); data,e = s.SaveGame("fixture",false,map)
+	v20,e = testsupport.WithoutSectorLinks(data,"fixture"); if e != nil { t.fail(e.str()); ret }
 	for cursor = [1,10]
 	{
-		bad = binary.Clone(data); _ = binary.PutU32LE(bad,len(bad) - 12,cursor); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,len(v20) - 12,cursor); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 		loaded,e = restoreMarkSave(bad,level); t.expect(e != nil and loaded == nil,"reject inconsistent or out-of-range mark cursors even with a valid checksum")
 	}
 }

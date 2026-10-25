@@ -1,0 +1,72 @@
+@mod engine
+
+// P_SetThingPosition/P_UnsetThingPosition sector chains, using stable actor IDs.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+// The separately owned player cannot be projected from its own viewpoint.
+class SectorLinks
+{
+	Heads:[]int64; Next:[]int64
+	previous:[]int64; where:[]int64; level:Map
+	fn init(level:Map) { self.level = level; self.Heads = integers(len(level.Sectors),0); self.Next = [0]; self.previous = [0]; self.where = [-1] }
+	fn Unlink(id:int64)
+	{
+		if id <= 0 or id >= len(self.where) or self.where[id] < 0 { ret }; sector = self.where[id]; before = self.previous[id]; after = self.Next[id]
+		if before == 0 { self.Heads[sector] = after } else { self.Next[before] = after }
+		if after != 0 { self.previous[after] = before }; self.where[id] = -1; self.Next[id] = 0; self.previous[id] = 0
+	}
+	fn Link(actor:Actor)
+	{
+		id = actor.ID; self.Unlink(id); if id <= 0 or actor.Removed or (actor.Flags & 8) != 0 { ret }
+		sector = self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y)); self.Insert(id,sector)
+	}
+	fn Insert(id:int64, sector:int64)
+	{
+		for len(self.where) <= id { append(self.where,-1); append(self.Next,0); append(self.previous,0) }
+		head = self.Heads[sector]; self.Next[id] = head; self.previous[id] = 0; self.where[id] = sector; self.Heads[sector] = id
+		if head != 0 { self.previous[head] = id }
+	}
+}
+
+extend class Session
+{
+	fn pruneSectorLinks()
+	{
+		for actor = self.Actors
+		{
+			if actor.Removed or (actor.Flags & 8) != 0 { self.sectorLinks.Unlink(actor.ID) }
+		}
+	}
+	fn saveSectorLinks(w:SaveWriter) error
+	{
+		self.pruneSectorLinks(); count:int64 = 0
+		for sector = 0; sector < len(self.sectorLinks.Heads); sector += 1
+		{
+			for id = self.sectorLinks.Heads[sector]; id != 0; id = self.sectorLinks.Next[id] { w.Values([id,sector]); count += 1 }
+		}; w.Int(count)
+		expected:int64 = 0; for actor = self.Actors { if !actor.Removed and (actor.Flags & 8) == 0 { expected += 1 } }
+		if count != expected { ret error("sector links do not cover the active actors") }; ret nil
+	}
+	fn loadSectorLinks(r:SaveReader)
+	{
+		if r.Error != nil { ret }
+		self.sectorLinks = new SectorLinks(self.level)
+		if r.Version < 21
+		{
+			for thinker = self.schedule { if thinker.Kind == ThinkActor { self.sectorLinks.Link(self.Actors[thinker.Index]) } }; ret
+		}
+		count:int64 = 0; for actor = self.Actors { if !actor.Removed and (actor.Flags & 8) == 0 { count += 1 } }
+		if len(r.data) - r.at != count * 16 + 8 { r.Reject("sector links do not cover the active actors"); ret }
+		ids = new([]int64); sectors = new([]int64); seen = new(map[int64]bool)
+		for i = 0; i < count and r.Error == nil; i += 1
+		{
+			id = r.Range(1,len(self.Actors)); sector = r.Range(0,len(self.level.Sectors) - 1); if r.Error != nil { break }; actor = self.Actors[id - 1]
+			if seen[id] or actor.Removed or (actor.Flags & 8) != 0 { r.Reject("invalid or duplicate sector link"); break }; seen[id] = true
+			append(ids,id); append(sectors,sector)
+		}
+		if r.Int() != count { r.Reject("invalid sector-link count") }; if r.Error != nil { ret }
+		// Insert backwards to retain the stored head-to-tail order. Cached
+		// sectors can intentionally differ from coordinates after direct moves.
+		for i = count - 1; i >= 0; i -= 1 { self.sectorLinks.Insert(ids[i],sectors[i]) }
+	}
+}

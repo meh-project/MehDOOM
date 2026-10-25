@@ -1,0 +1,61 @@
+@testinc engine
+@inc testsupport
+@inc binary
+@inc checksum
+@inc test
+
+fn sectorChain(links:engine.SectorLinks, sector:int64) string
+{
+	out = ""; for id = links.Heads[sector]; id != 0; id = links.Next[id] { out += id.str() + "," }; ret out
+}
+
+fn sectorLinkSession(t:test.Tester) engine.Session
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret nil }; _ = resources; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables)
+	for x = [-48,-48,48] { _ = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],x * engine.FracUnit,0,0) }; ret s
+}
+
+fn restoreSectorSave(data:[]byte, level:engine.Map) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,level.CopyWorld())
+}
+
+fn testLiveSectorLinks(t:test.Tester)
+{
+	s = sectorLinkSession(t); if s == nil { ret }; a = s.Actors[0]; b = s.Actors[1]; c = s.Actors[2]
+	t.expect(sectorChain(s.sectorLinks,0) == "2,1," and sectorChain(s.sectorLinks,1) == "3,","spawning inserts each actor at its sector's head")
+	s.linkActor(a); t.expect(sectorChain(s.sectorLinks,0) == "1,2,","relinking inside a sector moves an actor to the head")
+	a.X = 48 * engine.FracUnit; s.linkActor(a)
+	t.expect(sectorChain(s.sectorLinks,0) == "2," and sectorChain(s.sectorLinks,1) == "1,3,","crossing sectors unlinks the old chain and inserts at the new head")
+	s.removeActor(c); t.expect(sectorChain(s.sectorLinks,1) == "1," and s.sectorLinks.Next[a.ID] == 0,"removing a tail clears its predecessor's next link")
+	b.Flags = b.Flags | 8; s.linkActor(b); t.expect(s.sectorLinks.Heads[0] == 0,"MF_NOSECTOR actors stay outside drawable sector lists")
+	s.removeActor(a); t.expect(s.sectorLinks.Heads[1] == 0,"removing the last sector actor clears its head")
+}
+
+fn testSectorLinkSaveAndMigration(t:test.Tester)
+{
+	s = sectorLinkSession(t); if s == nil { ret }; s.linkActor(s.Actors[0]); s.Actors[0].X = 48 * engine.FracUnit
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = restoreSectorSave(data,s.level); if e != nil { t.fail(e.str()); ret }
+	t.expect(sectorChain(loaded.Session.sectorLinks,0) == "1,2," and sectorChain(loaded.Session.sectorLinks,1) == "3,","saves retain live sector order and deliberately cached sectors after a direct coordinate change")
+	again,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); t.expect(e == nil and binary.Equal(data,again),"sector-link save/load preserves the complete save byte-for-byte")
+	for session = [s,loaded.Session] { session.linkActor(session.Actors[1]); session.removeActor(session.Actors[2]) }
+	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
+	t.expect(e == nil and binary.Equal(first,second),"relink/removal continuation remains identical after a load")
+	v20,e = testsupport.WithoutSectorLinks(data,"fixture"); if e != nil { t.fail(e.str()); ret }; legacy,e = restoreSectorSave(v20,s.level); if e != nil { t.fail(e.str()); ret }
+	t.expect(sectorChain(legacy.Session.sectorLinks,0) == "2," and sectorChain(legacy.Session.sectorLinks,1) == "3,1,","older saves rebuild sector links from saved thinker order at restored coordinates")
+}
+
+fn testInvalidSectorLinkSaves(t:test.Tester)
+{
+	s = sectorLinkSession(t); if s == nil { ret }
+	removed = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); s.removeActor(removed)
+	hidden = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],0,0,0); hidden.Flags = hidden.Flags | 8; s.linkActor(hidden)
+	map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; v20,e = testsupport.WithoutSectorLinks(data,"fixture"); if e != nil { t.fail(e.str()); ret }; start = len(v20) - 4
+	for row = [[start,0],[start,6],[start,removed.ID],[start,hidden.ID],[start + 16,2],[start + 8,2],[len(data) - 12,4]]
+	{
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,row[0],row[1]); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		loaded,e = restoreSectorSave(bad,s.level); t.expect(e != nil and loaded == nil,"reject invalid, duplicate, removed or non-sector IDs, invalid sectors and false counts despite a valid checksum")
+	}
+	again,e = s.SaveGame("fixture",false,map); t.expect(e == nil and binary.Equal(data,again),"invalid loads do not alter the running world's sector chains")
+	s.sectorLinks.Unlink(1); missing,e = s.SaveGame("fixture",false,map); t.expect(e != nil and len(missing) == 0,"an incomplete live sector list cannot produce an unloadable save")
+}

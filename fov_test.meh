@@ -61,7 +61,7 @@ fn testIWADFieldOfView(t:test.Tester)
 			for degrees = [90,105,120,130,140]
 			{
 				e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
-				for angle = 0; angle < 8; angle += 1 { view = session.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = renderer.RenderActors(view,session.Actors,session.Catalog); if e != nil { t.fail(e.str()); ret } }
+				for angle = 0; angle < 8; angle += 1 { view = session.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = renderer.RenderSession(view,session); if e != nil { t.fail(e.str()); ret } }
 			}
 		}
 		t.expect(true,name + " renders world geometry and actors at classic and expanded fields of view")

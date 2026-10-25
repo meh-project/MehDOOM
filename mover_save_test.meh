@@ -41,7 +41,7 @@ fn testInvalidMoverReferences(t:test.Tester)
 	for elapsed = [0,32,35]
 	{
 		s = overlappingMoverFixture(t,elapsed); if s == nil { ret }; map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
-		start = len(data) - 4 - 24 - len(s.level.Sectors) * 24
+		v20,e = testsupport.WithoutSectorLinks(data,"fixture"); if e != nil { t.fail(e.str()); ret }; start = len(v20) - 4 - 24 - len(s.level.Sectors) * 24
 		for row = cases
 		{
 			if row[0] != elapsed { continue }; at = start; if row[2] >= 0 { at += 8 + row[1] * 24 + row[2] * 8 }

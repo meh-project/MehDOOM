@@ -40,9 +40,9 @@ extend class Session
 	{
 		missile.Tics -= self.random.Play() & 3; if missile.Tics < 1 { missile.Tics = 1 }
 		missile.X = Fixed(missile.X + (missile.MomX >> 1)); missile.Y = Fixed(missile.Y + (missile.MomY >> 1)); missile.Z = Fixed(missile.Z + (missile.MomZ >> 1))
-		self.linkActor(missile)
+		self.collision.blocks.Link(missile.ID,missile.X,missile.Y,missile.Flags)
 		check = self.checkMissileMove(missile,missile.X,missile.Y)
-		if !check.Fits { self.impactMissile(missile) } else { missile.Floor = check.Floor; missile.Ceiling = check.Ceiling }
+		if !check.Fits { self.impactMissile(missile) } else { missile.Floor = check.Floor; missile.Ceiling = check.Ceiling; self.sectorLinks.Link(missile) }
 	}
 	fn missileSpecies(owner:int64, other:Actor) bool
 	{

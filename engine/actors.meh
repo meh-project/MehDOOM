@@ -53,6 +53,7 @@ extend class Session
 		self.soundTargets = integers(len(self.level.Sectors),0)
 		self.Actors = new([]Actor)
 		self.collision.blocks = new BlockLinks(self.level)
+		self.sectorLinks = new SectorLinks(self.level)
 		self.schedule = new([]Thinker); playerScheduled = false
 		self.totalKills = 0; self.totalItems = 0; self.totalSecrets = 0
 		for sector = self.level.Sectors { if sector.Special == 9 { self.totalSecrets += 1 } }

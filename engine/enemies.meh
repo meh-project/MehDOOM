@@ -123,7 +123,7 @@ extend class Session
 		if action == "A_SkelMissile"
 		{
 			if actor.Target == 0 { ret }; self.faceTarget(actor); actor.Z = Fixed(actor.Z + 16 * FracUnit); missile = self.enemyMissile(actor,"MT_TRACER",0); actor.Z = Fixed(actor.Z - 16 * FracUnit)
-			if missile != nil { missile.X = Fixed(missile.X + missile.MomX); missile.Y = Fixed(missile.Y + missile.MomY); missile.Target = actor.Target; self.linkActor(missile) }; ret
+			if missile != nil { missile.X = Fixed(missile.X + missile.MomX); missile.Y = Fixed(missile.Y + missile.MomY); missile.Target = actor.Target; self.collision.blocks.Link(missile.ID,missile.X,missile.Y,missile.Flags) }; ret
 		}
 		if action == "A_Tracer" { self.homeMissile(actor); ret }
 		if action == "A_FatRaise" { self.faceTarget(actor); self.actorSound(actor,"MANATK"); ret }

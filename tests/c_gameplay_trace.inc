@@ -102,6 +102,24 @@
             };
             for (size_t i = 0; i < sizeof(player_words) / sizeof(player_words[0]); i++)
                 fprintf(trace, " %lld", (long long)player_words[i]);
+            uint32_t sector_hash = 2166136261u, sector_check = 5381u;
+            for (int sector = 0; sector < numsectors; sector++)
+            {
+                sector_hash = (sector_hash ^ (uint32_t)sector) * 16777619u;
+                sector_check = sector_check * 33u + (uint32_t)sector;
+                for (mobj_t *a = sectors[sector].thinglist; a != NULL; a = a->snext)
+                {
+                    if (a == p->mo || a->type == MT_TELEPORTMAN) continue;
+                    const int64_t words[] = {a->type, a->x, a->y, a->z, a->angle, a->state - states, a->tics};
+                    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+                    {
+                        uint32_t word = (uint32_t)words[i];
+                        sector_hash = (sector_hash ^ word) * 16777619u;
+                        sector_check = sector_check * 33u + word;
+                    }
+                }
+            }
+            fprintf(trace, " %u %u", sector_hash, sector_check);
             fputc('\n', trace);
         }
     }

@@ -112,7 +112,7 @@ fn testIWADStatusView(t:test.Tester)
 				e = r.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
 				for angle = 0; angle < 8; angle += 1
 				{
-					view = s.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = r.RenderActors(view,s.Actors,s.Catalog)
+					view = s.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = r.RenderSession(view,s)
 					if e == nil { e = r.DrawWeapon(s.Catalog,s.WeaponState,32,1,0) }; if e != nil { t.fail(e.str()); ret }
 					for pixel = 168 * width; pixel < 200 * width; pixel += 1 { if r.Frame.Pixels[pixel] != 0 or r.Depth[pixel] != 0 { t.fail(name + " world or weapon wrote into HUD rows"); ret } }
 				}

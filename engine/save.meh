@@ -25,6 +25,7 @@ extend class Session
 		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); self.saveSchedule(w); self.saveBlockLinks(w); self.saveSoundTargets(w); map.save(w); self.saveMoverRefs(w)
 		w.Int(self.GameTic)
 		w.Int(map.NextMark)
+		e = self.saveSectorLinks(w); if e != nil { ret bytes(0),e }
 		data = w.Finish(); if len(data) > MaxSaveBytes { ret bytes(0),error("save exceeds size limit") }; ret data,nil
 	}
 }
@@ -75,6 +76,7 @@ fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 	map = new Automap(level,s.tables); map.load(r); s.loadMoverRefs(r)
 	s.GameTic = s.Time; if r.Version >= 19 { s.GameTic = r.Range(0,2147483647) }
 	if r.Version >= 20 { map.NextMark = r.Range(0,9); if len(map.Marks) < 10 and map.NextMark != len(map.Marks) { r.Reject("invalid automap mark cursor") } }
+	s.loadSectorLinks(r)
 	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }
 	if r.Version >= 3 { s.specialsReady = true } else { s.initSpecials() }
 	out = new SavedGame; out.Info = info; out.Level = level; out.Session = s; out.Automap = map; ret out,nil

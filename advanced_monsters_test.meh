@@ -91,7 +91,7 @@ fn testHiddenBossActors(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables)
 	_ = s.spawnActor(s.Catalog.TypeNames["MT_BOSSSPIT"],128 * engine.FracUnit,0,0)
-	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e == nil { e = renderer.RenderActors(s.Player.Camera(),s.Actors,s.Catalog) }
+	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e == nil { e = renderer.RenderSession(s.Player.Camera(),s) }
 	t.expect(e == nil,"NOSECTOR boss actors remain invisible and need no visible sprite resources")
 }
 

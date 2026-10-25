@@ -56,7 +56,7 @@ fn testIWADActors(t:test.Tester)
 		session = new engine.Session(level,new engine.Tables); renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }
 		for turn = 0; turn < 8; turn += 1
 		{
-			view = session.Player.Camera(); view.Angle = turn * engine.Angle90 / 2; e = renderer.RenderActors(view,session.Actors,session.Catalog)
+			view = session.Player.Camera(); view.Angle = turn * engine.Angle90 / 2; e = renderer.RenderSession(view,session)
 			if e != nil { t.fail(e.str()); ret }
 		}
 		t.expect(len(session.Actors) > 0,name + " objects render at eight view angles")

@@ -26,8 +26,11 @@ World sprites paint from far to near, preserving incoming order for equal scales
 The sort matches 320 pinned C cases with up to 512 sprites. Pixel checks cover
 spectres sampling farther sprites, equal-scale overdraw and clearing stale draw
 entries. Sorting reuses its projection storage and leaves world depth unchanged
-so earlier sprites cannot block later ones. Equal-scale collection still uses the
-actor list; matching the original BSP/sector collection order remains outstanding.
+so earlier sprites cannot block later ones. Live sessions collect each visible
+sector once in BSP order, then follow its head-inserted actor list. Relinks change
+equal-scale overlap; cached sectors also supply sprite lighting after direct
+coordinate changes. Checks cover both sides of a portal, shared-sector BSP leaves
+and visible overlap across save/load.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Every map also runs a 350-tick movement/use/fire script on skills three and five,
 with actor, weapon and HUD rendering plus encountered sound and map-music checks.
@@ -58,6 +61,8 @@ The same recordings also match paired fingerprints for sectors, lines and sides
 at every tick, including floor/ceiling heights and flats, light levels, sector and
 line specials, tags, flags, wall textures and scrolling offsets. Texture names are
 normalised to the original resource indices before comparison.
+Paired fingerprints over each sector's live actor chain also match at every tick,
+including ordering and cached membership during movement and projectile actions.
 Actor relationships, rendering, cosmetic randomness and audio equivalence require
 their separate checks; matching fingerprints do not prove complete world equivalence.
 The title/credit/demo cycle is connected: normal launch starts on the title
@@ -567,6 +572,10 @@ Format 20 retains the next automap mark slot. Marks cycle through numbers 0–9,
 replacing one mark at a time; clearing marks restarts at zero. Placement and
 clearing match 512 operations from the pinned C routines. Earlier saves infer
 the next unused slot, or restart at zero when all ten slots are occupied.
+Format 21 retains each sector's live actor order and cached membership for sprite
+collection and lighting. Duplicate, missing, removed and invalid links are
+rejected before replacing the current world. Earlier formats rebuild these lists
+from saved thinker order at the restored coordinates.
 Marks use the IWAD's original `AMMNUM0`–`AMMNUM9` patches. Placement, patch
 offsets and the original 5×6 edge bounds match 1,024 C drawing scenes at classic
 and widescreen widths, also checked with both supplied games' digit artwork.
@@ -732,6 +741,7 @@ bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-view-height-reference.sh
 bash tools/check-sprite-order-reference.sh
+mehc test sector_links_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
 bash tools/check-movement-reference.sh
 bash tools/check-demo-reference.sh

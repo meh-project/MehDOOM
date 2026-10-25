@@ -397,7 +397,7 @@ class Preview
 			self.world.ExtraLight = self.session.ExtraLight
 			self.world.AnimationTick = self.session.Time - 1; if self.world.AnimationTick < 0 { self.world.AnimationTick = 0 }
 			gear = self.session.Gear; self.world.FixedColormap = engine.PlayerColormap(gear)
-			e = self.world.RenderActors(self.session.Player.Camera(),self.session.Actors,self.session.Catalog); if e != nil { ret false, e }; base = self.world.Frame
+			e = self.world.RenderSession(self.session.Player.Camera(),self.session); if e != nil { ret false, e }; base = self.world.Frame
 			if !self.automap.Active and self.resources.HasLump("PISGA0")
 			{
 				x = self.session.WeaponX >> 16; y = self.session.WeaponY >> 16

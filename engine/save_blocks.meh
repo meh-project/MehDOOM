@@ -23,7 +23,7 @@ extend class Session
 			for thinker = self.schedule
 			{
 				if thinker.Kind == ThinkPlayer { links.Link(-1,self.Player.X,self.Player.Y,0) }
-				if thinker.Kind == ThinkActor { actor = self.Actors[thinker.Index]; if !actor.Removed { self.linkActor(actor) } }
+				if thinker.Kind == ThinkActor { actor = self.Actors[thinker.Index]; if !actor.Removed { links.Link(actor.ID,actor.X,actor.Y,actor.Flags) } }
 			}; ret
 		}
 		count = r.Count(65537); expected:int64 = 0

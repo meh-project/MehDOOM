@@ -50,7 +50,7 @@ fn testIWADEnemyCombat(t:test.Tester)
 			_ = session.Tick(input)
 			for event = session.TakeSounds() { if seen[event.Name] { continue }; sample,e = resources.Sound(event.Name); if e != nil { t.fail(e.str()); ret }; seen[event.Name] = true }
 		}
-		renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e == nil { e = renderer.RenderActors(session.Player.Camera(),session.Actors,session.Catalog) }
+		renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e == nil { e = renderer.RenderSession(session.Player.Camera(),session) }
 		if e != nil { t.fail(e.str()); ret }; t.expect(true,name + " six seconds of enemy and weapon simulation render with valid assets")
 	}
 }

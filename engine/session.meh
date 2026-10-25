@@ -34,6 +34,7 @@ class Session
 	firing:bool; attackHeld:bool; refire:int64
 	level:Map; collision:Collision; tables:Tables
 	soundTargets:[]int64
+	sectorLinks:SectorLinks
 	visibility:Sight
 	doors:[]Door; sectorDoor:[]int64; sectorLines:[][]int64
 	floors:[]FloorMotion; sectorFloor:[]int64; thinkers:[]SectorThinker

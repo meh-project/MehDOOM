@@ -22,6 +22,7 @@ reproduce with that access.
 | DOOM II quit | Farewell audio and clean native shutdown in 1.514 seconds, with no retained mouse capture |
 | Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
 | Fullscreen application switch | A focused native reproduction switches to Finder and back, then advances 67 game ticks with audio eligibility restored; pointer capture waits for a click |
+| Minimise and restore | Actual native window minimisation suspends frame scheduling and releases pointer capture; restoring re-enables scheduling without recapturing |
 
 Application activation now restores gameplay independently of window-key events,
 and focus changes clear stale frame wakes. Existing pointer lifecycle and frame

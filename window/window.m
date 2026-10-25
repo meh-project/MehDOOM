@@ -337,7 +337,7 @@ void windowOpen(char *name, int64_t width, int64_t height, bool focus, meh_ret_w
 			return;
 		}
 		state->window = [mehClassMessage("NSWindow", "alloc") initWithContentRect:NSMakeRect(0, 0, width, height)
-			styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable | NSWindowStyleMaskClosable
+			styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
 			backing:NSBackingStoreBuffered defer:NO];
 		[state->window setAcceptsMouseMovedEvents:YES];
 		state->delegate = [mehClassMessage("MehWindowDelegate", "alloc") initWithState:state];

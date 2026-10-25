@@ -76,6 +76,14 @@ char *NativePointerChecks(void)
 		CHECK(!state->mouseCaptured && connected,"sleep always releases capture");
 		[state->delegate sleepChanged:[(id)objc_getClass("NSNotification") notificationWithName:NSWorkspaceDidWakeNotification object:nil]];
 		CHECK(!state->mouseCaptured,"waking never automatically recaptures");
+		CHECK(windowStartFrames(h)==NULL && mehCaptureMouse(state)==NULL,"start scheduling and capture before minimising");
+		[state->window miniaturize:nil]; mehTestPump(.2); mehRefreshFrames(state);
+		CHECK([state->window isMiniaturized],"native window enters minimised state");
+		CHECK(state->suspended,"minimisation suspends frame scheduling");
+		CHECK(!state->mouseCaptured && connected,"minimisation releases capture");
+		[state->window deminiaturize:nil]; mehTestPump(.2); mehRefreshFrames(state);
+		CHECK(![state->window isMiniaturized] && !state->suspended && !state->mouseCaptured,"restoring the window resumes scheduling without recapturing");
+		windowStopFrames(h);
 		state->fullscreenChanging=YES; state->fullscreenTarget=YES;
 		CHECK(windowFullscreen(h),"fullscreen query reports the requested transition target"); state->fullscreenChanging=NO;
 		state->fullscreenChanging=YES; [state->delegate windowDidFailToEnterFullScreen:state->window];

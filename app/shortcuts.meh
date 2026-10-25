@@ -54,7 +54,12 @@ extend class Preview
 		if key == 97 or key == 101
 		{
 			self.menuSound("SWTCHN")
-			if key == 97 and !self.Menu.CanSave { changed,e = self.shortcutStatus("CANNOT SAVE NOW"); ret true,changed,e }
+			if key == 97
+			{
+				if !self.Menu.HasGame { self.menuSound("OOF"); ret true,false,nil }
+				if self.intermission != nil or self.finale != nil { ret true,false,nil }
+				if !self.Menu.CanSave { changed,e = self.shortcutStatus("CANNOT SAVE NOW"); ret true,changed,e }
+			}
 			if self.quickSlot < 0
 			{
 				if key == 101 { changed,e = self.shortcutStatus("CHOOSE A QUICKSAVE SLOT FIRST"); ret true,changed,e }

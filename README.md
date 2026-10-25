@@ -466,6 +466,8 @@ and quicksave retains the selected slot's name. Saving an occupied slot replaces
 it. Older unnamed saves keep their map/time labels.
 Dead players can save and quicksave while still in a level, matching the original
 menu rules. Loading retains the death state; Enter or E performs the usual restart.
+F6 at the title plays the original refusal cue without opening a menu. During
+intermissions and finales it leaves the current screen and quicksave slot intact.
 Saves live in the `saves/` folder beside the IWAD's settings and use a versioned MehDOOM format,
 separate from Chocolate Doom saves. They include inventory, monsters and stable
 entity relationships, both random streams, moving sectors, switches, explored

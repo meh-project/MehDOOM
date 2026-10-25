@@ -60,6 +60,26 @@ fn testSaveNameSoundSilence(t:test.Tester)
 	t.expect(!preview.Menu.EditingSave and preview.Menu.Screen == app.MenuSave,"silent name cancellation returns to the slot list")
 }
 
+fn testQuickSaveOutsideLevels(t:test.Tester)
+{
+	for state = 0; state < 3; state += 1
+	{
+		for slot = [-1,2]
+		{
+			preview = soundMenuPreview(t); if preview == nil { ret }; preview.quickSlot = slot; preview.Menu.Status = "KEEP"; preview.releaseInput()
+			if state == 0 { preview.Menu.HasGame = false }
+			if state == 1 { preview.intermission = new app.Intermission(preview.session.Statistics(),preview.game,"E1M1","E1M2",preview.session.CosmeticRandom()) }
+			if state == 2 { script = new engine.FinaleScript; script.Text = "END"; script.Flat = "FLOOR"; script.Art = "CREDIT"; preview.finale = new app.Finale(script,preview.session.Catalog) }
+			sounds = ["SWTCHN"]; if state == 0 { append(sounds,"OOF") }
+			checkMenuSound(t,preview,soundMenuKey(97),sounds)
+			t.expect(preview.Menu.Screen == app.MenuClosed and preview.Menu.Status == "KEEP" and preview.quickSlot == slot and !preview.WantsCapture(),"F6 outside a live level preserves the screen, slot and released pointer")
+			t.expect(preview.session.Time == 0 and preview.Store == nil,"unavailable-level quicksave does not advance or access a save store")
+		}
+	}
+	preview = soundMenuPreview(t); if preview == nil { ret }; checkMenuSound(t,preview,soundMenuKey(97),["SWTCHN"])
+	t.expect(preview.Menu.Status == "CANNOT SAVE NOW","a live map still reports an unavailable save directory")
+}
+
 fn testPointerMenuSounds(t:test.Tester)
 {
 	preview = soundMenuPreview(t); if preview == nil { ret }; preview.Menu.Open()

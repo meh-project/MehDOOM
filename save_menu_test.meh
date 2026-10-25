@@ -51,6 +51,8 @@ fn testIWADSaveMenu(t:test.Tester)
 	level,e = engine.LoadMap(wad,name); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
 	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
+	beforeEmpty = preview.session; changed,e = preview.Handle(saveKey(99)); preview.Menu.Selected = 5; changed,e = preview.Handle(saveKey(36))
+	t.expect(e == nil and preview.session == beforeEmpty and preview.Menu.Screen == app.MenuLoad and preview.Menu.Status == "EMPTY SLOT","selecting an empty load slot stays in the menu without treating it as a damaged save")
 	changed,e = preview.menuAction(app.ActionNewGame); preview.AudioReset = false; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19; preview.session.Player.Pitch = 24 * engine.FracUnit
 	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
 	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")

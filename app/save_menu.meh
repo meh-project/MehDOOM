@@ -1,5 +1,6 @@
 @mod app
 @inc engine
+@inc os
 
 extend class Preview
 {
@@ -30,7 +31,15 @@ extend class Preview
 			else if named { e = self.Store.SaveNamed(self.Menu.Slot,self.session,self.automap,self.secretVisited,self.Menu.SaveText) }
 			else { e = self.Store.Save(self.Menu.Slot,self.session,self.automap,self.secretVisited) }
 		}
-		else { e = self.loadSlot(self.Menu.Slot) }
+		else
+		{
+			path,pathError = self.Store.path(self.Menu.Slot)
+			if pathError == nil and !os.Exists(path)
+			{
+				self.Menu.Slots = self.Store.Labels(); self.Menu.Status = "EMPTY SLOT"; ret self.redraw()
+			}
+			e = self.loadSlot(self.Menu.Slot)
+		}
 		if e != nil
 		{
 			eprintln("mehdoom: " + e.str()); self.Menu.Status = "SAVE FAILED - SEE TERMINAL"; if action == ActionLoad { self.Menu.Status = "LOAD FAILED - SEE TERMINAL" }

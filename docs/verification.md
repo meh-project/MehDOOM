@@ -19,7 +19,7 @@ reproduce with that access.
 | DOOM II MAP01 gameplay | 350 simulation ticks in 10.029 seconds (34.90 Hz), with Metal presentation, music and effects |
 | DOOM II MAP08 gameplay | 2,100 ticks in 60.031 seconds (34.98 Hz), 2,098 presentations and 434 effect starts; maximum event work 55.04 ms at 320 × 200 with live music/effects |
 | Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
-| DOOM II quit | Farewell audio and clean native shutdown in 1.514 seconds, with no retained mouse capture |
+| DOOM II quit | Current build: one farewell, 207 frame events and clean native shutdown in 1.508 seconds; no gameplay ticks or retained mouse capture |
 | Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
 | Fullscreen application switch | A focused native reproduction switches to Finder and back, then advances 67 game ticks with audio eligibility restored; pointer capture waits for a click |
 | Minimise and restore | Actual native window minimisation suspends frame scheduling and releases pointer capture; restoring re-enables scheduling without recapturing |

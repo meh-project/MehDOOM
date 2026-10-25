@@ -24,6 +24,20 @@ fn testSlideTraceOpeningRules(t:test.Tester)
 	}
 }
 
+fn testDeadPlayerCommandFriction(t:test.Tester)
+{
+	for momentum = [2048,-2048]
+	{
+		for direction = 0; direction < 3; direction += 1
+		{
+			level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = resources; s = new engine.Session(level,new engine.Tables); s.damagePlayer(1000,0); s.Player.MomX = momentum
+			input = new engine.TicInput; if direction == 1 { input.Forward = 1 }; if direction == 2 { input.Side = 1 }; _ = s.Tick(input)
+			expected:int64 = 0; if direction != 0 { expected = 1856; if momentum < 0 { expected = -1856 } }
+			t.expect(s.Player.MomX == expected and !s.PlayerAlive(),"dead player commands retain forward/side input for the original small-momentum friction rule")
+		}
+	}
+}
+
 fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
 {
 	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }

@@ -96,7 +96,13 @@ class Session
 		self.initSpecials()
 		before = self.Player.Camera(); dirty = self.tickMessage()
 		if self.PlayerAlive() { self.playerInput(input) }
-		else { self.Player.JustAttacked = false; dirty = self.Gear.Damage > 0; input = new TicInput; self.deathThink() }
+		else
+		{
+			self.Player.JustAttacked = false; dirty = self.Gear.Damage > 0
+			// P_XYMovement still sees the dead player's command when deciding
+			// whether to stop small momentum, although player actions are off.
+			deadInput = new TicInput; deadInput.Forward = input.Forward; deadInput.Side = input.Side; input = deadInput; self.deathThink()
+		}
 		wasAlive = self.PlayerAlive()
 		dirty = self.sectorEffects() or dirty
 		if input.Use and !self.Player.UseDown { dirty = self.use() or dirty }; self.Player.UseDown = input.Use

@@ -33,6 +33,9 @@ Ultimate DOOM's DEMO1 on E1M5 matches 34 player/view/inventory/combat/random-sta
 fields at every one of its 1,710 ticks. This exposed and corrected the fresh-game
 button latches and slide-trace rounding: sliding now uses the original checked
 path traversal, including blockmap order and two-sided opening rules.
+DOOM II's MAP11 recording also matches all 34 fields over 1,205 ticks after
+correcting dead-player command handling: movement input still controls the
+original corpse-friction stopping rule, without enabling live player actions.
 The title/credit/demo cycle is connected: normal launch starts on the title
 without an open menu, then plays the supplied recordings with their original
 music, sound effects and HUD. Sequence entries and page deadlines match 120

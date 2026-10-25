@@ -22,9 +22,9 @@ if declare -p MEHDOOM_GAMEPLAY_REFERENCE_DEMO >/dev/null 2>&1 && [ -n "$MEHDOOM_
 	case "$MEHDOOM_GAMEPLAY_REFERENCE_DEMO" in DEMO[1-4]) demos="$MEHDOOM_GAMEPLAY_REFERENCE_DEMO" ;; *) echo 'Expected MEHDOOM_GAMEPLAY_REFERENCE_DEMO=DEMO1..DEMO4' >&2; exit 1 ;; esac
 fi
 for demo in $demos; do
-	status=0
-	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software MEHDOOM_REFERENCE_CONFIG="$work/config/" MEHDOOM_REFERENCE_TRACE="$work/traces/$demo.trace" "$work/build/src/chocolate-doom" -iwad "$MEHDOOM_TEST_IWAD" -timedemo "$demo" -nodraw -noblit -nosound -nogui -config "$work/config/main.cfg" -extraconfig "$work/config/extra.cfg" -savedir "$work/saves" > "$work/$demo.log" 2>&1 || status=$?
+	reference_status=0
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software MEHDOOM_REFERENCE_CONFIG="$work/config/" MEHDOOM_REFERENCE_TRACE="$work/traces/$demo.trace" "$work/build/src/chocolate-doom" -iwad "$MEHDOOM_TEST_IWAD" -timedemo "$demo" -nodraw -noblit -nosound -nogui -config "$work/config/main.cfg" -extraconfig "$work/config/extra.cfg" -savedir "$work/saves" > "$work/$demo.log" 2>&1 || reference_status=$?
 	# Chocolate Doom reports timedemo results through I_Error (exit 255).
-	if [ "$status" -ne 255 ] || ! rg -q '^timed [0-9]+ gametics in ' "$work/$demo.log" || [ ! -s "$work/traces/$demo.trace" ]; then cat "$work/$demo.log" >&2; exit 1; fi
+	if [ "$reference_status" -ne 255 ] || ! rg -q '^timed [0-9]+ gametics in ' "$work/$demo.log" || [ ! -s "$work/traces/$demo.trace" ]; then cat "$work/$demo.log" >&2; exit 1; fi
 done
 MEHDOOM_GAMEPLAY_REFERENCE_DIR="$work/traces" mehc test -F gameplay_reference_test.meh

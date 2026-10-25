@@ -204,7 +204,7 @@ fn testNativeChannelPolicy(t:test.Tester)
 	t.expect(e == nil and output.channels.Voices[1] == nil and !audio.doomAudioVoicePlaying(1) and audio.doomAudioVoicePlaying(0),"origin stop commands stop only the matching native voice")
 	stop.Origin = 10001; e = output.Play([channelEvent("PISTOL",10001),stop],new engine.Camera,8)
 	t.expect(e == nil and output.channels.Voices[1] == nil and !audio.doomAudioVoicePlaying(1),"a start followed by actor removal in the same frame leaves no stale sound playing")
-	e = NativeCheckReusedVoice(buffer); if e != nil { output.Close(); t.fail(e.str()); ret }; t.expect(true,"stale completion callbacks cannot retire a newly reused native voice")
+	e = NativeCheckReusedVoice(buffer); if e != nil { output.Close(); t.fail(e.str()); ret }; t.expect(true,"superseded playback cannot retire a newly reused native voice")
 	e = NativeDrainVoice(0); if e != nil { output.Close(); t.fail(e.str()); ret }; e = output.Play(new([]engine.SoundEvent),new engine.Camera,8)
 	t.expect(e == nil and output.channels.Voices[0] == nil,"naturally completed native buffers free their original channel before the next selection")
 	legacy = new engine.SoundEvent; legacy.Name = "PISTOL"; legacy.Source = 42; e = output.Play([legacy],new engine.Camera,8)
@@ -214,6 +214,6 @@ fn testNativeChannelPolicy(t:test.Tester)
 	if e == nil { e = NativeCheckAudible() }; beforeClock = NativeVoiceClock(0)
 	if e == nil { e = output.Play([saw],new engine.Camera,8) }; if e == nil { e = NativeCheckAudible() }
 	if e != nil { output.Close(); t.fail(e.str()); ret }
-	t.expect(beforeClock >= 0 and NativeVoiceClock(0) > beforeClock,"repeated chainsaw attacks replace their buffer without resetting the running player clock")
+	t.expect(beforeClock >= 0 and NativeVoiceClock(0) > beforeClock,"repeated chainsaw attacks replace their source while the render clock continues")
 	output.Close()
 }

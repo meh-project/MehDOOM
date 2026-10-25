@@ -18,8 +18,7 @@ char *NativeCheckAudible(void) {
 uint64_t NativeVoiceTicket(int64_t slot) { return slot>=0 && slot<16?atomic_load(&doomAudioVoiceTokens[slot]):0; }
 int64_t NativeVoiceClock(int64_t slot) {
 	if (slot<0 || slot>=16) { return -1; }
-	AVAudioTime *time=[doomAudioVoices[slot] playerTimeForNodeTime:doomAudioVoices[slot].lastRenderTime];
-	return time?time.sampleTime:-1;
+	return (int64_t)atomic_load(&doomAudioVoiceState[slot].clock);
 }
 char *NativeCheckVoiceParams(int64_t slot,double gain,double pan) {
 	if (slot<0 || slot>=16 || !doomAudioVoicePlaying(slot)) { return "expected active sound voice"; }
@@ -42,12 +41,12 @@ char *NativeCheckReusedVoice(uint64_t buffer) {
 	char *error=doomAudioPlayVoice(buffer,7,0.5,0); if (error) { return error; }
 	error=doomAudioPlayVoice(buffer,7,0.5,0); if (error) { return error; }
 	CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.01,false);
-	if (!doomAudioVoicePlaying(7)) { return "cancelled completion retired a reused voice"; }
+	if (!doomAudioVoicePlaying(7)) { return "superseded playback retired a reused voice"; }
 	doomAudioStopVoice(7); return doomAudioVoicePlaying(7)?"stopped reused voice stayed active":NULL;
 }
 char *NativeOutputActive(void) {
 	if (!doomAudioEngine.isRunning || !doomMusicSequence.isPlaying) { return "music or engine stopped during playback"; }
-	for (int i=0;i<16;i++) { if (doomAudioVoices[i].isPlaying) { return NULL; } }
+	for (int i=0;i<16;i++) { if (doomAudioVoicePlaying(i)) { return NULL; } }
 	return "sound effects stopped during playback";
 }
 char *NativeAudioChecks(void) {
@@ -68,7 +67,7 @@ char *NativeAudioChecks(void) {
 		}
 		if (!error && (right<=1 || right<=left*2)) { error="native sound did not reach the right stereo channel"; }
 		doomAudioStop();
-		if (!error && doomAudioVoices[0].isPlaying) { error="stopped sound voice is still playing"; }
+		if (!error && doomAudioVoicePlaying(0)) { error="stopped sound voice is still playing"; }
 		if (!error && !doomAudioPlay(loaded.f0,1,2,0)) { error="invalid sound gain was accepted"; }
 		if (!error) {
 			uint8_t song[]={'M','T','h','d',0,0,0,6,0,0,0,1,0,70,'M','T','r','k',0,0,0,15,0,192,0,0,144,60,100,70,128,60,0,0,255,47,0};

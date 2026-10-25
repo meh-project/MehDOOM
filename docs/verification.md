@@ -66,8 +66,9 @@ E1M3's captured peak after the menu changed from −60.5 dB to −19.3 dB, match
 the direct-start peak. All 46 Ultimate DOOM music conversions match the pinned C
 converter, and the existing audio suite passes. Earlier non-silent mixed-output
 checks could pass on effects or residual output; they did not establish correct
-music playback. The user still needs to confirm the repaired music and chainsaw
-in normal play. Temporary capture drivers are removed after investigation.
+music playback. The user subsequently confirmed that music returned, while
+chainsaw attacks remained wrong and idle playback sounded correct. Temporary
+capture drivers are removed after investigation.
 
 A separate offline reproduction found that the system synth's Reset All
 Controllers command leaves channel volume unchanged. A channel muted by one
@@ -79,6 +80,23 @@ The same check also reproduces inherited hard-left panning. Track resets now
 restore centre pan (64); rendered stereo balance fails before that change and
 passes afterwards. These controller checks use offline rendering, without
 audible diagnostics.
+
+The user confirmed that a direct WAD loop restarting DSSAWFUL every four ticks
+sounds correct. A longer live capture then exposed silent cuts late in each
+attack, even after the earlier player-clock fix. Per-voice playback now uses
+continuous PCM source nodes, replacing the source at a render boundary rather
+than interrupting a prefetched player queue. Decoding, channel selection, native
+volume/pan and music playback retain their existing paths. The render callback
+uses atomic publication, never waits or allocates, and reads buffers retained
+until the engine stops.
+
+Muted hardware-rate captures compare the first 4,500 samples (102 ms) of each
+attack against the original waveform. Correlation improved from approximately
+0.94–0.98 to 0.99997 across 24 retriggers, with the inserted cuts removed from
+those segments. The existing audio suite passes, including effect positioning,
+channel reuse, natural completion, explicit stops and music recovery. No new
+permanent capture harness was added. Normal-play confirmation of this chainsaw
+fix remains outstanding.
 
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not

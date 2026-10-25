@@ -12,6 +12,7 @@ extend class Session
 	fn SaveNamedGame(identity:string, secretVisited:bool, map:Automap, description:string) []byte,error
 	{
 		if self.Exit != 0 { ret bytes(0),error("cannot save a completed map") }
+		if len(map.Marks) > 10 or map.NextMark < 0 or map.NextMark > 9 or (len(map.Marks) < 10 and map.NextMark != len(map.Marks)) { ret bytes(0),error("invalid automap mark cursor") }
 		description,e = NormaliseSaveDescription(description); if e != nil { ret bytes(0),e }
 		self.initSpecials()
 		w = new SaveWriter; w.Int(SaveVersion); w.Text(identity); w.Text(self.level.Name)
@@ -23,6 +24,7 @@ extend class Session
 		play,misc = self.random.State(); w.Values([play,misc,self.totalKills,self.totalItems,self.totalSecrets,self.messageTime]); w.Text(self.Message)
 		self.savePlayer(w); self.saveWorld(w); self.saveActors(w); self.saveSchedule(w); self.saveBlockLinks(w); self.saveSoundTargets(w); map.save(w); self.saveMoverRefs(w)
 		w.Int(self.GameTic)
+		w.Int(map.NextMark)
 		data = w.Finish(); if len(data) > MaxSaveBytes { ret bytes(0),error("save exceeds size limit") }; ret data,nil
 	}
 }
@@ -40,6 +42,7 @@ extend class Automap
 		self.savedScale = r.Range(0,16 * FracUnit); self.savedX = r.Int(); self.savedY = r.Int(); self.savedFollow = r.Bool()
 		if self.overview and self.savedScale < self.minimum { r.Reject("invalid saved map zoom") }
 		count = r.Count(10); for i = 0; i < count and r.Error == nil; i += 1 { mark = new Vertex; mark.X = r.Int(); mark.Y = r.Int(); append(self.Marks,mark) }
+		self.NextMark = count % 10
 	}
 }
 
@@ -71,6 +74,7 @@ fn restoreSave(r:SaveReader, info:SaveInfo, level:Map) SavedGame,error
 	s.ResetFace()
 	map = new Automap(level,s.tables); map.load(r); s.loadMoverRefs(r)
 	s.GameTic = s.Time; if r.Version >= 19 { s.GameTic = r.Range(0,2147483647) }
+	if r.Version >= 20 { map.NextMark = r.Range(0,9); if len(map.Marks) < 10 and map.NextMark != len(map.Marks) { r.Reject("invalid automap mark cursor") } }
 	if r.Error != nil { ret nil,r.Error }; if r.at != len(r.data) { ret nil,error("invalid save: trailing data") }
 	if r.Version >= 3 { s.specialsReady = true } else { s.initSpecials() }
 	out = new SavedGame; out.Info = info; out.Level = level; out.Session = s; out.Automap = map; ret out,nil

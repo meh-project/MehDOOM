@@ -12,6 +12,7 @@ class Automap
 	width:int64
 	X:int64; Y:int64; Scale:int64
 	Marks:[]Vertex
+	NextMark:int64
 	level:Map; tables:Tables
 	minimum:int64; savedScale:int64; overview:bool
 	left:int64; right:int64; bottom:int64; top:int64
@@ -51,7 +52,13 @@ class Automap
 	{
 		if !self.Follow { self.X = clamp(self.X + dx * 4 * FracUnit * FracUnit / self.Scale,self.left,self.right); self.Y = clamp(self.Y + dy * 4 * FracUnit * FracUnit / self.Scale,self.bottom,self.top) }
 	}
-	fn Mark() { point = new Vertex; point.X = self.X; point.Y = self.Y; if len(self.Marks) == 10 { self.Marks = new([]Vertex) }; append(self.Marks,point) }
+	fn Mark()
+	{
+		point = new Vertex; point.X = self.X; point.Y = self.Y
+		if self.NextMark < len(self.Marks) { self.Marks[self.NextMark] = point } else { append(self.Marks,point) }
+		self.NextMark = (self.NextMark + 1) % 10
+	}
+	fn ClearMarks() { self.Marks = new([]Vertex); self.NextMark = 0 }
 	fn Point(x:int64, y:int64) int64,int64 { ret self.width / 2 + (x - self.X) * self.Scale / FracUnit / FracUnit,84 - (y - self.Y) * self.Scale / FracUnit / FracUnit }
 	fn wallColour(line:Line, reveal:bool) int64
 	{

@@ -104,8 +104,18 @@ fn WithoutMoverRefs(data:[]byte, level:engine.Map, identity:string) []byte,error
 // WithoutGameTic restores the version-eighteen trailer for migration checks.
 fn WithoutGameTic(data:[]byte, identity:string) []byte,error
 {
+	data,e = WithoutMarkCursor(data,identity); if e != nil { ret bytes(0),e }
 	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
 	if r.Version <= 18 { ret data,nil }; if r.Version != 19 { ret bytes(0),error("legacy fixture requires save version nineteen") }
 	if len(r.data) - 8 < r.at { ret bytes(0),error("truncated game-tic fixture") }
 	out = binary.Clone(data[0:len(r.data) - 8]); out[8] = 18; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
+}
+
+// WithoutMarkCursor creates a version-nineteen fixture without the new cursor.
+fn WithoutMarkCursor(data:[]byte, identity:string) []byte,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,identity); if r.Error != nil { ret bytes(0),r.Error }
+	if r.Version <= 19 { ret data,nil }; if r.Version != 20 { ret bytes(0),error("legacy fixture requires save version twenty") }
+	if len(r.data) - 8 < r.at { ret bytes(0),error("truncated mark-cursor fixture") }
+	out = binary.Clone(data[0:len(r.data) - 8]); out[8] = 19; w = new engine.SaveWriter; w.Data = out; ret w.Finish(),nil
 }

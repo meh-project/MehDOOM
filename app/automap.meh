@@ -20,7 +20,7 @@ class MapControls
 		if event.Kind == window.KeyUp { self.keys[code] = 0; ret true }; if event.Repeat { ret true }; self.keys[code] = 1
 		if code == 3 { map.Follow = !map.Follow }
 		if code == 5 { map.Grid = !map.Grid }
-		if code == 46 { map.Mark() }; if code == 8 { map.Marks = new([]engine.Vertex) }
+		if code == 46 { map.Mark() }; if code == 8 { map.ClearMarks() }
 		if code == 29 { map.Overview() }; ret true
 	}
 	fn Tick(map:engine.Automap) bool

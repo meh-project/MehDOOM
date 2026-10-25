@@ -76,7 +76,7 @@ fn testTracerLegacyAndInvalidClock(t:test.Tester)
 	s = tracerRoom(t); if s == nil { ret }; s.Time = 9; s.GameTic = 17; map = new engine.Automap(s.level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }
 	legacy,e = testsupport.WithoutGameTic(data,"fixture"); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(legacy); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld())
 	t.expect(e == nil and loaded.Session.GameTic == 9,"version-eighteen saves keep their previous level-time homing phase")
-	bad = binary.Clone(data); _ = binary.PutU32LE(bad,len(bad) - 12,2147483648); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+	bad = binary.Clone(data); _ = binary.PutU32LE(bad,len(bad) - 20,2147483648); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
 	r = new engine.SaveReader(bad); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,s.level.CopyWorld()); t.expect(e != nil,"reject an invalid global clock despite a valid checksum")
 	s.GameTic = 2147483647; s.AdvanceGameTics(1); t.expect(s.GameTic == 0 and s.Time == 9,"clock wrapping preserves the four-tick phase without advancing map time")
 }

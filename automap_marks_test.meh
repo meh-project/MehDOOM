@@ -1,0 +1,53 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+@inc binary
+@inc checksum
+
+fn testAutomapMarksReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_AUTOMAP_MARKS_REFERENCE"); if !ok { t.skip("run bash tools/check-automap-marks-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete automap marks reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = resources; map = new engine.Automap(level,new engine.Tables)
+	for step = 0; step < 512; step += 1
+	{
+		clear = step % 73 == 42; if clear { map.ClearMarks() } else { map.X = step * 131 - 32768; map.Y = step * 73 - 16384; map.Mark() }
+		actual = [step,0,map.NextMark,len(map.Marks)]; if clear { actual[1] = 1 }
+		for i = 0; i < 10; i += 1 { x:int64 = -1; y:int64 = 0; if i < len(map.Marks) { x = map.Marks[i].X; y = map.Marks[i].Y }; append(actual,x); append(actual,y) }
+		parts = strings.Split(rows[step]," "); if len(parts) != len(actual) { t.fail("invalid automap mark columns"); ret }
+		for i = 0; i < len(actual); i += 1 { expected,valid = parseInt(parts[i]); if !valid or expected != actual[i] { t.fail(format("automap mark step {} field {}: expected {}, got {}",step,i,parts[i],actual[i])); ret } }
+	}
+	t.expect(true,"512 C mark operations match cyclic replacement, stable mark numbers, coordinates and clear/reset behaviour")
+}
+
+fn restoreMarkSave(data:[]byte, level:engine.Map) engine.SavedGame,error
+{
+	r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); if r.Error != nil { ret nil,r.Error }; ret engine.restoreSave(r,info,level.CopyWorld())
+}
+
+fn testAutomapMarkSaveContinuation(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = resources; level.Name = "E1M1"; s = new engine.Session(level,new engine.Tables); map = new engine.Automap(level,s.tables)
+	for i = 0; i < 13; i += 1 { map.X = i * engine.FracUnit; map.Mark() }
+	data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; loaded,e = restoreMarkSave(data,level); if e != nil { t.fail(e.str()); ret }
+	t.expect(len(loaded.Automap.Marks) == 10 and loaded.Automap.NextMark == 3,"saves retain all ten marks and the next cyclic replacement slot")
+	for i = 13; i < 38; i += 1
+	{
+		map.X = i * engine.FracUnit; loaded.Automap.X = map.X; map.Mark(); loaded.Automap.Mark()
+		first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap); if e != nil or !binary.Equal(first,second) { t.fail("mark continuation differs after load"); ret }
+	}
+	t.expect(true,"mark replacement continues identically through multiple wraps after loading")
+	for count = [0,3,10]
+	{
+		map.ClearMarks(); for i = 0; i < count; i += 1 { map.Mark() }; data,e = s.SaveGame("fixture",false,map); legacy,e = testsupport.WithoutMarkCursor(data,"fixture"); if e != nil { t.fail(e.str()); ret }; loaded,e = restoreMarkSave(legacy,level)
+		t.expect(e == nil and loaded.Automap.NextMark == count % 10,"legacy saves infer the first available mark slot or restart at zero when full")
+	}
+	map.ClearMarks(); data,e = s.SaveGame("fixture",false,map)
+	for cursor = [1,10]
+	{
+		bad = binary.Clone(data); _ = binary.PutU32LE(bad,len(bad) - 12,cursor); _ = binary.PutU32LE(bad,len(bad) - 4,int64(checksum.CalcCRC32(bad[0:len(bad) - 4])))
+		loaded,e = restoreMarkSave(bad,level); t.expect(e != nil and loaded == nil,"reject inconsistent or out-of-range mark cursors even with a valid checksum")
+	}
+}

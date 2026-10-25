@@ -475,6 +475,10 @@ clock continues through menus, pauses, intermissions and finales, independently
 of map time, and carries across level changes. Earlier saves recover their
 previous map-time homing phase. Tracer steering, smoke, puff effects and random
 progression match 4,096 cases from the pinned C routines.
+Format 20 retains the next automap mark slot. Marks cycle through numbers 0–9,
+replacing one mark at a time; clearing marks restarts at zero. Placement and
+clearing match 512 operations from the pinned C routines. Earlier saves infer
+the next unused slot, or restart at zero when all ten slots are occupied.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.

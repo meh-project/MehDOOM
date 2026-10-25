@@ -155,7 +155,11 @@ class Preview
 		}
 		if self.intermission != nil
 		{
-			if advancePressed(event)
+			wasFiring = self.input.Read().Fire; self.input.Handle(event)
+			// Modifier events can also arrive when Shift/Option changes while
+			// Control remains down. Advance only on the new firing edge.
+			keyboardFire = event.Kind == window.ModifiersChanged and !wasFiring and self.input.Read().Fire
+			if advancePressed(event) or keyboardFire
 			{
 				name = self.intermission.Advance(); if name != "" { self.menuSound(name) }
 				if self.intermission.Done { ret self.advanceLevel() }; ret self.redraw()

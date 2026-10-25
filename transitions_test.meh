@@ -148,3 +148,15 @@ fn testIntermissionPointerPersistence(t:test.Tester)
 	e = preview.startLevel(preview.initial.CopyWorld(),nil,true); if e != nil { t.fail(e.str()); ret }; changed,e = preview.finishLevel()
 	t.expect(e == nil and preview.intermission.pointerOn,"later intermissions inherit the original persistent pointer state")
 }
+
+fn testIntermissionKeyboardFire(t:test.Tester)
+{
+	preview = transitionRoom(t); if preview == nil { ret }; e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }; changed,e = preview.finishLevel(); if e != nil { t.fail(e.str()); ret }
+	event = new Event; event.Kind = ModifiersChanged; event.Code = 59; event.Modifiers = Control
+	changed,e = preview.Handle(event)
+	t.expect(e == nil and preview.intermission.state == 10 and preview.intermission.entering == 0,"Control fire completes the intermission count")
+	event.Modifiers = Control | Shift; changed,e = preview.Handle(event)
+	t.expect(e == nil and preview.intermission.entering == 0,"other modifier changes cannot repeat held Control fire")
+	event.Modifiers = 0; changed,e = preview.Handle(event); event.Modifiers = Control; changed,e = preview.Handle(event)
+	t.expect(e == nil and preview.intermission.entering > 0,"release and press Control again advances to the next-map screen")
+}

@@ -23,7 +23,21 @@ static char *doomAudioFailure(NSString *operation,NSError *error) {
 	snprintf(doomAudioError,sizeof doomAudioError,"sound: %s: %s",operation.UTF8String,error?error.localizedDescription.UTF8String:"audio device is unavailable");
 	return doomAudioError;
 }
+static char *doomAudioEnsureRunning(void);
 #include "music.m"
+static char *doomAudioEnsureRunning(void) {
+	if (!doomAudioEngine) { return "sound: output is closed"; }
+	if (doomAudioEngine.isRunning) { return NULL; }
+	BOOL resumeMusic=doomMusicSequence.isPlaying;
+	if (resumeMusic) { doomMusicPosition=doomMusicSequence.currentPositionInBeats; [doomMusicSequence stop]; }
+	NSError *error=nil; [doomAudioEngine prepare];
+	if (![doomAudioEngine startAndReturnError:&error]) { return doomAudioFailure(@"resume output",error); }
+	if (resumeMusic) {
+		doomMusicSequence.currentPositionInBeats=doomMusicPosition;
+		if (![doomMusicSequence startAndReturnError:&error]) { return doomAudioFailure(@"resume MIDI score",error); }
+	}
+	return NULL;
+}
 void doomAudioStopVoice(int64_t slot) {
 	if (slot<0 || slot>=16) { return; }
 	atomic_store(&doomAudioVoiceTokens[slot],0); [doomAudioVoices[slot] stop]; doomAudioSources[slot]=0;
@@ -81,6 +95,7 @@ char *doomAudioUpdateVoice(int64_t slot,double gain,double pan) {
 	if (!doomAudioEngine) { return "sound: output is closed"; }
 	if (slot<0 || slot>=16) { return "sound: invalid voice index"; }
 	if (!isfinite(gain) || !isfinite(pan) || gain<0 || gain>1 || pan< -1 || pan>1) { return "sound: invalid volume or pan"; }
+	char *error=doomAudioEnsureRunning(); if (error) { return error; }
 	if (doomAudioVoicePlaying(slot)) { doomAudioVoices[slot].volume=(float)gain; doomAudioVoices[slot].pan=(float)pan; }
 	return NULL;
 }
@@ -89,6 +104,7 @@ char *doomAudioPlayVoice(uint64_t buffer,int64_t slot,double gain,double pan) {
 		if (!doomAudioEngine || !buffer || buffer>doomAudioBuffers.count) { return "sound: invalid sound buffer or closed output"; }
 		if (slot<0 || slot>=16) { return "sound: invalid voice index"; }
 		if (!isfinite(gain) || !isfinite(pan) || gain<0 || gain>1 || pan< -1 || pan>1) { return "sound: invalid volume or pan"; }
+		char *error=doomAudioEnsureRunning(); if (error) { return error; }
 		doomAudioStopVoice(slot); AVAudioPlayerNode *voice=doomAudioVoices[slot]; voice.volume=(float)gain; voice.pan=(float)pan;
 		uint_fast64_t ticket=atomic_fetch_add(&doomAudioTicket,1)+1; atomic_store(&doomAudioVoiceTokens[slot],ticket);
 		// Retire when rendering finishes, as the SDL mixer does, rather than

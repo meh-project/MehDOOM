@@ -1,4 +1,17 @@
 #include "../audio/audio.m"
+void NativeSuspendOutput(void) { [doomAudioEngine stop]; }
+char *NativeCheckAudible(void) {
+	@autoreleasepool {
+		AVAudioPCMBuffer *buffer=[[[AVAudioPCMBuffer alloc] initWithPCMFormat:doomAudioEngine.manualRenderingFormat frameCapacity:1024] autorelease];
+		double energy=0;
+		for (int i=0;i<8;i++) {
+			NSError *error=nil;
+			if ([doomAudioEngine renderOffline:1024 toBuffer:buffer error:&error]==AVAudioEngineManualRenderingStatusError) { return doomAudioFailure(@"render resumed output",error); }
+			for (AVAudioFrameCount frame=0;frame<buffer.frameLength;frame++) { energy+=fabs(buffer.floatChannelData[0][frame])+fabs(buffer.floatChannelData[1][frame]); }
+		}
+		return energy>0.01?NULL:"resumed output rendered silence";
+	}
+}
 uint64_t NativeVoiceTicket(int64_t slot) { return slot>=0 && slot<16?atomic_load(&doomAudioVoiceTokens[slot]):0; }
 char *NativeCheckVoiceParams(int64_t slot,double gain,double pan) {
 	if (slot<0 || slot>=16 || !doomAudioVoicePlaying(slot)) { return "expected active sound voice"; }

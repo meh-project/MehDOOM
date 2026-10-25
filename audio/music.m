@@ -43,6 +43,7 @@ char *doomMusicLoad(meh_list *midi) {
 	@autoreleasepool {
 		if (doomMusicError[0]) { return doomMusicError; }
 		if (!doomAudioEngine || !doomMusicInstrument || !midi || !midi->items || midi->length<14 || midi->length>4*1024*1024) { return "music: invalid MIDI data or closed output"; }
+		char *resumeError=doomAudioEnsureRunning(); if (resumeError) { return resumeError; }
 		@try {
 			AVAudioSequencer *sequence=[[AVAudioSequencer alloc] initWithAudioEngine:doomAudioEngine]; NSError *error=nil;
 			NSData *data=[[[NSData alloc] initWithBytes:midi->items length:(NSUInteger)midi->length] autorelease];
@@ -61,6 +62,7 @@ char *doomMusicControl(double volume,bool active) {
 	@autoreleasepool {
 		if (!isfinite(volume) || volume<0 || volume>1) { return "music: invalid volume"; }
 		if (!doomMusicSequence) { return NULL; }
+		if (active) { char *error=doomAudioEnsureRunning(); if (error) { return error; } }
 		doomMusicMixer.outputVolume=active?(float)volume:0;
 		if (!active && doomMusicSequence.isPlaying) { doomMusicPosition=doomMusicSequence.currentPositionInBeats; [doomMusicSequence stop]; doomMusicSilence(); }
 		if (active && !doomMusicSequence.isPlaying) {

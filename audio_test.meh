@@ -15,6 +15,8 @@ extern fn NativeDrainVoice(slot:int64) error
 extern fn NativeCheckReusedVoice(buffer:uint64) error
 extern fn NativeCheckVoiceParams(slot:int64, gain:float64, pan:float64) error
 extern fn NativeVoiceTicket(slot:int64) uint64
+extern fn NativeSuspendOutput()
+extern fn NativeCheckAudible() error
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
 
 fn testAudioFailureIsolation(t:test.Tester)
@@ -49,8 +51,15 @@ fn testIWADAudioTransitions(t:test.Tester)
 	for name = names
 	{
 		e = output.Music(name,5,true); if e != nil { t.fail(e.str()); break }
+		for cycle = 0; cycle < 3; cycle += 1
+		{
+			e = output.Music(name,5,false); NativeSuspendOutput()
+			if e == nil { e = output.Music(name,5,true) }; if e != nil { break }
+		}
+		if e != nil { t.fail(e.str()); break }
 		event = new engine.SoundEvent; event.Name = "PISTOL"; e = output.Play([event],new engine.Camera,8)
 		if e == nil { e = NativeOutputActive() }; if e != nil { t.fail(e.str()); break }
+		e = NativeCheckAudible(); if e != nil { t.fail(e.str()); break }
 		t.expect(true,"native music and sound effects continue after switching to " + name)
 	}
 	output.Close()

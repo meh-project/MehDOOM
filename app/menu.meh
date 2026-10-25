@@ -28,6 +28,7 @@ const ActionQuickSave:int64 = 9
 const ActionQuickLoad:int64 = 10
 const ActionOpenSave:int64 = 11
 const ActionOpenHelp:int64 = 12
+const ActionOpenEndGame:int64 = 13
 
 // Menu provides the keyboard and pointer model for the in-game menu screens.
 class Menu
@@ -90,7 +91,7 @@ class Menu
 	fn Notice(text:string) { self.Screen = MenuNotice; self.ConfirmText = text; self.Status = ""; self.EditingSave = false }
 	fn count() int64
 	{
-		if self.Screen == MenuSettings { ret 14 }
+		if self.Screen == MenuSettings { ret 15 }
 		if self.Screen == MenuEpisode { ret self.Episodes }
 		if self.Screen == MenuSkill { ret 5 }
 		if self.Screen == MenuSave or self.Screen == MenuLoad { ret 7 }
@@ -201,7 +202,7 @@ class Menu
 	{
 		keys = ""; if self.Screen == MenuMain { keys = "NOQLR"; if self.HasGame { keys = "RNOQSLR" } }
 		if self.Screen == MenuEpisode { keys = "KTIT" }; if self.Screen == MenuSkill { keys = "IHHUN" }
-		if self.Screen == MenuSettings { keys = "FIMAFFSMMGWFSB" }; if self.Screen == MenuSave or self.Screen == MenuLoad { keys = "123456B" }
+		if self.Screen == MenuSettings { keys = "FIMAFFSMMGWFSEB" }; if self.Screen == MenuSave or self.Screen == MenuLoad { keys = "123456B" }
 		count = self.count(); if count <= 0 { ret false }
 		for step = 1; step <= count; step += 1
 		{
@@ -295,7 +296,8 @@ class Menu
 		}
 		if self.Screen == MenuSettings
 		{
-			if self.Selected == 13 { self.Open(); ret ActionNone }
+			if self.Selected == 14 { self.Open(); ret ActionNone }
+			if self.Selected == 13 { ret ActionOpenEndGame }
 			if self.Selected == 0 { self.Config.FreeLook = !self.Config.FreeLook }
 			if self.Selected == 1 { self.Config.InvertMouse = !self.Config.InvertMouse }
 			if self.Selected == 2
@@ -361,8 +363,8 @@ class Menu
 		if self.Screen == MenuSettings
 		{
 			patch, e = resources.Patch("M_OPTTTL"); if e != nil { ret e }; self.Frame.DrawPatch(patch, 160 - patch.Width / 2, 10)
-			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "MESSAGES", "GAMMA", "WIDESCREEN", "FIELD OF VIEW", "STATUS BAR", "BACK"]
-			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10",toggleText(self.Config.ShowMessages),self.Config.Gamma.str() + "/4",toggleText(self.Config.Widescreen),self.Config.FieldOfView.str(),toggleText(self.Config.ShowStatusBar), ""]
+			labels = ["FREE LOOK", "INVERT MOUSE", "MOUSE SENSITIVITY", "ALWAYS RUN", "FULLSCREEN", "SHOW FPS", "SOUND VOLUME", "MUSIC VOLUME", "MESSAGES", "GAMMA", "WIDESCREEN", "FIELD OF VIEW", "STATUS BAR", "END GAME", "BACK"]
+			values = [toggleText(self.Config.FreeLook), toggleText(self.Config.InvertMouse), self.Config.Sensitivity.str() + "/20", toggleText(self.Config.AlwaysRun), toggleText(self.Config.Fullscreen), toggleText(self.Config.ShowFPS),self.Config.SoundVolume.str() + "/10",self.Config.MusicVolume.str() + "/10",toggleText(self.Config.ShowMessages),self.Config.Gamma.str() + "/4",toggleText(self.Config.Widescreen),self.Config.FieldOfView.str(),toggleText(self.Config.ShowStatusBar), "", ""]
 			for i = 0; i < 8; i += 1
 			{
 				row = i + self.Scroll

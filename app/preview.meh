@@ -270,6 +270,7 @@ class Preview
 		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		if action == ActionOpenSave { ret self.openSaveMenu() }
 		if action == ActionOpenHelp { ret self.openHelp() }
+		if action == ActionOpenEndGame { ret self.openEndGame() }
 		if action == ActionStorage
 		{
 			self.releaseInput(); self.Menu.Status = ""

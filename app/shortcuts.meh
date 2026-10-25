@@ -55,8 +55,7 @@ extend class Preview
 		if key == 98
 		{
 			self.menuSound("SWTCHN")
-			if !self.Menu.HasGame { self.menuSound("OOF"); ret true,false,nil }
-			self.Menu.Confirm(ActionEndGame,EndGamePrompt()); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
+			changed,e = self.openEndGame(); ret true,changed,e
 		}
 		if key == 97 or key == 101
 		{
@@ -86,6 +85,11 @@ extend class Preview
 			self.Menu.Help(pages); self.releaseInput()
 		}
 		ret self.redraw()
+	}
+	fn openEndGame() bool,error
+	{
+		if !self.Menu.HasGame { self.menuSound("OOF"); ret false,nil }
+		self.Menu.Confirm(ActionEndGame,EndGamePrompt()); self.releaseInput(); ret self.redraw()
 	}
 	fn shortcutNotice(text:string) bool,error { self.Menu.Notice(text); self.releaseInput(); ret self.redraw() }
 	fn shortcutStatus(text:string) bool,error { self.Menu.Open(); self.Menu.Status = text; self.releaseInput(); ret self.redraw() }

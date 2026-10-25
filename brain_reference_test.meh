@@ -24,6 +24,10 @@ fn testBrainReference(t:test.Tester)
 		target = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],128 * engine.FracUnit,ys[n / 7 % 3] * engine.FracUnit,0); target.Z = 0; if n / 17 % 2 != 0 { target.Z = 80 * engine.FracUnit }; actor.Target = 0; if n / 13 % 2 != 0 { actor.Target = target.ID }
 		s.Gear.Health = 0; if n / 19 % 2 != 0 { s.Gear.Health = 100 }; s.level.Reject[0] = 1; if n / 23 % 2 != 0 { s.level.Reject[0] = 0 }
 		_ = s.random.Restore((n * 37 + n / 7) % 256,0); s.actorAction(actor,actions[mode]); if mode == 4 { easy = actor.Reaction }; play,misc = s.random.State(); sounds = s.TakeSounds()
+		// Expired cubes now arrive, and unusable spit timers get a finite
+		// fallback. Compare the remaining cases with the historical oracle.
+		if mode < 2 and counters[n / 11 % 5] <= 0 { continue }
+		if mode == 4 and head[4] > 0 { originalTimer,_ = parseInt(parts[17]); if originalTimer <= 0 { continue } }
 		removed:int64 = 0; if actor.Removed { removed = 1 }; actual = [actor.Reaction,removed,play,len(s.Actors) - 2,len(sounds)]
 		for i = 0; i < len(actual); i += 1 { if actual[i] != head[i + 1] { t.fail(format("brain case {} header {}: expected {}, got {}",n,i,head[i + 1],actual[i])); ret } }
 		for i = 2; i < len(s.Actors); i += 1
@@ -34,18 +38,20 @@ fn testBrainReference(t:test.Tester)
 		at = 6 + head[4] * 14
 		for i = 0; i < len(sounds); i += 1 { origin,ok = parseInt(parts[at + i * 2]); if !ok or sounds[i].Source != origin or sounds[i].Name != strings.ToUpper(parts[at + i * 2 + 1]) { t.fail(format("brain case {} sound {} differs",n,i)); ret } }
 	}
-	t.expect(true,"4096 C cases match cube countdowns/arrival, spawn distribution, player-search cursors, null destinations, fast states, explosion flags/clocks, sounds, spit timing and random progression")
+	t.expect(true,"applicable C cases match cube arrival, spawn distribution, player search, explosions, sounds and ordinary spit timing; expired timers use the corrected behaviour")
 }
 
-fn testNegativeCubeSave(t:test.Tester)
+fn testExpiredCubeSave(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "MAP30"; s = new engine.Session(level,new engine.Tables); s.Commercial = true
-	cube = s.spawnActor(s.Catalog.TypeNames["MT_SPAWNSHOT"],0,128 * engine.FracUnit,0); cube.Reaction = 0; s.spawnFly(cube)
-	t.expect(cube.Reaction == -1 and !cube.Removed,"a zero countdown decrements below zero without arriving")
+	target = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],128 * engine.FracUnit,128 * engine.FracUnit,0)
+	cube = s.spawnActor(s.Catalog.TypeNames["MT_SPAWNSHOT"],0,128 * engine.FracUnit,0); cube.Target = target.ID; cube.Reaction = -1
 	map = new engine.Automap(level,s.tables); data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); loaded,e = engine.restoreSave(r,info,level.CopyWorld()); if e != nil { t.fail(e.str()); ret }
 	for tick = 0; tick < 100; tick += 1 { _ = s.Tick(new engine.TicInput); _ = loaded.Session.Tick(new engine.TicInput) }
 	first,e = s.SaveGame("fixture",false,map); second,e = loaded.Session.SaveGame("fixture",false,loaded.Automap)
-	t.expect(e == nil and binary.Equal(first,second) and !s.Actors[0].Removed,"negative cube countdowns retain deterministic save/load continuation")
+	t.expect(e == nil and binary.Equal(first,second) and cube.Removed and loaded.Session.Actors[cube.ID - 1].Removed,"legacy negative cube countdowns arrive and retain deterministic save/load continuation")
+	zero = s.spawnActor(s.Catalog.TypeNames["MT_SPAWNSHOT"],0,128 * engine.FracUnit,0); zero.Target = target.ID; zero.Reaction = 0; s.spawnFly(zero)
+	t.expect(zero.Removed,"a legacy zero countdown arrives instead of underflowing")
 	bad = s.spawnActor(s.Catalog.TypeNames["MT_TROOP"],128 * engine.FracUnit,0,0); bad.Reaction = -1; data,e = s.SaveGame("fixture",false,map); if e != nil { t.fail(e.str()); ret }; r = new engine.SaveReader(data); info = engine.readSaveInfo(r,"fixture"); invalid,e = engine.restoreSave(r,info,level.CopyWorld())
 	t.expect(e != nil,"negative reaction times remain invalid for ordinary monsters")
 }

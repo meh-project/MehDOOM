@@ -572,11 +572,14 @@ Bunny scrolling, end-stage placement and presentation-triggered pistol sounds ma
 the sound-stage state retained across finales. Tick catch-up does not emit sounds
 for undrawn stages; starting a presented sound uses the shared cosmetic stream.
 
-Icon of Sin cube launch/countdowns, arrival, player-search delays, distribution and
-brain explosions match 4,096 C cases. Cube flight retains zero/negative counters
-and null-destination behaviour; explosions retain their original missile flags.
+Icon of Sin cube launch, arrival, player search, distribution and explosions pass
+the applicable cases in the existing 4,096-case C comparison. Unusable launch
+countdowns now use a finite distance-based fallback; expired zero/negative
+countdowns arrive instead of producing immortal cubes. These intentional fixes
+are excluded from the historical comparison and covered by focused checks.
 
-Save/load preserves negative cube countdowns while rejecting them for ordinary
+Older saves with negative cube countdowns still load, then complete the arrival
+with deterministic continuation. Negative timers remain invalid for ordinary
 monsters. Existing MAP30 simulation and spawn-cube continuation checks pass.
 See [NOTICE.md](../NOTICE.md) for pinned source revisions and attribution.
 

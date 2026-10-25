@@ -35,7 +35,9 @@ extend class Session
 	}
 	fn spawnFly(cube:Actor)
 	{
-		cube.Reaction = Fixed(cube.Reaction - 1); if cube.Reaction != 0 { ret }
+		// Older saves can contain cubes whose original timer underflowed.
+		// Treat an expired timer as arrival rather than extending it forever.
+		if cube.Reaction > 0 { cube.Reaction -= 1 }; if cube.Reaction > 0 { ret }
 		target = self.targetInfo(cube.Target)
 		fog = self.spawnActor(self.Catalog.TypeNames["MT_SPAWNFIRE"],target.X,target.Y,target.Z); fog.Z = target.Z; self.actorSound(fog,"TELEPT")
 		roll = self.random.Play(); name = "MT_BRUISER"

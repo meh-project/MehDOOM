@@ -1,5 +1,8 @@
 #include "../audio/audio.m"
 void NativeSuspendOutput(void) { [doomAudioEngine stop]; }
+static AVAudioEngine *testUnavailableEngine;
+void NativeLoseOutput(void) { testUnavailableEngine=doomAudioEngine; doomAudioEngine=nil; }
+void NativeRestoreOutput(void) { doomAudioEngine=testUnavailableEngine; testUnavailableEngine=nil; }
 char *NativeCheckAudible(void) {
 	@autoreleasepool {
 		AVAudioPCMBuffer *buffer=[[[AVAudioPCMBuffer alloc] initWithPCMFormat:doomAudioEngine.manualRenderingFormat frameCapacity:1024] autorelease];

@@ -30,6 +30,8 @@ class Output
 	musicName:string
 	musicScores:map[string]engine.MusicScore
 	MusicError:bool
+	musicLoaded:bool; invalidMusic:bool
+	musicFailureText:string; effectFailureText:string
 	channels:engine.SoundChannels
 	fn init(resources:engine.Resources, manual:bool) error
 	{
@@ -54,25 +56,27 @@ class Output
 			e = self.playSound(event,float64(level) / 127.0,float64(separation - 128) / 128.0)
 			if e != nil
 			{
-				self.failedSounds[event.Name] = true
-				if failures != "" { failures += "; " }; failures += "effect " + event.Name + ": " + e.str()
+				message = e.str()
+				if self.failedSounds[event.Name] or message != self.effectFailureText
+				{ if failures != "" { failures += "; " }; failures += "effect " + event.Name + ": " + message }
+				if !self.failedSounds[event.Name] { self.effectFailureText = message }
 			}
 		}
 		if failures != "" { ret error(failures) }; ret nil
 	}
 	fn playSound(event:engine.SoundEvent, gain:float64, pan:float64) error
 	{
-		priority,ok = engine.SoundPriority(event.Name); if !ok { ret error("unknown sound effect " + event.Name) }
+		priority,ok = engine.SoundPriority(event.Name); if !ok { self.failedSounds[event.Name] = true; ret error("unknown sound effect " + event.Name) }
 		origin = eventOrigin(event); old = self.channels.Stop(origin)
 		slot = self.channels.Allocate(origin,priority); if slot < 0 { ret nil }
 		if old >= 0 and old != slot { doomAudioStopVoice(old) }
 		buffer = self.buffers[event.Name]
 		if buffer == 0
 		{
-			sample,e = self.resources.Sound(event.Name); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; ret e }
+			sample,e = self.resources.Sound(event.Name); if e != nil { self.failedSounds[event.Name] = true; doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; ret e }
 			buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; ret e }; self.buffers[event.Name] = buffer
 		}
-		e = doomAudioPlayVoice(buffer,slot,gain,pan); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil } else { self.channels.Voices[slot].Event = event }; ret e
+		e = doomAudioPlayVoice(buffer,slot,gain,pan); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil } else { self.channels.Voices[slot].Event = event; self.effectFailureText = "" }; ret e
 	}
 	// Update keeps active positional voices attached to stable actor IDs. Sector
 	// sound origins keep their map midpoint; local/global voices stay centred.
@@ -104,19 +108,28 @@ class Output
 		ret nil
 	}
 	fn Stop() { if self.open { doomAudioStop(); self.channels.Clear() } }
-	fn musicFailure(e:error) error { self.MusicError = true; _ = doomMusicControl(0,false); ret e }
+	fn musicFailure(e:error) error
+	{
+		self.MusicError = true; _ = doomMusicControl(0,false)
+		message = e.str(); if message == self.musicFailureText { ret nil }; self.musicFailureText = message; ret e
+	}
 	fn Music(name:string, volume:int64, active:bool) error
 	{
 		if !self.open or name == "" { ret nil }
 		if self.musicName != name
 		{
-			self.musicName = name; self.MusicError = false
-			score = self.musicScores[name]; e:error
-			if score == nil { score,e = self.resources.Music(name); if e != nil { ret self.musicFailure(e) }; self.musicScores[name] = score }
-			e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) }
+			self.musicName = name; self.MusicError = false; self.musicLoaded = false; self.invalidMusic = false; self.musicFailureText = ""
 		}
-		if self.MusicError { ret nil }
-		e = doomMusicControl(float64(volume) / 10.0,active); if e != nil { ret self.musicFailure(e) }; ret nil
+		if self.invalidMusic { ret nil }
+		if !self.musicLoaded
+		{
+			score = self.musicScores[name]; e:error
+			if score == nil { score,e = self.resources.Music(name); if e != nil { self.invalidMusic = true; ret self.musicFailure(e) }; self.musicScores[name] = score }
+			e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) }
+			self.musicLoaded = true
+		}
+		e = doomMusicControl(float64(volume) / 10.0,active); if e != nil { ret self.musicFailure(e) }
+		self.MusicError = false; self.musicFailureText = ""; ret nil
 	}
 	fn Close() { if self.open { doomAudioClose(); self.channels.Clear(); self.open = false } }
 }

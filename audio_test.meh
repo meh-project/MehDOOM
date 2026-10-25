@@ -17,6 +17,8 @@ extern fn NativeCheckVoiceParams(slot:int64, gain:float64, pan:float64) error
 extern fn NativeVoiceTicket(slot:int64) uint64
 extern fn NativeVoiceClock(slot:int64) int64
 extern fn NativeSuspendOutput()
+extern fn NativeLoseOutput()
+extern fn NativeRestoreOutput()
 extern fn NativeCheckAudible() error
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
 
@@ -39,7 +41,18 @@ fn testAudioFailureIsolation(t:test.Tester)
 	e = output.Music("MISSING",5,true); t.expect(e != nil,"missing music reports its error")
 	e = output.Music("MISSING",5,true); t.expect(e == nil,"failed track does not flood the log")
 	e = output.Music("VALID",5,true); t.expect(e == nil and !output.MusicError,"selecting a different map track recovers from a music error")
-	e = NativeOutputActive(); if e != nil { t.fail(e.str()) }; output.Close()
+	e = NativeOutputActive(); if e != nil { t.fail(e.str()) }
+	NativeLoseOutput(); musicError = output.Music("VALID",5,true); effectError = output.Play([good],new engine.Camera,8)
+	repeatedMusicError = output.Music("VALID",5,true); repeatedEffectError = output.Play([good],new engine.Camera,8); NativeRestoreOutput()
+	t.expect(musicError != nil and effectError != nil,"a temporary backend failure reports both music and effect errors")
+	t.expect(repeatedMusicError == nil and repeatedEffectError == nil,"the same transient failure is reported once while recovery remains possible")
+	e = output.Music("VALID",5,true); if e == nil { e = output.Play([good],new engine.Camera,8) }; if e == nil { e = NativeOutputActive() }
+	t.expect(e == nil and !output.MusicError,"valid music and effects recover after a transient failure without changing tracks or reopening output")
+	output.musicScores["NEXT"] = score; NativeLoseOutput(); e = output.Music("NEXT",5,true); NativeRestoreOutput()
+	t.expect(e != nil,"a failed native track change reports its transient error")
+	e = output.Music("NEXT",5,true); if e == nil { e = output.Play([good],new engine.Camera,8) }; if e == nil { e = NativeOutputActive() }
+	t.expect(e == nil and !output.MusicError,"a track that failed to load natively retries and recovers without another map change")
+	output.Close()
 }
 
 fn testIWADAudioTransitions(t:test.Tester)

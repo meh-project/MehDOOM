@@ -35,8 +35,12 @@ and corrected fresh-game button latches, slide-trace rounding, dead-player comma
 handling and pickup height clipping during lift movement. Sliding uses the original
 path traversal; corpse friction retains movement commands; height clipping checks
 live thing contacts before geometry, preserving the dropped-weapon pickup on MAP26.
-These traces compare player state and the gameplay random cursor; actor-state,
-rendering, cosmetic randomness and audio equivalence require their separate checks.
+At every tick, the traces also compare actor counts and two ordered 32-bit
+fingerprints over 21 actor fields: type, position, momentum, angle, floor/ceiling,
+dimensions, flags, health, state/tics and monster decision counters. The separately
+owned player and immutable teleport destinations are excluded from actor hashes.
+Actor relationships, rendering, cosmetic randomness and audio equivalence require
+their separate checks; matching fingerprints do not prove complete world equivalence.
 The title/credit/demo cycle is connected: normal launch starts on the title
 without an open menu, then plays the supplied recordings with their original
 music, sound effects and HUD. Sequence entries and page deadlines match 120

@@ -24,6 +24,29 @@
             };
             for (size_t n = 0; n < sizeof(values) / sizeof(values[0]); n++)
                 fprintf(trace, "%s%lld", n ? " " : "", (long long)values[n]);
-            fputc('\n', trace);
+            uint32_t actor_hash = 2166136261u, actor_check = 5381u;
+            int actor_count = 0;
+            for (thinker_t *link = thinkercap.next; link != &thinkercap; link = link->next)
+            {
+                if (link->function.acp1 != (actionf_p1)P_MobjThinker) continue;
+                mobj_t *a = (mobj_t *)link;
+                // Meh owns the player separately and keeps teleport markers
+                // as immutable map things rather than active actors.
+                if (a == p->mo || a->type == MT_TELEPORTMAN) continue;
+                const int64_t actor_words[] = {
+                    a->type, a->x, a->y, a->z, a->momx, a->momy, a->momz,
+                    a->angle, a->floorz, a->ceilingz, a->radius, a->height,
+                    (uint32_t)a->flags, a->health, a->state - states, a->tics,
+                    a->reactiontime, a->movedir, a->movecount, a->threshold, a->lastlook
+                };
+                for (size_t n = 0; n < sizeof(actor_words) / sizeof(actor_words[0]); n++)
+                {
+                    uint32_t word = (uint32_t)actor_words[n];
+                    actor_hash = (actor_hash ^ word) * 16777619u;
+                    actor_check = actor_check * 33u + word;
+                }
+                actor_count++;
+            }
+            fprintf(trace, " %d %u %u\n", actor_count, actor_hash, actor_check);
         }
     }

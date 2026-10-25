@@ -309,7 +309,7 @@ class Menu
 			if self.Selected == 8 { self.Config.ShowMessages = !self.Config.ShowMessages }
 			if self.Selected == 9 { self.Config.Gamma = (self.Config.Gamma + direction + 5) % 5 }
 			if self.Selected == 10 { self.Config.Widescreen = !self.Config.Widescreen }
-			if self.Selected == 11 { value = self.Config.FieldOfView + direction * 5; if value < 90 { value = 90 }; if value > 140 { value = 140 }; self.Config.FieldOfView = value }
+			if self.Selected == 11 { value = self.Config.FieldOfView + direction * 5; if value < 90 { value = 90 }; if value > 160 { value = 160 }; self.Config.FieldOfView = value }
 			ret ActionSetting
 		}
 		row = self.Selected

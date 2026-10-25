@@ -7,10 +7,10 @@
 fn testFieldOfViewProjection(t:test.Tester)
 {
 	classic = new engine.Projection; projection = new engine.Projection
-	for width = [320,426,568]
+	for width = [320,426,568,2560]
 	{
 		classic.SetWidth(width); projection.SetWidth(width); previous = classic.ClipAngle
-		for degrees = [95,100,105,110,115,120,125,130,135,140]
+		for degrees = [95,100,105,110,115,120,125,130,135,140,145,150,155,160]
 		{
 			projection.SetFieldOfView(degrees)
 			t.expect(projection.ClipAngle > previous and projection.FocalLength < classic.FocalLength,"increasing field of view expands viewing rays")
@@ -30,12 +30,12 @@ fn testFieldOfViewRendering(t:test.Tester)
 {
 	level,resources,e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }
 	renderer,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
-	for width = [320,426,568]
+	for width = [320,426,568,2560]
 	{
 		e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }
 		view = engine.PlayerStartCamera(level); view.Pitch = 17 * engine.FracUnit
 		e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }; original = binary.Clone(renderer.Frame.Pixels)
-		for degrees = [100,110,120,130,140,90]
+		for degrees = [100,110,120,130,140,150,160,90]
 		{
 			e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
 			for angle = 0; angle < 8; angle += 1 { view.Angle = angle * engine.Angle90 / 2; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret } }
@@ -43,7 +43,7 @@ fn testFieldOfViewRendering(t:test.Tester)
 		view.Angle = engine.PlayerStartCamera(level).Angle; e = renderer.Render(view)
 		t.expect(e == nil and binary.Equal(original,renderer.Frame.Pixels),"changing and restoring field of view preserves the original pitched scene")
 	}
-	t.expect(renderer.SetFieldOfView(89) != nil and renderer.SetFieldOfView(141) != nil and renderer.Projection.FieldOfView == 90,"invalid field of view leaves the renderer intact")
+	t.expect(renderer.SetFieldOfView(89) != nil and renderer.SetFieldOfView(161) != nil and renderer.Projection.FieldOfView == 90,"invalid field of view leaves the renderer intact")
 }
 
 fn testIWADFieldOfView(t:test.Tester)
@@ -55,10 +55,10 @@ fn testIWADFieldOfView(t:test.Tester)
 	{
 		level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; session = new engine.Session(level,new engine.Tables)
 		renderer,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }
-		for width = [320,426,568]
+		for width = [320,426,568,2560]
 		{
 			e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }
-			for degrees = [90,105,120,130,140]
+			for degrees = [90,105,120,130,140,150,160]
 			{
 				e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
 				for angle = 0; angle < 8; angle += 1 { view = session.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = renderer.RenderSession(view,session); if e != nil { t.fail(e.str()); ret } }

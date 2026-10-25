@@ -522,7 +522,7 @@ Options provides free look, invert mouse, sensitivity, always run, fullscreen,
 FPS display, sound volume and music volume (0 mutes). Widescreen expands the
 horizontal field of view to fill a wide window or fullscreen display while keeping
 the vertical view, weapon, HUD and menus proportioned. Classic 4:3 is the default.
-Field of View adjusts the world view from 90 to 140 degrees in five-degree steps;
+Field of View adjusts the world view from 90 to 160 degrees in five-degree steps;
 these angles are measured at 4:3, with widescreen adding horizontal coverage.
 The default 90 degrees preserves the classic projection. HUD, menus and weapon
 artwork retain their size as the world view widens.

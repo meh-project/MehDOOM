@@ -51,7 +51,7 @@ fn ParseSettings(data:string) Settings, error
 		if parts[0] == "sound_volume" { if value < 0 or value > 10 { ret nil,error("sound volume must be between 0 and 10") }; out.SoundVolume = value; continue }
 		if parts[0] == "music_volume" { if value < 0 or value > 10 { ret nil,error("music volume must be between 0 and 10") }; out.MusicVolume = value; continue }
 		if parts[0] == "gamma" { if value < 0 or value > 4 { ret nil,error("gamma must be between 0 and 4") }; out.Gamma = value; continue }
-		if parts[0] == "field_of_view" { if value < 90 or value > 140 { ret nil,error("field of view must be between 90 and 140 degrees") }; out.FieldOfView = value; continue }
+		if parts[0] == "field_of_view" { if value < 90 or value > 160 { ret nil,error("field of view must be between 90 and 160 degrees") }; out.FieldOfView = value; continue }
 		if parts[0] == "sensitivity"
 		{
 			if value < 1 or value > 20 { ret nil, error("mouse sensitivity must be between 1 and 20") }; out.Sensitivity = value; continue

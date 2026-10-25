@@ -53,8 +53,10 @@ void doomAudioStop(void) {
 	for (int i=0;i<16;i++) { doomAudioStopVoice(i); }
 }
 void doomAudioClose(void) {
+	// Quiesce the render callback before disposing its sequencer/AudioToolbox
+	// graph. Releasing the sequence with live hardware IO can deadlock StopIO.
+	[doomMusicSequence stop]; doomAudioStop(); [doomAudioEngine stop];
 	doomMusicClose();
-	doomAudioStop(); [doomAudioEngine stop];
 	for (int i=0;i<16;i++) { [doomAudioVoices[i] release]; doomAudioVoices[i]=nil; }
 	[doomAudioEngine release]; doomAudioEngine=nil;
 	[doomAudioBuffers release]; doomAudioBuffers=nil; [doomAudioFormat release]; doomAudioFormat=nil;

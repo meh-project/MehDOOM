@@ -40,6 +40,19 @@ and bounded error reporting pass fault-injection checks. Temporary diagnostic
 captures and drivers were removed. Real-play confirmation of the chainsaw timbre
 and reported background hum remains outstanding.
 
+A subsequent live title/demo run hung during audio shutdown. Two runs reproduced
+sequencer disposal waiting in AudioToolbox's hardware-stop path while its render
+callback remained active. Shutdown now stops the sequencer and shared audio
+engine before releasing the sequencer. The same native check then completed and
+closed cleanly: 7.578 seconds, 47 recorded gameplay ticks, 87 presentations and
+one recorded effect at 426 × 200, FoV 105, with a menu overlay and live audio.
+The DOOM II audio transition check also passes its four track selections and
+three stop/resume cycles per track with non-silent output checks.
+The full existing native audio file passes (the optional C-reference trace is
+skipped without its fixture). DOOM II's live quit check closes in 1.515 seconds
+after one farewell and 210 frame events, without advancing gameplay. Root and
+independent game builds both pass with this teardown change.
+
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not
 reproduce with that access.
@@ -235,9 +248,10 @@ Recorded HUD messages use the demo's session. Forced F8/F11 settings notices
 remain visible when messages are disabled, expire after 140 demo ticks, and
 reset with the next recording. Title/credit pages do not tick the level HUD.
 
-Native verification of the new title-to-demo cycle remains outstanding: the
-display link produced no usable frame events in the current session, and the
-previously passing native quit control also timed out.
+Earlier title/demo attempts produced no usable display-link events in the
+sandbox. Later checks with normal desktop access reached recorded gameplay;
+the current results and the subsequent audio-shutdown fix appear under
+"Current desktop checks" above.
 
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Dead player bodies retain the original quarter height and can be flattened by

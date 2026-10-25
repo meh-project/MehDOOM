@@ -2,6 +2,9 @@
 @inc engine
 @inc window
 
+// I_WaitVBL(105) uses a 70 Hz vertical-blank clock in Chocolate Doom.
+const QuitDelaySeconds:float64 = 1.5
+
 // Preview owns the in-game menus, input sampling and platform-independent world.
 class Preview
 {
@@ -10,6 +13,7 @@ class Preview
 	Menu:Menu
 	SettingsDirty:bool
 	QuitRequested:bool
+	quitting:bool; quitRemaining:float64
 	AudioReset:bool
 	Sounds:[]engine.SoundEvent
 	Store:SaveStore
@@ -89,7 +93,7 @@ class Preview
 		if self.Menu.HasGame and self.musicOverride != "" { ret self.musicOverride }
 		ret engine.MusicName(self.game,self.current,self.Menu.HasGame)
 	}
-	fn AudioActive() bool { ret self.active and !self.paused }
+	fn AudioActive() bool { ret self.quitting or (self.active and !self.paused) }
 	fn TakeAudioEvents() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn TakeSounds() []engine.SoundEvent { out = new([]engine.SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out }
 	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10; _ = self.session.StartSoundPitch(event); append(self.Sounds,event) }
@@ -97,6 +101,11 @@ class Preview
 
 	fn Handle(event:window.Event) bool, error
 	{
+		if self.quitting
+		{
+			if event.Kind == window.Frame { ret self.frame(event) }
+			if event.Kind == window.WindowClosed { self.releaseInput() }; ret false,nil
+		}
 		if event.Kind == window.Activation
 		{
 			self.active = event.Code != 0; self.releaseInput()
@@ -111,7 +120,9 @@ class Preview
 		{
 			previous = self.Menu.Screen; editing = self.Menu.EditingSave
 			action, changed = self.Menu.Handle(self.menuEvent(event))
-			if !changed { ret false, nil }; sound = self.Menu.ResponseSound(event,previous,editing); if sound != "" { self.menuSound(sound) }; ret self.menuAction(action)
+			if !changed { ret false, nil }
+			// M_QuitResponse exits before M_Responder can play its dismissal cue.
+			if action != ActionQuit { sound = self.Menu.ResponseSound(event,previous,editing); if sound != "" { self.menuSound(sound) } }; ret self.menuAction(action)
 		}
 		if event.Kind == window.KeyDown and event.Code == 53 and !event.Repeat
 		{
@@ -184,6 +195,11 @@ class Preview
 
 	fn frame(event:window.Event) bool, error
 	{
+		if self.quitting
+		{
+			if event.Delta > 0.0 { self.quitRemaining -= event.Delta; if self.quitRemaining <= 0.0 { self.QuitRequested = true } }
+			ret self.QuitRequested,nil
+		}
 		if event.Delta <= 0.0 { self.releaseInput(); ret false, nil }
 		if !self.active { self.clock.Reset(); ret false, nil }
 		if self.wipe != nil
@@ -247,7 +263,14 @@ class Preview
 		{
 			self.wipe = nil; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.releaseInput(); ret self.redraw()
 		}
-		if action == ActionQuit { self.QuitRequested = true; self.releaseInput(); ret true, nil }
+		if action == ActionQuit
+		{
+			if !self.quitting
+			{
+				self.releaseInput(); self.quitting = true; self.quitRemaining = QuitDelaySeconds
+				self.menuSound(engine.QuitSound(self.game,self.session.GameTic))
+			}; ret true,nil
+		}
 		if action == ActionNewGame
 		{
 			self.wipe = nil; self.paused = false

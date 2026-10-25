@@ -468,6 +468,10 @@ Dead players can save and quicksave while still in a level, matching the origina
 menu rules. Loading retains the death state; Enter or E performs the usual restart.
 F6 at the title plays the original refusal cue without opening a menu. During
 intermissions and finales it leaves the current screen and quicksave slot intact.
+Confirming Quit plays the original game-specific farewell sound, selected by
+the global tick counter, then waits 1.5 seconds before closing. Gameplay and menu
+input stop during the wait; the pointer is released immediately. The response
+matches 512 pinned C cases, and all eight samples decode from each supplied IWAD.
 Saves live in the `saves/` folder beside the IWAD's settings and use a versioned MehDOOM format,
 separate from Chocolate Doom saves. They include inventory, monsters and stable
 entity relationships, both random streams, moving sectors, switches, explored
@@ -661,6 +665,7 @@ bash tools/check-cheat-reference.sh
 bash tools/check-automap-reference.sh
 bash tools/check-automap-marks-reference.sh
 bash tools/check-map-titles-reference.sh
+bash tools/check-quit-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh

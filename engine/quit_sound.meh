@@ -1,0 +1,11 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 M_QuitResponse in src/doom/m_menu.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+fn QuitSound(game:Game, tic:int64) string
+{
+	sounds = ["PLDETH","DMPAIN","POPAIN","SLOP","TELEPT","POSIT1","POSIT3","SGTATK"]
+	if game.Commercial { sounds = ["VILACT","GETPOW","BOSCUB","SLOP","SKESWG","KNTDTH","BSPACT","SGTATK"] }
+	ret sounds[(tic >> 2) & 7]
+}

@@ -1,0 +1,60 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@impl objc windowOpen "window/window.m"
+
+fn quitPreview(t:test.Tester) app.Preview
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret nil }; ret preview
+}
+fn quitKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+fn quitFrame(delta:float64) Event { event = new Event; event.Kind = Frame; event.Delta = delta; ret event }
+
+fn testQuitReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_QUIT_REFERENCE"); if !ok { t.skip("run bash tools/check-quit-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete quit reference"); ret }
+	preview = quitPreview(t); if preview == nil { ret }
+	for row = rows
+	{
+		fields = strings.Split(row," "); if len(fields) != 6 { t.fail("invalid quit reference columns"); ret }
+		tic,valid = parseInt(fields[1]); if !valid { t.fail("invalid reference clock"); ret }
+		preview.game.Commercial = fields[0] == "1"; preview.session.GameTic = tic; preview.Menu.Screen = app.MenuQuit; preview.quitting = false; preview.QuitRequested = false; _ = preview.TakeSounds()
+		key:uint64 = 45; if fields[2] == "1" { key = 16 }; changed,e = preview.Handle(quitKey(key)); if e != nil { t.fail(e.str()); ret }; _ = changed; sounds = preview.TakeSounds()
+		if fields[5] == "0"
+		{
+			if preview.quitting or preview.QuitRequested or len(sounds) != 1 or sounds[0].Name != "SWTCHX" { t.fail("cancelled quit starts a farewell or exits"); ret }; continue
+		}
+		delay,valid = parseInt(fields[4]); if !valid or !preview.quitting or preview.QuitRequested or len(sounds) != 1 or sounds[0].Name != fields[3] or preview.quitRemaining != float64(delay) / 1000.0 { t.fail("quit sound or wait differs from C response: " + row); ret }
+		changed,e = preview.Handle(quitFrame(1.25)); if e != nil or preview.QuitRequested { t.fail("quit exits before the sound delay"); ret }
+		changed,e = preview.Handle(quitFrame(0.25)); if e != nil or !preview.QuitRequested or preview.session.GameTic != tic or preview.session.Time != 0 { t.fail("quit deadline differs or advances gameplay"); ret }
+	}
+	t.expect(true,"512 C responses match both games' tick-selected farewell sounds, cancellation and 1500 ms wait")
+}
+
+fn testQuitWaitInputAndPause(t:test.Tester)
+{
+	preview = quitPreview(t); if preview == nil { ret }; preview.Menu.HasGame = true; preview.paused = true; preview.captured = true; preview.Menu.Screen = app.MenuQuit
+	changed,e = preview.Handle(quitKey(76)); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.quitting and !preview.WantsCapture() and preview.AudioActive() and !preview.QuitRequested,"keypad Enter releases capture and allows a farewell while gameplay is paused")
+	_ = preview.TakeSounds(); preview.AudioReset = false
+	for code = [45,53,36,109,97] { changed,e = preview.Handle(quitKey(uint64(code))); if e != nil { t.fail(e.str()); ret } }
+	activation = new Event; activation.Kind = Activation; activation.Code = 0; changed,e = preview.Handle(activation); changed,e = preview.Handle(quitFrame(0.0))
+	t.expect(e == nil and preview.quitting and preview.AudioActive() and !preview.AudioReset and len(preview.TakeSounds()) == 0 and preview.quitRemaining == 1.5,"input, focus loss and zero-duration frames cannot interrupt or restart farewell audio")
+	changed,e = preview.Handle(quitFrame(2.0)); t.expect(e == nil and preview.QuitRequested and preview.session.Time == 0,"a delayed frame completes the wall-clock wait without simulation catch-up")
+	preview = quitPreview(t); if preview == nil { ret }; preview.Settings.SoundVolume = 0; preview.Menu.Screen = app.MenuQuit; changed,e = preview.Handle(quitKey(36))
+	t.expect(e == nil and preview.quitting and preview.quitRemaining == 1.5,"muted sound retains the original quit delay")
+}
+
+fn testIWADQuitSounds(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for farewell samples"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	for slot = 0; slot < 8; slot += 1 { name = engine.QuitSound(game,slot * 4); sample,e = resources.Sound(name); if e != nil { t.fail(e.str()); ret }; if len(sample.Samples) == 0 { t.fail("empty farewell sample " + name); ret } }
+	t.expect(true,"all eight farewell samples decode from the supplied game")
+}

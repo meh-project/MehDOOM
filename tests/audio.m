@@ -76,16 +76,19 @@ char *NativeAudioChecks(void) {
 			error=doomMusicLoad(&midi);
 			if (!error && (doomMusicSequence.tracks.count!=1 || !doomMusicSequence.tracks[0].isLoopingEnabled || doomMusicSequence.tracks[0].numberOfLoops!=AVMusicTrackLoopCountForever)) { error="music track did not configure continuous looping"; }
 			if (!error) {
-				// A preceding score can finish with a muted channel. Loading the
-				// next score must restore the default channel volume.
-				[doomMusicInstrument sendController:7 withValue:0 onChannel:0]; doomMusicReset();
+				// A preceding score can finish muted or hard-panned. Loading the
+				// next score must restore default channel volume and balance.
+				[doomMusicInstrument sendController:7 withValue:0 onChannel:0];
+				[doomMusicInstrument sendController:10 withValue:0 onChannel:0]; doomMusicReset(); left=0; right=0;
 				doomMusicMixer.outputVolume=0.5; [doomMusicInstrument startNote:69 withVelocity:100 onChannel:0]; double energy=0;
 				for (int attempt=0;attempt<8;attempt++) {
 					AVAudioEngineManualRenderingStatus status=[doomAudioEngine renderOffline:1024 toBuffer:buffer error:&nativeError];
 					if (status==AVAudioEngineManualRenderingStatusError) { error=doomAudioFailure(@"render MIDI",nativeError); break; }
-					for (AVAudioFrameCount i=0;i<buffer.frameLength;i++) { energy+=fabs(buffer.floatChannelData[0][i])+fabs(buffer.floatChannelData[1][i]); }
+					for (AVAudioFrameCount i=0;i<buffer.frameLength;i++) { left+=fabs(buffer.floatChannelData[0][i]); right+=fabs(buffer.floatChannelData[1][i]); }
+					energy=left+right;
 				}
 				if (!error && energy<=1) { error="system MIDI synthesiser produced no audio"; }
+				if (!error && (left>right*2 || right>left*2)) { error="music reset retained the preceding score's stereo pan"; }
 				doomMusicSilence();
 				if (!error) { error=doomMusicControl(0.5,true); }
 				if (!error) { error=doomMusicControl(0.5,false); }

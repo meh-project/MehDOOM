@@ -16,9 +16,10 @@ static void doomMusicReset(void) {
 	doomMusicSilence();
 	for (uint8_t channel=0;channel<16;channel++) {
 		[doomMusicInstrument sendController:121 withValue:0 onChannel:channel];
-		// Reset All Controllers leaves channel volume unchanged in the system
-		// synth. Scores without an initial volume event need the GM default.
+		// Reset All Controllers leaves volume and pan unchanged in the system
+		// synth. Scores without initial events need the GM defaults.
 		[doomMusicInstrument sendController:7 withValue:100 onChannel:channel];
+		[doomMusicInstrument sendController:10 withValue:64 onChannel:channel];
 		[doomMusicInstrument sendPitchBend:8192 onChannel:channel];
 		[doomMusicInstrument sendProgramChange:0 onChannel:channel];
 	}

@@ -75,6 +75,10 @@ score could therefore stay silent in the next score. Track resets now explicitly
 restore MIDI channel volume 100, matching the reference's default. The existing
 synth playback check seeds a muted channel before resetting; it failed before
 the fix and passes with the explicit volume reset.
+The same check also reproduces inherited hard-left panning. Track resets now
+restore centre pan (64); rendered stereo balance fails before that change and
+passes afterwards. These controller checks use offline rendering, without
+audible diagnostics.
 
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not

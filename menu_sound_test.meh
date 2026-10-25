@@ -60,6 +60,23 @@ fn testSaveNameSoundSilence(t:test.Tester)
 	t.expect(!preview.Menu.EditingSave and preview.Menu.Screen == app.MenuSave,"silent name cancellation returns to the slot list")
 }
 
+fn testNoticeResponseSounds(t:test.Tester)
+{
+	for code = [0,100,101,122,53]
+	{
+		preview = soundMenuPreview(t); if preview == nil { ret }
+		checkMenuSound(t,preview,soundMenuKey(101),["SWTCHN"])
+		t.expect(preview.Menu.Screen == app.MenuNotice,"F9 opens the missing-slot notice")
+		checkMenuSound(t,preview,soundMenuKey(uint64(code)),["SWTCHX"])
+		t.expect(preview.Menu.Screen == app.MenuClosed,"any dismissal key closes the notice with only the original message cue")
+	}
+	preview = soundMenuPreview(t); if preview == nil { ret }; preview.Menu.HasGame = false
+	checkMenuSound(t,preview,soundMenuKey(120),["SWTCHN"])
+	t.expect(preview.Menu.Screen == app.MenuNotice,"F2 outside a game opens the original refusal")
+	checkMenuSound(t,preview,soundMenuKey(49),["SWTCHX"])
+	t.expect(preview.Menu.Screen == app.MenuClosed and !preview.WantsCapture(),"dismissing the save refusal returns to the title with no capture")
+}
+
 fn testQuickSaveOutsideLevels(t:test.Tester)
 {
 	for state = 0; state < 3; state += 1

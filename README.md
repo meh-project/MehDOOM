@@ -505,6 +505,10 @@ press Enter or click. For saves, type a description of up to 23 characters and
 press Enter to save; Escape cancels editing. Existing descriptions can be edited,
 and quicksave retains the selected slot's name. Saving an occupied slot replaces
 it. Older unnamed saves keep their map/time labels.
+F2 outside a game and F9 before choosing a quicksave slot show the original
+centred refusal messages. A fresh key or left/right click dismisses the message
+without also activating a shortcut or firing. Recorded demos continue behind
+these notices; a real game's simulation waits for dismissal.
 Dead players can save and quicksave while still in a level, matching the original
 menu rules. Loading retains the death state; Enter or E performs the usual restart.
 F6 at the title plays the original refusal cue without opening a menu. During

@@ -6,6 +6,7 @@ extend class Preview
 {
 	fn shortcut(event:window.Event) bool,bool,error
 	{
+		if self.Menu.Screen == MenuNotice { ret false,false,nil }
 		if self.Menu.EditingSave { ret false,false,nil }
 		if event.Kind != window.KeyDown or event.Repeat { ret false,false,nil }; key = event.Code
 		if key == 100 or key == 103
@@ -26,6 +27,7 @@ extend class Preview
 		if key == 120 or key == 99
 		{
 			self.menuSound("SWTCHN")
+			if key == 120 and !self.Menu.HasGame { changed,e = self.shortcutNotice(SaveUnavailablePrompt()); ret true,changed,e }
 			self.Menu.Selected = 0; self.Menu.Screen = MenuLoad
 			if key == 120 { if !self.Menu.CanSave { changed,e = self.shortcutStatus("CANNOT SAVE NOW"); ret true,changed,e }; self.Menu.Screen = MenuSave }
 			changed,e = self.menuAction(ActionStorage); ret true,changed,e
@@ -63,7 +65,7 @@ extend class Preview
 			}
 			if self.quickSlot < 0
 			{
-				if key == 101 { changed,e = self.shortcutStatus("CHOOSE A QUICKSAVE SLOT FIRST"); ret true,changed,e }
+				if key == 101 { changed,e = self.shortcutNotice(QuickLoadUnavailablePrompt()); ret true,changed,e }
 				self.quickSlot = -2; self.Menu.Screen = MenuSave; self.Menu.Selected = 0; changed,e = self.menuAction(ActionStorage); ret true,changed,e
 			}
 			if self.Store != nil { self.Menu.Slots = self.Store.Labels() }
@@ -72,10 +74,11 @@ extend class Preview
 		}
 		ret false,false,nil
 	}
+	fn shortcutNotice(text:string) bool,error { self.Menu.Notice(text); self.releaseInput(); ret self.redraw() }
 	fn shortcutStatus(text:string) bool,error { self.Menu.Open(); self.Menu.Status = text; self.releaseInput(); ret self.redraw() }
 	fn quickAction(action:int64) bool,error
 	{
-		if self.quickSlot < 0 { ret self.shortcutStatus("CHOOSE A QUICKSAVE SLOT FIRST") }
+		if self.quickSlot < 0 { ret self.shortcutNotice(QuickLoadUnavailablePrompt()) }
 		self.Menu.Slot = self.quickSlot; self.Menu.Screen = MenuLoad; normal = ActionLoad
 		if action == ActionQuickSave { self.Menu.Screen = MenuSave; normal = ActionSave }
 		// The original callbacks play this before the deferred save/load runs.

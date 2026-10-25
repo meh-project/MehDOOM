@@ -107,7 +107,7 @@ fn testIWADQuickSlots(t:test.Tester)
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); name = "E1M1"; if game.Commercial { name = "MAP01" }
 	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
-	changed,e = preview.Handle(saveKey(101)); t.expect(e == nil and preview.Menu.Status == "CHOOSE A QUICKSAVE SLOT FIRST","F9 explains that no quicksave slot has been selected")
+	changed,e = preview.Handle(saveKey(101)); t.expect(e == nil and preview.Menu.Screen == app.MenuNotice and preview.Menu.ConfirmText == app.QuickLoadUnavailablePrompt(),"F9 explains that no quicksave slot has been selected in the original message dialog")
 	e = preview.StartLaunch(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
 	changed,e = preview.Handle(saveKey(97)); t.expect(e == nil and preview.Menu.Screen == app.MenuSave and preview.quickSlot == -2,"first F6 opens the slot picker")
 	preview.Menu.Selected = 2; changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }

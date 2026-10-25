@@ -14,6 +14,7 @@ const MenuSkill:int64 = 8
 const MenuNightmare:int64 = 9
 const MenuConfirm:int64 = 10
 const MenuHelp:int64 = 11
+const MenuNotice:int64 = 12
 const ActionNone:int64 = 0
 const ActionResume:int64 = 1
 const ActionNewGame:int64 = 2
@@ -84,6 +85,7 @@ class Menu
 		character = bytes(1); character[0] = byte(code); self.SaveText += str(character); ret ActionNone,true
 	}
 	fn Open() { self.Screen = MenuMain; self.Selected = 0; self.Scroll = 0; self.Status = ""; self.EditingSave = false; self.NamedSave = false }
+	fn Notice(text:string) { self.Screen = MenuNotice; self.ConfirmText = text; self.Status = ""; self.EditingSave = false }
 	fn count() int64
 	{
 		if self.Screen == MenuSettings { ret 13 }
@@ -104,7 +106,7 @@ class Menu
 	fn ResponseSound(event:window.Event, previous:int64, editing:bool) string
 	{
 		if editing { ret "" }
-		if previous == MenuConfirm or previous == MenuQuit or previous == MenuRestart or previous == MenuNightmare { ret "SWTCHX" }
+		if previous == MenuConfirm or previous == MenuQuit or previous == MenuRestart or previous == MenuNightmare or previous == MenuNotice { ret "SWTCHX" }
 		if event.Kind == window.Scroll or event.Kind == window.MouseMoved { ret "PSTOP" }
 		if event.Kind == window.KeyDown
 		{
@@ -122,6 +124,11 @@ class Menu
 	}
 	fn Handle(event:window.Event) int64, bool
 	{
+		if self.Screen == MenuNotice
+		{
+			if event.Repeat or (event.Kind != window.KeyDown and !(event.Kind == window.MouseDown and event.Code <= 1)) { ret ActionNone,false }
+			self.Screen = MenuClosed; if self.HasGame { ret ActionResume,true }; ret ActionNone,true
+		}
 		if self.EditingSave { ret self.saveNameEvent(event) }
 		if self.Screen == MenuHelp { ret self.helpEvent(event) }
 		if event.Kind == window.Scroll and self.Screen == MenuSettings and event.ScrollY != 0.0
@@ -330,6 +337,10 @@ class Menu
 			if shade != 0 { pixel = resources.Colormap[shade * 256 + int(pixel)] }; self.Frame.Pixels[i] = pixel
 		}
 		if self.Screen == MenuEpisode or self.Screen == MenuSkill { ret self.drawGameChoices(resources) }
+		if self.Screen == MenuNotice
+		{
+			lines,e = LayoutMessage(resources,self.ConfirmText); if e != nil { ret e }; ret drawMessageLines(self.Frame,resources,lines)
+		}
 		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare or self.Screen == MenuConfirm
 		{
 			if self.originalConfirmation()

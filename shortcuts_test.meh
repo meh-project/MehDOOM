@@ -90,6 +90,36 @@ fn testHelpAndFunctionKeys(t:test.Tester)
 	changed,e = preview.Handle(shortcutKey(45)); t.expect(e == nil and !preview.QuitRequested,"cancelling F10 keeps the application open")
 }
 
+fn testUnavailableSaveNotices(t:test.Tester)
+{
+	for playing = [false,true]
+	{
+		for key = [120,101]
+		{
+			if playing and key == 120 { continue }
+			preview = shortcutRoom(t); if preview == nil { ret }; preview.Menu.HasGame = playing; time = preview.session.Time; oldMessages = preview.Settings.ShowMessages
+			changed,e = preview.Handle(shortcutKey(uint64(key))); if e != nil { t.fail(e.str()); ret }; text = app.QuickLoadUnavailablePrompt(); if key == 120 { text = app.SaveUnavailablePrompt() }
+			t.expect(changed and preview.Menu.Screen == app.MenuNotice and preview.Menu.ConfirmText == text and !preview.WantsCapture() and preview.quickSlot == -1,"unavailable save/quickload opens the original notice without choosing a slot or retaining capture")
+			changed,e = preview.Handle(shortcutFrame()); t.expect(e == nil and preview.Menu.Screen == app.MenuNotice and preview.session.Time == time,"display frames retain the notice and freeze live gameplay")
+			for kind = [KeyUp,MouseMoved,Scroll]
+			{
+				event = new Event; event.Kind = kind; event.ScrollY = 1.0; changed,e = preview.Handle(event)
+				t.expect(e == nil and !changed and preview.Menu.Screen == app.MenuNotice,"releases, pointer motion and scrolling do not dismiss a press-a-key notice")
+			}
+			repeated = shortcutKey(100); repeated.Repeat = true; changed,e = preview.Handle(repeated)
+			t.expect(e == nil and !changed and preview.Menu.Screen == app.MenuNotice,"a held shortcut cannot immediately dismiss its notice")
+			changed,e = preview.Handle(shortcutKey(100))
+			t.expect(e == nil and changed and preview.Menu.Screen == app.MenuClosed and preview.Settings.ShowMessages == oldMessages and preview.WantsCapture() == playing and preview.session.Time == time,"a function key dismisses the notice without applying its shortcut, then returns to the previous game/title")
+		}
+	}
+	for button = 0; button <= 2; button += 1
+	{
+		preview = shortcutRoom(t); if preview == nil { ret }; changed,e = preview.Handle(shortcutKey(101)); event = new Event; event.Kind = MouseDown; event.Code = uint64(button); changed,e = preview.Handle(event)
+		if button < 2 { t.expect(e == nil and changed and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture() and !preview.input.Read().Fire,"left/right click dismisses the notice without firing") }
+		else { t.expect(e == nil and !changed and preview.Menu.Screen == app.MenuNotice,"other mouse buttons leave the notice intact") }
+	}
+}
+
 fn testEndGameConfirmation(t:test.Tester)
 {
 	preview = shortcutRoom(t); if preview == nil { ret }; original = preview.session

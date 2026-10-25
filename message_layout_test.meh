@@ -69,12 +69,28 @@ fn testConfirmationPointerBounds(t:test.Tester)
 fn testOriginalConfirmationText(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_CONFIRMATION_MESSAGES_REFERENCE"); if !ok { t.skip("run bash tools/check-message-layout-reference.sh"); ret }
-	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4 { t.fail("incomplete original confirmation messages"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 6 { t.fail("incomplete original confirmation messages"); ret }
 	for row = rows
 	{
 		parts = strings.Split(row,"\t"); if len(parts) != 2 { t.fail("invalid confirmation message columns"); ret }; expected = ""; lines = strings.Split(parts[1],"|")
 		for i = 0; i < len(lines); i += 1 { if i > 0 { expected += "\n" }; expected += lines[i] }
-		actual = app.NightmarePrompt(); if parts[0] == "ENDGAME" { actual = app.EndGamePrompt() }; if parts[0] == "QUICKSAVE" { actual = app.QuickSavePrompt("NAMED GAME") }; if parts[0] == "QUICKLOAD" { actual = app.QuickLoadPrompt("NAMED GAME") }; t.expect(actual == expected,"confirmation text and line breaks match the pinned header in HUD font case")
+		actual = app.NightmarePrompt(); if parts[0] == "ENDGAME" { actual = app.EndGamePrompt() }; if parts[0] == "QUICKSAVE" { actual = app.QuickSavePrompt("NAMED GAME") }; if parts[0] == "QUICKLOAD" { actual = app.QuickLoadPrompt("NAMED GAME") }; if parts[0] == "QSAVESPOT" { actual = app.QuickLoadUnavailablePrompt() }; if parts[0] == "SAVEDEAD" { actual = app.SaveUnavailablePrompt() }; t.expect(actual == expected,"message text and line breaks match the pinned header in HUD font case")
+	}
+}
+
+fn testNoticeDrawing(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = level
+	for text = [app.QuickLoadUnavailablePrompt(),app.SaveUnavailablePrompt()]
+	{
+		for width = [320,426]
+		{
+			menu = new app.Menu(new app.Settings); menu.Notice(text); background = new engine.Framebuffer; _ = background.Resize(width); background.Clear(13)
+			e = menu.Draw(background,resources); if e != nil { t.fail(e.str()); ret }
+			expected = new engine.Framebuffer; _ = expected.Resize(width); expected.OriginX = (width - 320) / 2; expected.Clear(resources.Colormap[16 * 256 + 13])
+			lines,e = app.LayoutMessage(resources,text); if e == nil { e = app.drawMessageLines(expected,resources,lines) }; if e != nil { t.fail(e.str()); ret }
+			t.expect(binary.Equal(menu.Frame.Pixels,expected.Pixels),"save refusals use the centred original message layout and proportioned widescreen placement")
+		}
 	}
 }
 

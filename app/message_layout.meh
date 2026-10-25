@@ -11,6 +11,8 @@ fn NightmarePrompt() string { ret "ARE YOU SURE? THIS SKILL LEVEL\nISN'T EVEN RE
 fn EndGamePrompt() string { ret "ARE YOU SURE YOU WANT TO END THE GAME?\n\nPRESS Y OR N." }
 fn QuickSavePrompt(name:string) string { ret "QUICKSAVE OVER YOUR GAME NAMED\n\n'" + name + "'?\n\nPRESS Y OR N." }
 fn QuickLoadPrompt(name:string) string { ret "DO YOU WANT TO QUICKLOAD THE GAME NAMED\n\n'" + name + "'?\n\nPRESS Y OR N." }
+fn QuickLoadUnavailablePrompt() string { ret "YOU HAVEN'T PICKED A QUICKSAVE SLOT YET!\n\nPRESS A KEY." }
+fn SaveUnavailablePrompt() string { ret "YOU CAN'T SAVE IF YOU AREN'T PLAYING!\n\nPRESS A KEY." }
 
 fn messageCharacter(code:int64) int64 { if code >= 97 and code <= 122 { ret code - 32 }; ret code }
 fn messageLineWidth(resources:engine.Resources, text:string) int64,error

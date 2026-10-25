@@ -119,6 +119,7 @@ fn testNativeSoundPosition(t:test.Tester)
 		if i == 3 { event.X = 2000 * engine.FracUnit; event.MapEight = true; expected = 15 }
 		if i == 4 { event.X = 0; pan = 0.0 }
 		e = output.Play([event],listener,5); if e == nil and expected > 0 { e = NativeCheckVoiceParams(0,float64(expected) / 127.0,pan) }
+		if e == nil and expected > 0 { e = output.Update(new([]engine.Actor),listener,5); if e == nil { e = NativeCheckVoiceParams(0,float64(expected) / 127.0,pan) } }
 		if e != nil { output.Close(); t.fail(e.str()); ret }
 		if expected == 0 { t.expect(!audio.doomAudioVoicePlaying(0),"ordinary distant sounds are culled before native allocation") }
 		else { t.expect(true,"native playback retains original rounded volume, separation, map-eight distance floor and co-located centring") }
@@ -145,6 +146,12 @@ fn testNativeMovingSource(t:test.Tester)
 	actor.X = 0; s.actorSound(actor,"PISTOL"); e = output.Play(s.TakeAudioEvents(),listener,8); if e != nil { output.Close(); t.fail(e.str()); ret }
 	s.removeActor(actor); e = output.Play(s.TakeAudioEvents(),listener,8)
 	t.expect(e == nil and !audio.doomAudioVoicePlaying(0) and output.channels.Voices[0] == nil,"removing the actual actor stops its playing effect through the ordered command stream")
+	global = channelEvent("PISTOL",0); global.Source = 0; e = output.Play([global],listener,8); ticket = NativeVoiceTicket(0)
+	if e == nil { e = output.Update(s.Actors,listener,5) }; if e == nil { e = NativeCheckVoiceParams(0,63.0 / 127.0,0.0) }
+	if e != nil { output.Close(); t.fail(e.str()); ret }
+	t.expect(ticket != 0 and NativeVoiceTicket(0) == ticket,"volume changes update an existing global effect without restarting or panning it")
+	e = output.Update(s.Actors,listener,0)
+	t.expect(e == nil and !audio.doomAudioVoicePlaying(0) and output.channels.Voices[0] == nil,"muting stops a global effect and releases its channel")
 	output.Close()
 }
 fn testNativeChannelPolicy(t:test.Tester)

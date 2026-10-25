@@ -82,7 +82,7 @@ class Output
 		{
 			voice = self.channels.Voices[slot]; if voice == nil { continue }
 			if !doomAudioVoicePlaying(slot) { self.channels.Voices[slot] = nil; continue }
-			event = voice.Event; if event.Source == 0 { continue }
+			event = voice.Event
 			if event.Source >= 10000
 			{
 				id = event.Source - 10000
@@ -95,6 +95,7 @@ class Output
 			}
 			level,separation,audible = engine.SoundParameters(event,listener,self.tables,volume * 127 / 10)
 			if !audible { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; continue }
+			if event.X == listener.X and event.Y == listener.Y { separation = 128 }
 			e = doomAudioUpdateVoice(slot,float64(level) / 127.0,float64(separation - 128) / 128.0); if e != nil { ret e }
 		}
 		ret nil

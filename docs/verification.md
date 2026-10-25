@@ -123,8 +123,8 @@ removed.
 
 The user subsequently compared the sounds with videos and confirmed that they
 are correct in normal play, resolving the reported music and chainsaw playback
-issues. Extended app-switch and map-transition testing remains part of broader
-desktop acceptance.
+issues. A subsequent measured fullscreen resume check appears below; longer
+physical keyboard/mouse play remains part of broader acceptance.
 
 ### Desktop timing and lifecycle
 
@@ -141,13 +141,17 @@ reproduce with that access.
 | Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
 | DOOM II quit | Current build: one farewell, 207 frame events and clean native shutdown in 1.508 seconds; no gameplay ticks or retained mouse capture |
 | Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
-| Fullscreen application switch | A focused native reproduction switches to Finder and back, then advances 67 game ticks with audio eligibility restored; pointer capture waits for a click |
+| Fullscreen application switching | Five actual Finder/return cycles, including E1M2 after changing maps; each measured second advances 35 ticks with separate non-silent music/effect output; pointer capture waits for a click |
 | Minimise and restore | Actual native window minimisation suspends frame scheduling and releases pointer capture; restoring re-enables scheduling without recapturing |
 
 Application activation now restores gameplay independently of window-key events,
 and focus changes clear stale frame wakes. Existing pointer lifecycle and frame
-scheduling checks pass. The fullscreen reproduction checks audio eligibility;
-it does not measure sound output.
+scheduling checks pass. Earlier fullscreen reproductions checked audio
+eligibility only. The latest check separately meters music and an effect voice
+before a final speaker mute, and waits for native Space activation and screen
+melts to finish before measuring gameplay. Seven measurements cover baseline
+play, four returns on E1M1, entry to E1M2 and a return there. The temporary driver
+was removed without adding a permanent harness.
 
 These are smoke checks, not complete campaign playthroughs or all-map/input
 acceptance. The earlier detailed native profiles remain below as historical
@@ -668,11 +672,11 @@ screen-edge tests instead of clipping artwork.
 
 ### Acceptance limits and campaign exits
 
-Full feature parity is not yet established. Complete campaign playthroughs and
-exhaustive map-special/menu acceptance checks remain unverified. Native 35 Hz
-timing checks with Metal and live audio pass four ten-second profiles and
-two two-minute profiles, detailed below. Longer continuous play and performance
-on other maps or in widescreen remain unverified.
+At this stage, full feature parity had not been established. Complete campaign
+playthroughs and exhaustive map-special/menu acceptance remained unverified.
+The profiles below record four ten-second and two two-minute native runs. Later
+wide-view, audio and desktop checks appear at the top of this page; complete
+normal campaign playthroughs remain unverified.
 
 Level completion clears keys, temporary powers, palette effects and weapon
 lighting before intermission/finale presentation. Health, armour, ammunition,

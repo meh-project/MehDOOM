@@ -5,6 +5,15 @@ for AppKit windowing and Metal 4 presentation. The intended delivery is
 DOOM / Ultimate DOOM and DOOM II single-player. Sound effects and music use native
 macOS playback.
 
+The target is technically correct DOOM single-player: complete campaigns, combat,
+map mechanics, presentation, menus, save/load and audio. Chocolate Doom supplies
+the reference rules and assets' interpretation. Historical crashes, memory bugs,
+arbitrary engine limits and compatibility quirks are not requirements. Fixes and
+practical improvements to controls, windowing and usability are welcome. Exact
+DOS demo synchronisation and external save-file compatibility remain outside the
+current scope. Validation should focus on real behaviour and reported bugs,
+reusing existing checks rather than expanding reference harnesses by default.
+
 ## Status
 
 Foundation builds and its native lifecycle, canvas and resize checks pass.

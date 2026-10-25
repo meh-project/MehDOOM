@@ -51,6 +51,7 @@ class AttractShow
 	{
 		if self.Demo == nil { ret nil }
 		s = self.Session; world = self.World; gear = s.Gear
+		e = world.SetViewHeight(168); if e != nil { ret e }
 		e = world.SetWidth(width); if e != nil { ret e }; e = world.SetFieldOfView(fieldOfView); if e != nil { ret e }
 		world.ExtraLight = s.ExtraLight; world.FixedColormap = engine.PlayerColormap(gear); world.AnimationTick = s.Time - 1
 		if world.AnimationTick < 0 { world.AnimationTick = 0 }; e = world.RenderActors(s.Player.Camera(),s.Actors,s.Catalog); if e != nil { ret e }

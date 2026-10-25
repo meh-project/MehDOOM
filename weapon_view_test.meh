@@ -21,16 +21,20 @@ fn testFuzzReference(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_FUZZ_REFERENCE"); if !ok { t.skip("run bash tools/check-fuzz-reference.sh"); ret }
 	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
-	if len(rows) != 180 { t.fail("incomplete fuzz reference samples"); ret }; r = weaponRenderer(t); if r == nil { ret }
-	for i = 0; i < 64000; i += 1 { r.Frame.Pixels[i] = byte((i * 13 + i / 320 * 7) & 255) }
-	for n = 0; n < 180; n += 1
+	if len(rows) != 360 { t.fail("incomplete fuzz reference samples"); ret }; r = weaponRenderer(t); if r == nil { ret }; sample:int64 = 0
+	for height = [200,168]
 	{
-		x = n * 17 % 320; low = n * 11 % 180; if n % 4 == 0 { low = 0 }; high = low + 13; if n % 3 == 0 { high = 199 }; if high > 199 { high = 199 }
-		for y = low; y <= high; y += 1 { r.drawFuzzPixel(x,y) }
-		parts = strings.Split(rows[n]," "); hash,_ = parseInt(parts[0]); phase,_ = parseInt(parts[1])
-		if weaponHash(r.Frame) != hash or r.fuzz != phase { t.fail("fuzz pixels or shared phase differ at column " + n.str()); ret }
+		e = r.SetViewHeight(height); if e != nil { t.fail(e.str()); ret }; r.fuzz = 0
+		for i = 0; i < 64000; i += 1 { r.Frame.Pixels[i] = byte((i * 13 + i / 320 * 7) & 255) }
+		for n = 0; n < 180; n += 1
+		{
+			x = n * 17 % 320; low = n * 11 % (height - 20); if n % 4 == 0 { low = 0 }; high = low + 13; if n % 3 == 0 { high = height - 1 }; if high >= height { high = height - 1 }
+			for y = low; y <= high; y += 1 { r.drawFuzzPixel(x,y) }
+			parts = strings.Split(rows[sample]," "); sample += 1; hash,_ = parseInt(parts[0]); phase,_ = parseInt(parts[1])
+			if weaponHash(r.Frame) != hash or r.fuzz != phase { t.fail(format("fuzz pixels or shared phase differ at height {} column {}",height,n)); ret }
+		}
 	}
-	t.expect(true,"180 columns match pinned C fuzz pixels, clipping and phase")
+	t.expect(true,"360 columns match pinned C fuzz pixels, clipping and phase with and without the status bar")
 }
 
 fn testWeaponColormaps(t:test.Tester)

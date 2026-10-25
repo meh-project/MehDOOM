@@ -393,6 +393,7 @@ class Preview
 		}
 		else if self.Menu.HasGame
 		{
+			e = self.world.SetViewHeight(168); if e != nil { ret false,e }
 			self.world.ExtraLight = self.session.ExtraLight
 			self.world.AnimationTick = self.session.Time - 1; if self.world.AnimationTick < 0 { self.world.AnimationTick = 0 }
 			gear = self.session.Gear; self.world.FixedColormap = engine.PlayerColormap(gear)

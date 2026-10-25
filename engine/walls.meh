@@ -129,7 +129,7 @@ extend class Renderer
 			if mid != nil
 			{
 				self.wallColumn(mid, x, yl, yh, column, midHeight, scale, map, false)
-				self.ceilingClip[x] = 200; self.floorClip[x] = -1
+				self.ceilingClip[x] = self.ViewHeight; self.floorClip[x] = -1
 			}
 			else
 			{
@@ -163,7 +163,7 @@ extend class Renderer
 	{
 		// Sky passes -1: the original always uses map zero for sky columns.
 		if light < 0 { light = 0 } else { light = self.colourLight(light) }
-		top = clamp(top, 0, 200); bottom = clamp(bottom, -1, 199)
+		top = clamp(top, 0, self.ViewHeight); bottom = clamp(bottom, -1, self.ViewHeight - 1)
 		if bottom < top { ret }
 		step = 0xffffffff / scale
 		frac = Fixed(mid + (top - self.centerY) * step)

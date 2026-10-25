@@ -17,6 +17,11 @@ framebuffer, and GPU-safe texture updates with per-draw sampling are implemented
 The world preview renders BSP walls, floors, ceilings, sky, lighting and masked
 wall textures. Projection, BSP-side calculations, wall columns and packed floor
 spans match 23,787 samples from the pinned C renderer routines.
+The full-width status-bar view uses 168 world rows with its horizon at row 84;
+the weapon shares the original 16-pixel upward offset. Walls, planes, sprites,
+masked textures and fuzz clip above the HUD. View setup and weapon clipping
+match 368 projection rows and 42 column cases from the pinned C routines, with
+additional classic/widescreen, free-look and expanded-FoV scene checks.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Every map also runs a 350-tick movement/use/fire script on skills three and five,
 with actor, weapon and HUD rendering plus encountered sound and map-music checks.
@@ -144,8 +149,8 @@ floating and height clipping. Hanging decorations retain their height when a
 ceiling rises, and hanging corpses fall from their death position.
 Weapons use local lighting, fullbright flash frames and the original power-up
 colormaps. Partial invisibility shares the spectre fuzz renderer (checked against
-180 pinned C columns); invulnerability leaves the sky unchanged, while infrared
-uses the original almost-fullbright map. Power-up expiry uses the original blink
+360 pinned C columns with and without the status bar); invulnerability leaves the
+sky unchanged, while infrared uses the original almost-fullbright map. Power-up expiry uses the original blink
 thresholds and precedence.
 Damage, pickup, radiation and fading berserk palette effects follow the original
 selection rules, checked against 6,552 pinned C combinations. Berserk retains its
@@ -719,6 +724,8 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
 bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
+bash tools/check-view-height-reference.sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
 bash tools/check-movement-reference.sh
 bash tools/check-demo-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-gameplay-reference.sh

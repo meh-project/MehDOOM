@@ -35,6 +35,7 @@ class MaskedWall
 class Renderer
 {
 	Frame:Framebuffer
+	ViewHeight:int64
 	Depth:[]int64
 	ExtraLight:int64
 	Fullbright:bool
@@ -59,7 +60,7 @@ class Renderer
 	fn init(level:Map, resources:Resources, skyName:string) error
 	{
 		self.level = level; self.resources = resources
-		self.Frame = new Framebuffer; self.Depth = integers(64000,0); self.Projection = new Projection; self.centerY = 100
+		self.Frame = new Framebuffer; self.ViewHeight = 200; self.Depth = integers(64000,0); self.Projection = new Projection; self.centerY = 100
 		self.fuzzOffsets = [1,-1,1,-1,1,1,-1,1,1,-1,1,1,1,-1,1,1,1,-1,-1,-1,-1,1,-1,-1,1,1,1,1,-1,1,-1,1,1,-1,-1,1,1,-1,-1,-1,-1,1,1,1,1,-1,1,1,-1,1]
 		self.ceilingClip = integers(320, -1); self.floorClip = integers(320, 200); self.solid = bytes(320)
 		self.stack = integers(len(level.Nodes) + 2, 0)
@@ -85,14 +86,20 @@ class Renderer
 		if width < 320 or width > 2560 or (width & 1) != 0 { ret error("render width must be an even number between 320 and 2560") }
 		if width == self.Frame.Width { ret nil }; e = self.Frame.Resize(width); if e != nil { ret e }
 		self.Depth = integers(width * 200,0); self.Projection.SetWidth(width)
-		self.ceilingClip = integers(width,-1); self.floorClip = integers(width,200); self.solid = bytes(width)
+		self.ceilingClip = integers(width,-1); self.floorClip = integers(width,self.ViewHeight); self.solid = bytes(width)
 		self.planes = new([]Visplane); self.masked = new([]MaskedWall); ret nil
+	}
+	// The framebuffer retains 200 rows; the status bar occupies rows 168..199.
+	fn SetViewHeight(height:int64) error
+	{
+		if height < 1 or height > 200 { ret error("view height must be between 1 and 200 rows") }
+		if height != self.ViewHeight { self.ViewHeight = height; self.centerY = -1000 }; ret nil
 	}
 	// SetFieldOfView changes world projection while keeping overlay artwork proportioned.
 	fn SetFieldOfView(degrees:int64) error
 	{
 		if degrees < 90 or degrees > 140 { ret error("field of view must be between 90 and 140 degrees") }
-		if degrees != self.Projection.FieldOfView { self.Projection.SetFieldOfView(degrees); self.centerY = -1 }
+		if degrees != self.Projection.FieldOfView { self.Projection.SetFieldOfView(degrees); self.centerY = -1000 }
 		ret nil
 	}
 	// Render replaces the reusable indexed frame from a fixed-point viewpoint.
@@ -101,7 +108,7 @@ class Renderer
 		self.Frame.OriginX = 0
 		e = self.refreshSides(); if e != nil { ret e }
 		self.view = view; self.view.Angle = Angle(view.Angle)
-		centre = 100 + (clamp(view.Pitch, -50 * FracUnit, 50 * FracUnit) >> 16)
+		centre = self.ViewHeight / 2 + (clamp(view.Pitch, -50 * FracUnit, 50 * FracUnit) >> 16)
 		if centre != self.centerY
 		{
 			self.centerY = centre
@@ -110,7 +117,7 @@ class Renderer
 		self.Frame.Clear(0); self.planeCount = 0; self.maskedCount = 0
 		for pixel = 0; pixel < len(self.Depth); pixel += 1 { self.Depth[pixel] = 0 }
 		self.VisitedSubsectors = 0; self.DrawnRanges = 0
-		for x = 0; x < self.Frame.Width; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = 200; self.solid[x] = 0 }
+		for x = 0; x < self.Frame.Width; x += 1 { self.ceilingClip[x] = -1; self.floorClip[x] = self.ViewHeight; self.solid[x] = 0 }
 		for y = 0; y < 200; y += 1 { self.cachedHeight[y] = -1 }
 		self.baseXScale = FixedDiv(self.Projection.Tables.Cos(view.Angle - Angle90), self.Projection.FocalLength)
 		self.baseYScale = -FixedDiv(self.Projection.Tables.Sin(view.Angle - Angle90), self.Projection.FocalLength)

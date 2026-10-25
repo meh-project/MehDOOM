@@ -69,7 +69,7 @@ fn testIWADAttractMenuIsolation(t:test.Tester)
 	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and !preview.WantsCapture(),"title startup leaves menus closed and pointer capture released")
 	entry,e = engine.TitleStage(game,0); changed,e = preview.tickAttract(entry.Ticks + 2); if e != nil { t.fail(e.str()); ret }; _ = changed; preview.viewportWidth = 426; preview.Settings.FieldOfView = 105; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.attract.Demo != nil and preview.attract.Session != player and player.Time == 0 and preview.current == name and preview.Menu.Skill == 3,"recorded gameplay has a separate world and leaves the player's map and chosen skill intact")
-	t.expect(preview.Frame.Width == 426 and preview.attract.World.Projection.FieldOfView == 105 and preview.Listener().X == preview.attract.Session.Player.X,"demo presentation and positional audio follow the recorded world at the configured viewport/FoV")
+	t.expect(preview.Frame.Width == 426 and preview.attract.World.ViewHeight == 168 and preview.attract.World.centerY == 84 and preview.attract.World.Projection.FieldOfView == 105 and preview.Listener().X == preview.attract.Session.Player.X,"demo presentation and positional audio follow the recorded world with the status-bar view at the configured viewport/FoV")
 	key = new Event; key.Kind = KeyDown; key.Code = 97; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }; t.expect(!preview.Menu.CanSave and preview.Menu.Screen == app.MenuClosed,"F6 cannot save an attract recording")
 	for code = [120,101]
 	{

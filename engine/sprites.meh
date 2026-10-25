@@ -52,7 +52,7 @@ extend class Renderer
 		if frame.Flip { left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - (patch.Width - patch.Left) * scale }
 		top = self.centerY * FracUnit - FixedMul(actor.Z + patch.Top * FracUnit - view.Z,scale)
 		x1 = clamp((left + FracUnit - 1) >> 16,0,self.Frame.Width); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,self.Frame.Width - 1)
-		y1 = clamp((top + FracUnit - 1) >> 16,0,200); y2 = clamp((top + patch.Height * scale - 1) >> 16,-1,199)
+		y1 = clamp((top + FracUnit - 1) >> 16,0,self.ViewHeight); y2 = clamp((top + patch.Height * scale - 1) >> 16,-1,self.ViewHeight - 1)
 		sector = self.level.Sectors[self.level.SubsectorSector(self.level.SubsectorAt(actor.X,actor.Y))]
 		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + clamp(scale >> 12,0,47)]
 		if (state.Frame & 32768) != 0 { light = 0 }; light = self.colourLight(light)

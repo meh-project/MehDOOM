@@ -69,13 +69,13 @@ fn testTitlePresentation(t:test.Tester)
 			mapPixels = binary.Clone(preview.Frame.Pixels); mapAngle = preview.Listener().Angle; t.expect(preview.Frame != title, "Enter opens the selected map")
 			patch,patchError = resources.Patch("PISGA0"); if patchError != nil { t.fail(patchError.str()); break }
 			matched = true; checked:int64 = 0
-			// R_DrawPSprite uses sx=1, sy=32 at rest. WAD weapon offsets already
-			// position the gun around the centre of the 320-pixel view.
+			// R_DrawPSprite uses sx=1, sy=32 at rest, with a 16-pixel upward
+			// offset when the 3D view is 168 rows above the status bar.
 			for py = 0; py < patch.Height; py += 1
 			{
 				for px = 0; px < patch.Width; px += 1
 				{
-					x = 1 - patch.Left + px; y = 32 - patch.Top + py; source = py * patch.Width + px
+					x = 1 - patch.Left + px; y = 16 - patch.Top + py; source = py * patch.Width + px
 					if x < 120 or x >= 200 or y < 0 or y >= 168 or patch.Mask[source] == 0 { continue }
 					checked += 1; if preview.Frame.Pixels[y * 320 + x] != patch.Pixels[source] { matched = false }
 				}

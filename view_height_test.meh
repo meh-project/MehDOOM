@@ -1,0 +1,123 @@
+@dot window
+@testinc engine
+@testinc app
+@inc testsupport
+@inc os
+@inc strings
+@inc binary
+@inc test
+@impl objc windowOpen "window/window.m"
+
+fn testViewHeightReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_VIEW_HEIGHT_REFERENCE"); if !ok { t.skip("run bash tools/check-view-height-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 410 { t.fail("incomplete view-height reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	catalog = new engine.ActorCatalog; index = catalog.StateNames["S_PISTOL"]; state = catalog.States[index]
+	patch = new engine.Patch; patch.Width = 1; patch.Height = 3; patch.Pixels = bytes(3); patch.Mask = bytes(3); for i = 0; i < 3; i += 1 { patch.Pixels[i] = 55; patch.Mask[i] = 1 }
+	sprite = new engine.SpriteFrame; sprite.Name = "TESTA0"; resources.patches["TESTA0"] = patch; resources.spriteFrames[state.Sprite + engine.charstr(65 + (state.Frame & 32767)) + "1"] = sprite
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) < 5 { t.fail("invalid view-height columns"); ret }; height,valid = parseInt(parts[1]); if !valid { t.fail("invalid view height"); ret }
+		if r.ViewHeight != height { e = r.SetViewHeight(height); if e == nil { e = r.Render(engine.PlayerStartCamera(level)) }; if e != nil { t.fail(e.str()); ret } }
+		if parts[0] == "S"
+		{
+			y,valid = parseInt(parts[2]); centre,valid = parseInt(parts[3]); slope,valid = parseInt(parts[4]); if !valid or y < 0 or y >= height { t.fail("invalid slope sample"); ret }
+			if r.centerY != centre or r.Projection.YSlope[y] != slope { t.fail(format("C view setup differs at height {} row {}",height,y)); ret }
+		}
+		else
+		{
+			if parts[0] != "P" or len(parts) != 6 { t.fail("invalid weapon clipping sample"); ret }
+			y,valid = parseInt(parts[2]); top,valid = parseInt(parts[3]); first,valid = parseInt(parts[4]); last,valid = parseInt(parts[5]); if !valid { t.fail("invalid weapon clipping value"); ret }
+			patch.Top = top; r.Frame.Clear(17); e = r.DrawWeapon(catalog,index,y,160,0); if e != nil { t.fail(e.str()); ret }; colour = resources.Colormap[r.weaponLight(state,0) * 256 + 55]
+			for py = 0; py < 200; py += 1
+			{
+				expected:byte = 17; if first >= 0 and py >= first and py <= last { expected = colour }
+				if r.Frame.Pixels[py * 320 + 160] != expected { t.fail(format("C weapon clipping differs at height {} sy {} offset {} row {}",height,y,top,py)); ret }
+			}
+		}
+	}
+	t.expect(true,"original C view setup matches all 368 projection rows and 42 weapon-column placement/clipping cases")
+}
+
+fn testViewHeightRendering(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	for width = [320,426]
+	{
+		e = r.SetWidth(width); if e != nil { t.fail(e.str()); ret }
+		for degrees = [90,140]
+		{
+			e = r.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
+			for pitch = [-50,0,50]
+			{
+				for angle = 0; angle < 8; angle += 1
+				{
+					view = engine.PlayerStartCamera(level); view.Angle = angle * engine.Angle90 / 2; view.Pitch = pitch * engine.FracUnit
+					e = r.SetViewHeight(200); if e == nil { e = r.Render(view) }; if e != nil { t.fail(e.str()); ret }; original = binary.Clone(r.Frame.Pixels)
+					e = r.SetViewHeight(168); if e == nil { e = r.Render(view) }; if e != nil { t.fail(e.str()); ret }
+					for pixel = 0; pixel < 168 * width; pixel += 1 { if r.Frame.Pixels[pixel] != original[pixel + 16 * width] { t.fail(format("shifted world differs at width {} FoV {} pitch {} angle {} pixel {}",width,degrees,pitch,angle,pixel)); ret } }
+					for pixel = 168 * width; pixel < 200 * width; pixel += 1 { if r.Frame.Pixels[pixel] != 0 or r.Depth[pixel] != 0 { t.fail("world rendering wrote into the status-bar rows"); ret } }
+				}
+			}
+		}
+	}
+	t.expect(true,"walls, masked walls, skies and planes retain their projection above the HUD across aspect ratios, FoV and free look")
+	t.expect(r.SetViewHeight(0) != nil and r.SetViewHeight(201) != nil and r.ViewHeight == 168,"invalid view heights leave the active renderer intact")
+}
+
+fn testGameplayViewHeight(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.world.ViewHeight == 168 and preview.world.centerY == 84,"live gameplay centres the view above the original status bar")
+	preview.viewportWidth = 426; e = preview.world.SetWidth(426); if e != nil { t.fail(e.str()); ret }; preview.Settings.FieldOfView = 140; e = preview.world.SetFieldOfView(140)
+	changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.world.centerY == 84 and preview.Frame.Width == 426 and preview.Frame.OriginX == 53,"widescreen and FoV preserve the status-bar view height and centred HUD")
+}
+
+fn testActorViewHeightClipping(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	e = r.SetViewHeight(168); if e == nil { e = r.Render(engine.PlayerStartCamera(level)) }; if e != nil { t.fail(e.str()); ret }
+	patch = new engine.Patch; patch.Width = 1; patch.Height = 200; patch.Top = 100; patch.Pixels = bytes(200); patch.Mask = bytes(200)
+	for i = 0; i < 200; i += 1 { patch.Pixels[i] = 55; patch.Mask[i] = 1 }; resources.patches["TESTA0"] = patch
+	sprite = new engine.SpriteFrame; sprite.Name = "TESTA0"; for rotation = 1; rotation <= 8; rotation += 1 { resources.spriteFrames["TESTA" + rotation.str()] = sprite }
+	state = new engine.ActorState; state.Sprite = "TEST"; actor = new engine.Actor; actor.X = 160 * engine.FracUnit; actor.Z = r.view.Z
+	for shadow = [false,true]
+	{
+		r.Frame.Clear(17); for i = 0; i < len(r.Depth); i += 1 { r.Depth[i] = 0 }; actor.Flags = 0; if shadow { actor.Flags = 0x40000 }
+		e = r.drawActor(actor,state); if e != nil { t.fail(e.str()); ret }
+		for pixel = 168 * 320; pixel < 64000; pixel += 1 { if r.Frame.Pixels[pixel] != 17 or r.Depth[pixel] != 0 { t.fail("sprite wrote into the status-bar region"); ret } }
+		lastRowChanged = false; for x = 0; x < 320; x += 1 { if r.Frame.Pixels[167 * 320 + x] != 17 { lastRowChanged = true } }
+		if shadow { t.expect(!lastRowChanged and r.fuzz > 0,"spectres retain the original last-view-row exclusion while advancing fuzz above it") }
+		else { t.expect(lastRowChanged,"ordinary sprites can draw through the last visible world row") }
+	}
+}
+
+fn testIWADStatusView(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for real-map view-height checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E1M1","E2M1","E3M1","E4M1"]; if game.Commercial { names = ["MAP01","MAP12","MAP21","MAP30"] }
+	for name = names
+	{
+		level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,engine.SkyName(game,name)); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,r.Projection.Tables)
+		e = r.SetViewHeight(168); if e != nil { t.fail(e.str()); ret }
+		for width = [320,426]
+		{
+			e = r.SetWidth(width); if e != nil { t.fail(e.str()); ret }
+			for degrees = [90,140]
+			{
+				e = r.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
+				for angle = 0; angle < 8; angle += 1
+				{
+					view = s.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = r.RenderActors(view,s.Actors,s.Catalog)
+					if e == nil { e = r.DrawWeapon(s.Catalog,s.WeaponState,32,1,0) }; if e != nil { t.fail(e.str()); ret }
+					for pixel = 168 * width; pixel < 200 * width; pixel += 1 { if r.Frame.Pixels[pixel] != 0 or r.Depth[pixel] != 0 { t.fail(name + " world or weapon wrote into HUD rows"); ret } }
+				}
+			}
+		}
+		t.expect(true,name + " renders geometry, sprites and weapons within the status-bar view at classic/wide aspect and FoV limits")
+	}
+}

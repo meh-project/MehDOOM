@@ -184,23 +184,22 @@ class Preview
 			if self.wipe.Done { self.wipe = nil; self.clearInput(); ret self.redraw() }
 			if changed { ret self.showWipe() }; ret false,nil
 		}
-		if self.Menu.Screen != MenuClosed
-		{
-			self.session.AdvanceGameTics(self.clock.Advance(event.Delta))
-			if self.Menu.Animate(event.Delta) { ret self.redraw() }; ret false, nil
-		}
-		if !self.Menu.HasGame or self.paused { self.session.AdvanceGameTics(self.clock.Advance(event.Delta)); ret false,nil }
 		ticks = self.clock.Advance(event.Delta); changed = false
+		if self.Menu.Screen != MenuClosed { changed = self.Menu.Animate(event.Delta) }
+		if !self.Menu.HasGame { self.session.AdvanceGameTics(ticks); if changed { ret self.redraw() }; ret false,nil }
+		// G_Ticker dispatches intermissions and finales even with a menu open.
+		// Only the level's P_Ticker applies the single-player menu/pause guard.
 		if self.finale != nil
 		{
 			for i = 0; i < ticks; i += 1 { sound = self.finale.Tick(self.input.ButtonsHeld()); self.session.AdvanceGameTics(1); if sound != "" { self.menuSound(sound) }; if self.finale.Done { ret self.finishFinale() } }
-			if ticks > 0 { ret self.redraw() }; ret false,nil
+			if ticks > 0 or changed { ret self.redraw() }; ret false,nil
 		}
 		if self.intermission != nil
 		{
 			for i = 0; i < ticks; i += 1 { sounds = self.intermission.Tick(); self.session.AdvanceGameTics(1); for sound = sounds { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
-			if ticks > 0 { ret self.redraw() }; ret false,nil
+			if ticks > 0 or changed { ret self.redraw() }; ret false,nil
 		}
+		if self.Menu.Screen != MenuClosed or self.paused { self.session.AdvanceGameTics(ticks); if changed { ret self.redraw() }; ret false,nil }
 		for i = 0; i < ticks; i += 1
 		{
 			if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; if self.hudNoticeTicks == 0 { changed = true } }
@@ -324,7 +323,7 @@ class Preview
 		gear = self.session.Gear; if gear.Health > 0 { gear.NextLevel() } else { gear = nil }
 		e = self.startLevel(level,gear,true); if e != nil { ret false,e }
 		self.clearInput(); self.fpsElapsed = 0.0; self.presented = 0
-		self.captured = true; self.captureRequested = true
+		self.captured = self.Menu.Screen == MenuClosed and !self.paused; self.captureRequested = self.captured
 		ret self.redraw()
 	}
 	fn releaseInput() { self.captured = false; self.captureRequested = false; self.AudioReset = true; self.clearInput() }

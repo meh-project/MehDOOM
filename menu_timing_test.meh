@@ -1,0 +1,88 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@impl objc windowOpen "window/window.m"
+
+fn timingFrame() Event { event = new Event; event.Kind = Frame; event.Delta = 1.0 / 35.0; ret event }
+fn timingKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+
+fn timingPreview(t:test.Tester) app.Preview
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { t.fail(e.str()); ret nil }; ret preview
+}
+
+fn openTimingMenu(preview:app.Preview, screen:int64) error
+{
+	changed,e = preview.Handle(timingKey(53)); if e != nil { ret e }
+	key:uint64 = 0; if screen == app.MenuSettings { key = 118 }; if screen == app.MenuHelp { key = 122 }; if screen == app.MenuConfirm { key = 98 }
+	if key != 0 { changed,e = preview.Handle(timingKey(key)) }; _ = preview.TakeSounds(); ret e
+}
+
+fn testIntermissionBehindMenus(t:test.Tester)
+{
+	for screen = [app.MenuMain,app.MenuSettings,app.MenuHelp,app.MenuConfirm]
+	{
+		for rate = [30,60,144]
+		{
+			preview = timingPreview(t); if preview == nil { ret }; stats = preview.session.Statistics()
+			preview.intermission = new app.Intermission(stats,preview.game,"E1M1","E1M2",preview.session.CosmeticRandom())
+			e = openTimingMenu(preview,screen); if e != nil { t.fail(e.str()); ret }; selected = preview.Menu.Selected; _ = preview.session.random.Restore(0,0)
+			frame = timingFrame(); frame.Delta = 1.0 / float64(rate)
+			for i = 0; i < rate; i += 1 { changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret } }
+			t.expect(preview.intermission.ticks == 35 and preview.intermission.state == 2 and preview.session.GameTic == 35 and preview.session.Time == 0,"one second behind a menu advances intermission and global time without running the old map")
+			animated = false; for index = preview.intermission.animFrames { if index >= 0 { animated = true } }
+			t.expect(animated and preview.Menu.animation >= 0.99 and preview.Menu.Screen == screen and preview.Menu.Selected == selected,"background animation and menu animation advance together without replacing the selected menu")
+			changed,e = preview.Handle(timingFrame()); if e != nil { t.fail(e.str()); ret }; sounds = preview.TakeSounds(); play,misc = preview.session.random.State()
+			t.expect(len(sounds) == 2 and sounds[0].Name == "PISTOL" and sounds[1].Name == "BAREXP" and play == 0 and misc == 2,"intermission count sounds retain their order and shared cosmetic randomness behind menus")
+			t.expect(!preview.WantsCapture() and !preview.captureRequested,"intermission animation never captures the pointer through an open menu")
+		}
+	}
+}
+
+fn testFinaleBehindMenus(t:test.Tester)
+{
+	for screen = [app.MenuMain,app.MenuSettings,app.MenuHelp,app.MenuConfirm]
+	{
+		preview = timingPreview(t); if preview == nil { ret }; script = new engine.FinaleScript; script.Text = "END"; script.Flat = "FLOOR"; script.Art = "CREDIT"
+		preview.finale = new app.Finale(script,preview.session.Catalog); preview.finale.ticks = len(script.Text) * 3 + 249
+		e = openTimingMenu(preview,screen); if e != nil { t.fail(e.str()); ret }; selected = preview.Menu.Selected
+		changed,e = preview.Handle(timingFrame()); if e != nil { t.fail(e.str()); ret }; t.expect(preview.finale.stage == 0,"menu-open story retains the last text-wait tick")
+		changed,e = preview.Handle(timingFrame()); if e != nil { t.fail(e.str()); ret }
+		t.expect(preview.finale.stage == 1 and preview.finale.ticks == 0 and preview.session.GameTic == 2 and preview.session.Time == 0,"episode text changes to art at the original boundary behind the menu")
+		t.expect(preview.Menu.Screen == screen and preview.Menu.Selected == selected and preview.Frame == preview.Menu.Frame and !preview.WantsCapture(),"the original menu remains drawn over the new art without pointer capture")
+		preview.active = false; changed,e = preview.Handle(timingFrame()); t.expect(e == nil and preview.finale.ticks == 0,"focus suspension still freezes a menu-open finale")
+	}
+}
+
+fn testIWADMenuTransitions(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for automatic transitions behind menus"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	names = ["E1M1"]; next = ["E1M2"]; if game.Commercial { names = ["MAP01","MAP06"]; next = ["MAP02","MAP07"] }
+	for index = 0; index < len(names); index += 1
+	{
+		for screen = [app.MenuMain,app.MenuSettings,app.MenuHelp,app.MenuConfirm]
+		{
+			level,e = resources.LoadLevel(names[index]); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { t.fail(e.str()); ret }
+			preview.intermission = new app.Intermission(preview.session.Statistics(),game,names[index],next[index],preview.session.CosmeticRandom()); preview.intermission.leaving = true; preview.intermission.entering = 1
+			e = openTimingMenu(preview,screen); if e != nil { t.fail(e.str()); ret }; selected = preview.Menu.Selected
+			changed,e = preview.Handle(timingFrame()); if e != nil { t.fail(e.str()); ret }
+			t.expect(preview.intermission == nil and preview.Menu.Screen == screen and preview.Menu.Selected == selected and !preview.captured and !preview.captureRequested,"an automatic departure preserves menu state and leaves pointer capture released")
+			if index == 1
+			{
+				t.expect(preview.finale != nil and preview.current == names[index] and preview.pendingLevel == next[index],"a menu-open DOOM II departure retains its story and pending destination")
+				changed,e = preview.Handle(timingFrame()); t.expect(e == nil and preview.finale.ticks == 1 and preview.session.Time == 0,"the new story continues behind the preserved menu while its old world stays frozen")
+			}
+			else
+			{
+				t.expect(preview.current == next[index] and preview.finale == nil and preview.session.Time == 0 and preview.session.GameTic == 1,"a menu-open departure loads the routed map without advancing its world")
+				changed,e = preview.Handle(timingFrame()); t.expect(e == nil and preview.session.Time == 0 and preview.session.GameTic == 2,"the new map remains paused under the existing menu")
+				changed,e = preview.menuAction(app.ActionResume); changed,e = preview.Handle(timingFrame()); t.expect(e == nil and preview.Menu.Screen == app.MenuClosed and preview.WantsCapture() and preview.session.Time == 1,"resuming the menu starts the new world and requests capture explicitly")
+			}
+		}
+	}
+}

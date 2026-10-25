@@ -273,8 +273,14 @@ selection match 8,192 C cases, retaining patch offsets and the original strict
 screen-edge tests instead of clipping artwork.
 Full feature parity is not yet established. Complete campaign playthroughs and
 sustained native 35 Hz simulation with Metal and audio remain unverified.
-Animation behind open menus still needs alignment. Exhaustive map-special and
-menu acceptance checks also remain.
+Live-level HUD animation behind open menus still needs alignment. Exhaustive
+map-special and menu acceptance checks also remain.
+Intermissions and finales continue behind the main menu, Options, Help and
+confirmation screens, following the original game-state dispatch. Checks at
+30, 60 and 144 display frames per second retain count/sound order and global
+time while the old map stays frozen. Both IWADs' departure checks preserve the
+menu and released pointer across automatic map/story transitions; a new map
+waits for menu dismissal before running.
 Finale tick and cast input behaviour match 16,384 pinned C states, including the
 DOOM II button guard, held inputs, direct world-done routing, automatic episode
 art and cast restart/wipe requests. Platform input checks cover use, fire and
@@ -365,6 +371,8 @@ the art remains until a menu action. In the DOOM II cast ending, key presses pla
 the current monster's death animation; repeated input during a death does not
 restart it. As in the original ticker, held command buttons restart the cast.
 Escape opens the menu during intermissions and finales.
+Their animations and automatic departures continue while the menu is open;
+gameplay remains paused under a menu after the next map loads.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,
@@ -516,6 +524,7 @@ mehc test intermission_test.meh
 mehc test finale_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
+mehc test menu_timing_test.meh
 mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test widescreen_test.meh
 mehc test save_test.meh
@@ -537,6 +546,8 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test campaign_runtime_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_timing_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test menu_timing_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh

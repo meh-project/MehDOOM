@@ -9,15 +9,26 @@
 
 class NativeRuntimeResult { Seconds:float64; Ticks:int64; Frames:int64; Effects:int64; MaximumFrame:float64 }
 
+fn nativeRuntimeSeconds(value:string) float64,error
+{
+	seconds,valid = parseInt(value); if !valid or seconds < 10 or seconds > 300 { ret 0.0,error("MEHDOOM_NATIVE_SECONDS must be an integer between 10 and 300") }; ret float64(seconds),nil
+}
+
+fn testNativeRuntimeDuration(t:test.Tester)
+{
+	for value = ["10","60","120","300"] { seconds,e = nativeRuntimeSeconds(value); t.expect(e == nil and seconds >= 10.0 and seconds <= 300.0,"accept bounded short and sustained runtime profiles") }
+	for value = ["","9","301","0","-1","10.5","abc","999999999999999999999"] { seconds,e = nativeRuntimeSeconds(value); t.expect(e != nil and seconds == 0.0,"reject invalid runtime durations before opening a native window") }
+}
+
 fn closeNativeRuntime(application:Application, output:audio.Output, texture:Texture)
 {
 	if application != nil { application.StopFrames() }; if output != nil { output.Close() }; if texture != nil { texture.Close() }; if application != nil { application.Close() }
 }
 
-fn profileNativeRuntime(resources:engine.Resources, game:engine.Game, name:string) NativeRuntimeResult,error
+fn profileNativeRuntime(resources:engine.Resources, game:engine.Game, name:string, seconds:float64) NativeRuntimeResult,error
 {
 	level,e = resources.LoadLevel(name); if e != nil { ret nil,e }; preview,e = new app.Preview(level,resources,game); if e != nil { ret nil,e }
-	settings = new app.Settings; settings.SoundVolume = 1; settings.MusicVolume = 1; preview.Configure(settings); e = preview.StartLaunch(); if e != nil { ret nil,e }; preview.session.Gear.Invulnerable = 20000
+	settings = new app.Settings; settings.SoundVolume = 1; settings.MusicVolume = 1; preview.Configure(settings); e = preview.StartLaunch(); if e != nil { ret nil,e }; preview.session.Player.Cheats = engine.CheatGod
 	// Use a focused window for native display-link/drawable timing. The scripted
 	// profile never captures the pointer. Audio runs at low volume.
 	application,e = new Application("MehDOOM native runtime check",960,720,true); if e != nil { ret nil,e }
@@ -31,7 +42,7 @@ fn profileNativeRuntime(resources:engine.Resources, game:engine.Game, name:strin
 	{
 		event,e = application.NextFor(0.25); if e != nil { break }; now = MonotonicTime()
 		if event.Kind == WindowClosed { e = error("native runtime check was closed"); break }
-		if now - warmup > 20.0 { e = error("native runtime check exceeded its deadline"); break }
+		if now - warmup > seconds + 10.0 { e = error("native runtime check exceeded its deadline"); break }
 		if event.Kind != Frame
 		{
 			if !receivedFrame and now - warmup > 5.0 { e = error("native display link produced no frames within five seconds; run with an awake display in an active macOS desktop session"); break }
@@ -48,7 +59,7 @@ fn profileNativeRuntime(resources:engine.Resources, game:engine.Game, name:strin
 		if e == nil and changed { e = preview.Draw(canvas,texture); if measuring and e == nil { result.Frames += 1 } }; if e != nil { break }
 		end = MonotonicTime(); if measuring { cost = end - now; if cost > result.MaximumFrame { result.MaximumFrame = cost } }
 		else if end - warmup >= 1.0 { measuring = true; start = end; initialTicks = preview.session.Time; preview.clock.Reset() }
-		if measuring and end - start >= 10.0 { result.Seconds = end - start; result.Ticks = preview.session.Time - initialTicks; break }
+		if measuring and end - start >= seconds { result.Seconds = end - start; result.Ticks = preview.session.Time - initialTicks; break }
 		if preview.intermission != nil or preview.finale != nil or !preview.session.PlayerAlive() { e = error("native runtime script left active gameplay"); break }
 	}
 	closeNativeRuntime(application,output,texture); if e != nil { ret nil,e }; ret result,nil
@@ -57,11 +68,12 @@ fn profileNativeRuntime(resources:engine.Resources, game:engine.Game, name:strin
 fn testNativeRuntimeRate(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_NATIVE_IWAD"); if !ok { t.skip("set MEHDOOM_NATIVE_IWAD for visible native rendering/audio performance checks"); ret }
+	duration = "10"; configured,override = os.Getenv("MEHDOOM_NATIVE_SECONDS"); if override { duration = configured }; seconds,e = nativeRuntimeSeconds(duration); if e != nil { t.fail(e.str()); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	name = "E1M1"; if game.Commercial { name = "MAP01" }; selected,override = os.Getenv("MEHDOOM_NATIVE_MAP"); if override { name = selected }
-	result,e = profileNativeRuntime(resources,game,name); if e != nil { t.fail(name + ": " + e.str()); ret }
+	result,e = profileNativeRuntime(resources,game,name,seconds); if e != nil { t.fail(name + ": " + e.str()); ret }
 	println("native runtime {}: {:.3f} s, {} ticks ({:.2f} Hz), {} presentations ({:.2f}/s), {} effect starts, maximum event work {:.2f} ms; 320x200, Metal and live effects/music at 10% volume",name,result.Seconds,result.Ticks,float64(result.Ticks) / result.Seconds,result.Frames,float64(result.Frames) / result.Seconds,result.Effects,result.MaximumFrame * 1000.0)
 	gap = result.Seconds * 35.0 - float64(result.Ticks)
-	t.expect(result.Seconds >= 10.0 and gap >= -3.0 and gap <= 2.0,"native display-link timing sustains 35 simulation ticks per second over ten measured seconds")
+	t.expect(result.Seconds >= seconds and gap >= -3.0 and gap <= 2.0,"native display-link timing sustains 35 simulation ticks per second over the requested measured interval")
 	t.expect(result.Frames > 0 and result.Effects > 0,"the measured run includes actual Metal presentation, palette conversion, sound effects and music")
 }

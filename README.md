@@ -271,10 +271,11 @@ Map-pointer visibility follows the location countdown, stays solid during
 departure and persists between intermissions. Marker bounds and alternate-arrow
 selection match 8,192 C cases, retaining patch offsets and the original strict
 screen-edge tests instead of clipping artwork.
-Full feature parity is not yet established. Complete campaign playthroughs,
-sustained long-session performance and exhaustive map-special/menu acceptance
-checks remain unverified. Native 35 Hz timing checks with Metal and live audio
-pass four ten-second map profiles, detailed below.
+Full feature parity is not yet established. Complete campaign playthroughs and
+exhaustive map-special/menu acceptance checks remain unverified. Native 35 Hz
+timing checks with Metal and live audio pass four ten-second profiles and
+two two-minute profiles, detailed below. Longer continuous play and performance
+on other maps or in widescreen remain unverified.
 Intermissions and finales continue behind the main menu, Options, Help and
 confirmation screens, following the original game-state dispatch. Checks at
 30, 60 and 144 display frames per second retain count/sound order and global
@@ -483,19 +484,22 @@ tests retain their original layout and native fixtures.
 
 The opt-in native performance check opens a focused 960 × 720 window without
 mouse capture and plays effects and music at 10% volume. After warming up, it
-measures ten seconds of scripted gameplay with an invulnerable player at
-320 × 200, including palette
-conversion and Metal presentation. It reports simulation rate, presentation
-rate, effect starts and maximum event processing time, and requires simulation
+measures scripted gameplay at 320 × 200 with god mode to retain normal lighting,
+including palette conversion and Metal presentation. It defaults to ten seconds;
+`MEHDOOM_NATIVE_SECONDS` accepts an integer from 10 to 300 for longer profiles.
+It reports simulation rate, presentation rate, effect starts and maximum event
+processing time, and requires simulation
 to keep pace with 35 Hz. This checks the selected map and scripted route;
 it does not establish complete campaign or widescreen performance.
 
 ```sh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 mehc test native_runtime_test.meh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 MEHDOOM_NATIVE_SECONDS=120 mehc test native_runtime_test.meh
 ```
 
-Native results on the current Mac with `mehc` 0.74.0 (25 October 2026):
+Initial ten-second results on the current Mac with `mehc` 0.74.0 (25 October
+2026), using the invulnerability power-up:
 
 | Map | Seconds | Ticks | Tick rate | Presentations | Effect starts | Maximum event work |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -504,10 +508,18 @@ Native results on the current Mac with `mehc` 0.74.0 (25 October 2026):
 | Ultimate Doom E1M1 | 10.010 | 350 | 34.97 Hz | 350 | 20 | 33.47 ms |
 | Ultimate Doom E4M2 | 10.000 | 350 | 35.00 Hz | 350 | 83 | 50.08 ms |
 
-All four profiles pass the simulation timing tolerance and exercise actual
+Extended profiles with god mode and normal level lighting:
+
+| Map | Seconds | Ticks | Tick rate | Presentations | Effect starts | Maximum event work |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DOOM II MAP29 | 120.003 | 4,200 | 35.00 Hz | 4,196 | 1,972 | 63.60 ms |
+| Ultimate Doom E4M2 | 120.002 | 4,199 | 34.99 Hz | 4,199 | 879 | 53.92 ms |
+
+All six profiles pass the same simulation timing tolerance and exercise actual
 Metal presentation, palette conversion, effects and music. Some events take
 longer than one simulation tick; bounded catch-up retains the measured pace.
-These short scripted routes do not establish long-session or all-map performance.
+These scripted routes do not establish complete campaign, longer continuous-play
+or all-map performance.
 Run the check in an active macOS desktop session with an awake display;
 it fails explicitly if display-link callbacks are unavailable. Without
 `MEHDOOM_NATIVE_IWAD`, it skips without opening a window or starting audio.

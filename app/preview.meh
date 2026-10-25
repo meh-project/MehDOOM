@@ -453,7 +453,8 @@ class Preview
 		e:error
 		if self.Menu.ToggleFullscreen { e = application.ToggleFullscreen(); self.Menu.ToggleFullscreen = false }
 		fullscreen = application.Fullscreen()
-		if self.Settings.Fullscreen != fullscreen { self.Settings.Fullscreen = fullscreen; self.SettingsDirty = true }
+		fullscreenChanged = self.Settings.Fullscreen != fullscreen
+		if fullscreenChanged { self.Settings.Fullscreen = fullscreen; self.SettingsDirty = true }
 		before = self.captured
 		if self.captureRequested and self.WantsCapture()
 		{
@@ -463,7 +464,7 @@ class Preview
 		self.captured = application.MouseCaptured()
 		if before and !self.captured { self.clearInput() }
 		if self.QuitRequested { application.Quit(); self.QuitRequested = false }
-		if before != self.captured { changed, drawError = self.redraw(); if e == nil { e = drawError }; ret changed, e }
+		if fullscreenChanged or before != self.captured { changed, drawError = self.redraw(); if e == nil { e = drawError }; ret changed, e }
 		ret false, e
 	}
 

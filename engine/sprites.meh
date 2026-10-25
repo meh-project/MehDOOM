@@ -110,8 +110,7 @@ extend class Renderer
 		frame,e = self.resources.Sprite(state.Sprite,state.Frame,rotation); if e != nil { ret e }
 		patch,e = self.resources.Patch(frame.Name); if e != nil { ret e }
 		columns = spriteColumns(self.Frame.Width,patch,side,scale,frame.Flip); if !columns.Visible { ret nil }
-		top = self.centerY * FracUnit - FixedMul(actor.Z + patch.Top * FracUnit - view.Z,scale)
-		y1 = clamp((top + FracUnit - 1) >> 16,0,self.ViewHeight); y2 = clamp((top + patch.Height * scale - 1) >> 16,-1,self.ViewHeight - 1)
+		mid = Fixed(actor.Z + patch.Top * FracUnit - view.Z)
 		sector = self.level.Sectors[sectorIndex]
 		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + clamp(scale >> 12,0,47)]
 		if (state.Frame & 32768) != 0 { light = 0 }; light = self.colourLight(light)
@@ -119,17 +118,7 @@ extend class Renderer
 		for x = columns.First; x <= columns.Last; x += 1
 		{
 			px = frac >> 16; frac = Fixed(frac + columns.Step); if px < 0 or px >= patch.Width { continue }
-			for y = y1; y <= y2; y += 1
-			{
-				pixel = y * self.Frame.Width + x; if self.Depth[pixel] >= scale { continue }
-				py = (y * FracUnit - top) / scale; if py < 0 or py >= patch.Height { continue }; source = py * patch.Width + px
-				if patch.Mask[source] == 0 { continue }
-				if (actor.Flags & 0x40000) != 0
-				{
-					self.drawFuzzPixel(x,y)
-				}
-				else { self.Frame.Pixels[pixel] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }
-			}
+			self.drawSpriteColumn(patch,px,x,mid,scale,light,(actor.Flags & 0x40000) != 0)
 		}
 		ret nil
 	}

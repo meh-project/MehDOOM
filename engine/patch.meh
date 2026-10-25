@@ -4,12 +4,13 @@
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
-// Patch owns decoded row-major indices and a separate transparency mask.
+// Patch owns flattened UI pixels, a transparency mask and checked sprite posts.
 class Patch
 {
 	Width:int64; Height:int64; Left:int64; Top:int64
 	Pixels:[]byte
 	Mask:[]byte
+	posts:[]byte; columns:[]int64
 }
 
 // DecodePatch checks every column, post and terminator before publishing pixels.
@@ -22,10 +23,12 @@ fn DecodePatch(data:[]byte, context:string) Patch, error
 	out = new Patch
 	out.Width = width; out.Height = height; out.Left = s16(data, 4); out.Top = s16(data, 6)
 	out.Pixels = bytes(width * height); out.Mask = bytes(width * height)
+	out.columns = integers(width,0)
 	for x = 0; x < width; x += 1
 	{
 		at = u32(data, 8 + x * 4)
 		if at < 8 + width * 4 or at >= len(data) { ret nil, error(context + ": patch column offset outside data") }
+		out.columns[x] = at
 		terminated = false
 		for at < len(data)
 		{
@@ -44,7 +47,9 @@ fn DecodePatch(data:[]byte, context:string) Patch, error
 		}
 		if !terminated { ret nil, error(context + ": unterminated patch column") }
 	}
-	ret out, nil
+	// Keep an owned copy of the checked posts: adjacent posts and padding are
+	// significant to the original scaled column sampler, unlike a flat mask.
+	out.posts = data[0:len(data)]; ret out, nil
 }
 
 const ScreenWidth:int64 = 320

@@ -73,6 +73,29 @@ fn testIWADSaveMenu(t:test.Tester)
 	cleanSaves(preview.Store)
 }
 
+fn testIWADDeadSaveMenu(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for dead-player save/load menu checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; name = "E1M1"; if game.Commercial { name = "MAP01" }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
+	e = preview.StartLaunch(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; preview.session.damagePlayer(1000,0); state = preview.session.Player.State; height = preview.session.Player.Height; health = preview.session.Player.DeathHealth
+	changed,e = preview.Handle(saveKey(120)); t.expect(e == nil and preview.Menu.Screen == app.MenuSave and preview.Menu.CanSave,"F2 opens save slots for a dead player in a live level, as in M_SaveGame")
+	if e != nil or preview.Menu.Screen != app.MenuSave { cleanSaves(preview.Store); ret }
+	changed,e = preview.Handle(saveKey(36)); if e == nil { e = enterSaveName(preview,[2,14,0,2]) }; if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	file,e = preview.Store.path(0); data,e = os.ReadfileBytes(file); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; info,e = engine.ReadSaveInfo(data,wad.Identity())
+	t.expect(e == nil and info.Dead and preview.Menu.Screen == app.MenuClosed,"named save retains the dead-player marker without rebirthing the player")
+	e = preview.StartLaunch(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36))
+	t.expect(e == nil and !preview.session.PlayerAlive() and preview.session.Player.State == state and preview.session.Player.Height == height and preview.session.Player.DeathHealth == health,"F3 restores the saved death animation, collision height and overkill health")
+	changed,e = preview.Handle(saveKey(97)); t.expect(e == nil and preview.Menu.Screen == app.MenuSave and preview.quickSlot == -2,"F6 can choose a quicksave slot while dead")
+	preview.Menu.Selected = 1; changed,e = preview.Handle(saveKey(36)); if e == nil { e = enterSaveName(preview,[2,14,0,2]) }; if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	t.expect(preview.quickSlot == 1 and !preview.session.PlayerAlive(),"the dead-player quicksave establishes its chosen slot")
+	e = preview.StartLaunch(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; changed,e = preview.Handle(saveKey(101)); changed,e = preview.Handle(saveKey(16))
+	t.expect(e == nil and !preview.session.PlayerAlive() and preview.Menu.Screen == app.MenuClosed,"F9 quickload restores a dead player without an automatic restart")
+	changed,e = preview.Handle(saveKey(36)); t.expect(e == nil and preview.session.PlayerAlive() and preview.session.Gear.Health == 100 and preview.session.Time == 0,"Enter after loading a dead save still performs the normal map restart")
+	cleanSaves(preview.Store)
+}
+
 fn testIWADQuickSlots(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for quicksave/load checks"); ret }

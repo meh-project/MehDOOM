@@ -104,7 +104,7 @@ class Preview
 		if event.Kind == window.WindowClosed { self.releaseInput(); ret false, nil }
 		if event.Kind == window.Frame { ret self.frame(event) }
 		if !self.active { ret false, nil }
-		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.session.PlayerAlive() and self.intermission == nil and self.finale == nil
+		self.Menu.CanSave = self.Store != nil and self.Menu.HasGame and self.intermission == nil and self.finale == nil
 		consumed,shortcutChanged,shortcutError = self.shortcut(event); if consumed { ret shortcutChanged,shortcutError }
 		if self.Menu.Screen != MenuClosed
 		{

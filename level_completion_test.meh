@@ -1,0 +1,49 @@
+@dot window
+@testinc engine
+@testinc app
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@impl objc windowOpen "window/window.m"
+
+fn completionBit(value:bool) int64 { if value { ret 1 }; ret 0 }
+
+fn testLevelCompletionReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_LEVEL_COMPLETION_REFERENCE"); if !ok { t.skip("run bash tools/check-level-completion-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete level completion reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = resources; session = new engine.Session(level,new engine.Tables)
+	for sample = 0; sample < 512; sample += 1
+	{
+		gear = new engine.Inventory; session.Gear = gear; gear.Health = sample % 201; gear.Armor = sample * 3 % 201; gear.ArmorType = sample % 3; gear.Weapon = sample % 9 + 1; gear.PendingWeapon = sample % 10 + 1; if sample % 10 == 9 { gear.PendingWeapon = 0 }
+		gear.Backpack = sample % 2 != 0; gear.Bonus = sample % 100; gear.Damage = sample * 7 % 100; gear.Kills = sample; gear.Items = sample / 2; gear.Secrets = sample / 7; session.Player.Cheats = sample % 8; session.ExtraLight = sample % 3
+		for i = 0; i < 4; i += 1 { gear.MaxAmmo[i] = (i + 1) * 100 * (1 + sample % 2); gear.Ammo[i] = (sample * 11 + i) % gear.MaxAmmo[i] }
+		for i = 0; i < 9; i += 1 { gear.Weapons[i + 1] = byte((sample >> i) & 1) }; gear.Weapons[gear.Weapon] = 1
+		for i = 0; i < 6; i += 1 { gear.Keys[i] = byte((sample >> i) & 1) }
+		gear.Invulnerable = sample * 3 % 2000; gear.Strength = sample * 4 % 2000; gear.Invisible = sample * 5 % 2000; gear.Suit = sample * 6 % 2000; gear.Map = sample % 2 != 0; gear.Infrared = sample * 8 % 2000
+		_ = session.random.Restore(17,99); session.FinishLevel()
+		actual = [sample,gear.Health,gear.Armor,gear.ArmorType,gear.Weapon,gear.PendingWeapon,completionBit(gear.Backpack),gear.Bonus,gear.Damage,gear.Kills,gear.Items,gear.Secrets,session.ExtraLight,engine.PlayerColormap(gear),session.Player.Cheats]
+		for i = 0; i < 4; i += 1 { append(actual,gear.Ammo[i]); append(actual,gear.MaxAmmo[i]) }; for i = 1; i <= 9; i += 1 { append(actual,int(gear.Weapons[i])) }; for key = gear.Keys { append(actual,int(key)) }
+		for power = [gear.Invulnerable,gear.Strength,gear.Invisible,gear.Suit,completionBit(gear.Map),gear.Infrared] { append(actual,power) }; append(actual,completionBit(session.targetInfo(-1).Shadow))
+		parts = strings.Split(rows[sample]," "); if len(parts) != len(actual) { t.fail("invalid completion reference fields"); ret }
+		for i = 0; i < len(actual); i += 1 { expected,valid = parseInt(parts[i]); if !valid or expected != actual[i] { t.fail(format("completion sample {} field {}: expected {}, got {}",sample,i,parts[i],actual[i])); ret } }
+		play,misc = session.random.State(); if play != 17 or misc != 99 { t.fail("completion consumed randomness"); ret }
+	}
+	t.expect(true,"512 pinned C completions match temporary-state cleanup and retained inventory, pending weapons, cheats, statistics and randomness")
+}
+
+fn testCompletionBeforePresentation(t:test.Tester)
+{
+	for name = ["E1M1","E1M8"]
+	{
+		level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = name; game = new engine.Game; game.Episodes = 4
+		preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { t.fail(e.str()); ret }
+		gear = preview.session.Gear; gear.Health = 73; gear.Armor = 95; gear.Keys[0] = 1; gear.Invulnerable = 100; gear.Invisible = 100; gear.Suit = 100; gear.Infrared = 100; gear.Strength = 100; gear.Map = true; gear.Bonus = 6; gear.Damage = 12; gear.Kills = 7; gear.Items = 8; gear.Secrets = 1; preview.session.ExtraLight = 2
+		preview.session.Exit = 1; changed,e = preview.finishLevel(); if e != nil { t.fail(e.str()); ret }
+		t.expect(!gear.HasKey(0) and gear.Invulnerable == 0 and gear.Invisible == 0 and gear.Suit == 0 and gear.Infrared == 0 and gear.Strength == 0 and !gear.Map and gear.Bonus == 0 and gear.Damage == 0 and preview.session.ExtraLight == 0,"temporary effects are cleared before either intermission or finale is presented")
+		t.expect(gear.Health == 73 and gear.Armor == 95 and gear.Kills == 7 and gear.Items == 8 and gear.Secrets == 1,"completion retains carried health, armour and statistics until the next level starts")
+		if name == "E1M1" { t.expect(preview.intermission != nil and preview.intermission.Targets[0] == 700 and preview.intermission.Targets[1] == 800,"intermission statistics survive completion cleanup") }
+		else { t.expect(preview.finale != nil and preview.intermission == nil,"episode completion still presents its finale directly") }
+	}
+}

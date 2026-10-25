@@ -293,6 +293,7 @@ class Preview
 	{
 		name, e = engine.NextMap(self.game, self.current, self.session.Exit == 2)
 		if e != nil { ret false, e }
+		self.session.FinishLevel()
 		self.releaseInput(); self.automap.Active = false
 		if !self.game.Commercial and name == ""
 		{

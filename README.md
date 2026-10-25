@@ -276,6 +276,11 @@ exhaustive map-special/menu acceptance checks remain unverified. Native 35 Hz
 timing checks with Metal and live audio pass four ten-second profiles and
 two two-minute profiles, detailed below. Longer continuous play and performance
 on other maps or in widescreen remain unverified.
+Level completion clears keys, temporary powers, palette effects and weapon
+lighting before intermission/finale presentation. Health, armour, ammunition,
+weapons and completed-level statistics remain intact. Cleanup matches 512 pinned
+C `G_PlayerFinishLevel` cases; next-map setup resets the per-level counters and
+pending weapon change separately.
 Intermissions and finales continue behind the main menu, Options, Help and
 confirmation screens, following the original game-state dispatch. Checks at
 30, 60 and 144 display frames per second retain count/sound order and global
@@ -585,6 +590,7 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
 bash tools/check-reference.sh
+bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-player-body-reference.sh

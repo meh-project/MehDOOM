@@ -23,6 +23,6 @@ relative mouse capture, pointer restoration and fullscreen controls.
 The window event interface adds modifier-key changes as event 15 and relative
 motion as event 16, preserving the existing event numbers.
 
-The C reference checkout in `reference/` is unmodified, excluded from Git and
+The C reference source copy in `reference/` is unmodified, excluded from Git and
 used only for translation and comparison. The running game must not link the
 C gameplay or renderer implementations.

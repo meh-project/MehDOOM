@@ -8,6 +8,14 @@ Use [the development guide](development.md) for routine validation. Add or exten
 checks for real behaviour and reported bugs; a new reference harness is not the
 default. Map compatibility takes priority over correcting a map-dependent quirk.
 
+## Source baseline
+
+A full file comparison against the upstream archive for pinned commit
+`410d96855b5df5410ff591a90efeafa889119224` found no differences in the local
+Chocolate Doom source copy. That copy has no independent Git metadata, so its
+revision is verified by content rather than a parent repository's Git HEAD.
+The temporary download was removed after comparison. No IWAD files are tracked.
+
 ## Current desktop checks
 
 On 25 October 2026, the current build passed these existing checks with normal

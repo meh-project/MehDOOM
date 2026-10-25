@@ -18,8 +18,8 @@ fn cleanSaves(store:app.SaveStore) { for i = 0; i < 6; i += 1 { path,e = store.p
 fn testSaveSlotMenus(t:test.Tester)
 {
 	menu = new app.Menu(new app.Settings); menu.HasGame = true; menu.Selected = 4
-	action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionNone and menu.Screen == app.MenuMain and menu.Status == "CANNOT SAVE NOW","saving is disabled outside a saveable session")
-	menu.CanSave = true; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionStorage and menu.Screen == app.MenuSave,"main menu opens save slots without moving existing controls")
+	action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionOpenSave and menu.Screen == app.MenuMain,"Save asks the session to apply game-state and storage rules before opening slots")
+	menu.CanSave = true; menu.Screen = app.MenuSave
 	menu.Selected = 3; action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionNone and menu.EditingSave and menu.Slot == 3,"save selection starts editing its slot description")
 	action,changed = menu.Handle(saveKey(0)); action,changed = menu.Handle(saveKey(36)); t.expect(action == app.ActionSave and menu.NamedSave and menu.SaveText == "A","confirming a non-empty description requests a named save")
 	action,changed = menu.Handle(saveKey(53)); menu.Selected = 5; action,changed = menu.Handle(saveKey(36)); menu.Selected = 2; action,changed = menu.Handle(saveKey(36))
@@ -55,6 +55,8 @@ fn testIWADSaveMenu(t:test.Tester)
 	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
 	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")
 	t.expect(!preview.AudioReset,"opening save slots leaves existing sound effects running")
+	changed,e = preview.Handle(saveKey(53)); preview.Menu.Selected = 4; changed,e = preview.Handle(saveKey(36))
+	t.expect(e == nil and preview.Menu.Screen == app.MenuSave and preview.Menu.Selected == 0 and !preview.WantsCapture(),"main-menu Save uses the same live-level rules and opens the save slots")
 	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	e = enterSaveName(preview,[14,18,46,18]); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"saving resumes gameplay")

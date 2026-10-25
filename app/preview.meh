@@ -261,6 +261,7 @@ class Preview
 	fn menuAction(action:int64) bool, error
 	{
 		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
+		if action == ActionOpenSave { ret self.openSaveMenu() }
 		if action == ActionStorage
 		{
 			self.releaseInput(); self.Menu.Status = ""

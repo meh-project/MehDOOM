@@ -26,6 +26,7 @@ const ActionStorage:int64 = 7
 const ActionEndGame:int64 = 8
 const ActionQuickSave:int64 = 9
 const ActionQuickLoad:int64 = 10
+const ActionOpenSave:int64 = 11
 
 // Menu provides the keyboard and pointer model for the in-game menu screens.
 class Menu
@@ -314,7 +315,7 @@ class Menu
 		row = self.Selected
 		if self.HasGame and row == 4
 		{
-			if !self.CanSave { self.Status = "CANNOT SAVE NOW"; ret ActionNone }; self.Screen = MenuSave; self.Selected = 0; ret ActionStorage
+			ret ActionOpenSave
 		}
 		if (self.HasGame and row == 5) or (!self.HasGame and row == 3) { self.Screen = MenuLoad; self.Selected = 0; ret ActionStorage }
 		if self.HasGame { if row == 0 { ret ActionResume }; row -= 1 }

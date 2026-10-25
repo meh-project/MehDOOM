@@ -509,6 +509,9 @@ F2 outside a game and F9 before choosing a quicksave slot show the original
 centred refusal messages. A fresh key or left/right click dismisses the message
 without also activating a shortcut or firing. Recorded demos continue behind
 these notices; a real game's simulation waits for dismissal.
+During intermissions and finales, F2 opens the main menu and selecting Save
+leaves it there, matching the original refusal outside a level. No storage error
+is shown, and the intermission or finale continues behind the menu.
 Dead players can save and quicksave while still in a level, matching the original
 menu rules. Loading retains the death state; Enter or E performs the usual restart.
 F6 at the title plays the original refusal cue without opening a menu. During

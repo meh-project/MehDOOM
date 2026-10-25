@@ -27,9 +27,12 @@ extend class Preview
 		if key == 120 or key == 99
 		{
 			self.menuSound("SWTCHN")
-			if key == 120 and !self.Menu.HasGame { changed,e = self.shortcutNotice(SaveUnavailablePrompt()); ret true,changed,e }
+			if key == 120
+			{
+				if self.Menu.Screen == MenuClosed { self.Menu.Open() }; self.releaseInput()
+				changed,e = self.menuAction(ActionOpenSave); ret true,changed,e
+			}
 			self.Menu.Selected = 0; self.Menu.Screen = MenuLoad
-			if key == 120 { if !self.Menu.CanSave { changed,e = self.shortcutStatus("CANNOT SAVE NOW"); ret true,changed,e }; self.Menu.Screen = MenuSave }
 			changed,e = self.menuAction(ActionStorage); ret true,changed,e
 		}
 		if key == 122

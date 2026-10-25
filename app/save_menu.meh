@@ -3,6 +3,15 @@
 
 extend class Preview
 {
+	// M_SaveGame refuses non-games, then ignores saves outside GS_LEVEL.
+	fn openSaveMenu() bool,error
+	{
+		if !self.Menu.HasGame { ret self.shortcutNotice(SaveUnavailablePrompt()) }
+		if self.intermission != nil or self.finale != nil { ret self.redraw() }
+		if self.Store == nil { self.Menu.Status = "CANNOT SAVE NOW"; ret self.redraw() }
+		self.Menu.Screen = MenuSave; self.Menu.Selected = 0; ret self.menuAction(ActionStorage)
+	}
+
 	fn storageAction(action:int64) bool,error
 	{
 		named = self.Menu.NamedSave; self.Menu.NamedSave = false

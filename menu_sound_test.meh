@@ -97,6 +97,29 @@ fn testQuickSaveOutsideLevels(t:test.Tester)
 	t.expect(preview.Menu.Status == "CANNOT SAVE NOW","a live map still reports an unavailable save directory")
 }
 
+fn testSaveDuringIntermissionAndFinale(t:test.Tester)
+{
+	for finale = [false,true]
+	{
+		for fromMenu = [false,true]
+		{
+			preview = soundMenuPreview(t); if preview == nil { ret }; preview.quickSlot = 2
+			if finale { script = new engine.FinaleScript; script.Text = "END"; script.Flat = "FLOOR"; script.Art = "CREDIT"; preview.finale = new app.Finale(script,preview.session.Catalog) }
+			else { preview.intermission = new app.Intermission(preview.session.Statistics(),preview.game,"E1M1","E1M2",preview.session.CosmeticRandom()) }
+			if fromMenu { preview.Menu.Open(); preview.Menu.Selected = 4; preview.releaseInput(); checkMenuSound(t,preview,soundMenuKey(36),["PISTOL"]) }
+			else { checkMenuSound(t,preview,soundMenuKey(120),["SWTCHN"]) }
+			t.expect(preview.Menu.Screen == app.MenuMain and preview.Menu.Status == "" and !preview.Menu.CanSave and preview.quickSlot == 2 and preview.Store == nil,"Save outside GS_LEVEL retains the menu and quick slot without a storage error or opening save slots")
+			t.expect(!preview.WantsCapture() and !preview.captureRequested and !preview.Menu.EditingSave,"F2 and menu Save leave pointer capture and save-name editing off")
+			frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+			ticks:int64 = 0; if finale { ticks = preview.finale.ticks } else { ticks = preview.intermission.ticks }
+			t.expect(ticks == 1 and preview.session.Time == 0 and preview.session.GameTic == 1,"ignored Save leaves intermission/finale ticking behind the menu without running the completed map")
+		}
+	}
+	preview = soundMenuPreview(t); if preview == nil { ret }; preview.Menu.Open(); preview.Menu.Selected = 4; preview.releaseInput()
+	checkMenuSound(t,preview,soundMenuKey(36),["PISTOL"])
+	t.expect(preview.Menu.Screen == app.MenuMain and preview.Menu.Selected == 4 and preview.Menu.Status == "CANNOT SAVE NOW","live menu Save retains a useful error when its storage is unavailable")
+}
+
 fn testPointerMenuSounds(t:test.Tester)
 {
 	preview = soundMenuPreview(t); if preview == nil { ret }; preview.Menu.Open()

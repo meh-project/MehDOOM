@@ -47,7 +47,7 @@ class AttractShow
 		if self.Paused { _ = self.Session.TickPausedHUD(); self.Session.AdvanceGameTics(1) } else { _ = self.Session.Tick(command.Input) }
 		if self.Session.Exit != 0 { self.advancePending = true }; ret true,nil
 	}
-	fn Draw(width:int64, fieldOfView:int64, messages:bool) error
+	fn Draw(width:int64, fieldOfView:int64, message:string) error
 	{
 		if self.Demo == nil { ret nil }
 		s = self.Session; world = self.World; gear = s.Gear
@@ -56,7 +56,7 @@ class AttractShow
 		if world.AnimationTick < 0 { world.AnimationTick = 0 }; e = world.RenderActors(s.Player.Camera(),s.Actors,s.Catalog); if e != nil { ret e }
 		for state = [s.WeaponState,s.FlashState] { e = world.DrawWeapon(s.Catalog,state,s.WeaponY >> 16,s.WeaponX >> 16,gear.Invisible); if e != nil { ret e } }
 		world.Frame.OriginX = (width - 320) / 2; e = drawHUD(world.Frame,self.resources,gear,s.Face); if e != nil { ret e }
-		if messages { e = DrawText(world.Frame,self.resources,s.Message,0,0); if e != nil { ret e } }
+		if message != "" { e = DrawText(world.Frame,self.resources,message,0,0); if e != nil { ret e } }
 		self.Frame = world.Frame; ret nil
 	}
 }
@@ -69,7 +69,7 @@ extend class Preview
 		self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.releaseInput(); self.resetHUDMessages()
 		changed,e = self.redraw(); ret e
 	}
-	fn audioSession() engine.Session
+	fn activeSession() engine.Session
 	{
 		if !self.Menu.HasGame and self.attract != nil and self.attract.Session != nil { ret self.attract.Session }; ret self.session
 	}
@@ -81,7 +81,8 @@ extend class Preview
 			if self.attract != nil
 			{
 				dirty,e = self.attract.Tick(self.session.GameTic,self.Settings.SoundVolume * 127 / 10); if e != nil { ret false,e }; changed = dirty or changed
-				if self.attract.ResetAudio { self.AudioReset = true; self.attract.ResetAudio = false }
+				if self.attract.ResetAudio { self.AudioReset = true; self.attract.ResetAudio = false; self.resetHUDMessages() }
+				if self.attract.Demo != nil { changed = self.tickHUDNotice() or changed }
 				if self.attract.Session != nil { for sound = self.attract.Session.TakeAudioEvents() { append(self.Sounds,sound) } }
 			}
 			self.session.AdvanceGameTics(1)

@@ -37,6 +37,9 @@ and widescreen demo frames. Menus leave recordings running; focus loss suspends
 them. Recordings have separate worlds, cannot be controlled or saved, and are
 discarded when starting or loading a real game. These checks do not establish
 exact DOS demo synchronisation.
+Recorded HUD messages use the demo's session. Forced F8/F11 settings notices
+remain visible when messages are disabled, expire after 140 demo ticks, and
+reset with the next recording. Title/credit pages do not tick the level HUD.
 Native verification of the new title-to-demo cycle remains outstanding: the
 display link produced no usable frame events in the current session, and the
 previously passing native quit control also timed out.

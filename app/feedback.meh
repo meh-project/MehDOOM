@@ -14,11 +14,11 @@ extend class Preview
 	{
 		if self.hudNoticeTicks > 0 { self.hudNoticeTicks = 4 * 35; ret true }
 		if self.lastHUDMessage == "" { ret false }
-		self.recalledFrom = self.session.Message; self.recallTicks = 4 * 35; ret true
+		self.recalledFrom = self.activeSession().Message; self.recallTicks = 4 * 35; ret true
 	}
 	fn HUDMessage() string
 	{
-		message = ""; if self.Settings.ShowMessages { message = self.session.Message }
+		message = ""; if self.Settings.ShowMessages { message = self.activeSession().Message }
 		if self.recallTicks > 0
 		{
 			if message != "" and message != self.recalledFrom { self.recallTicks = 0 }

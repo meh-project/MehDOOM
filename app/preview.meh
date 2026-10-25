@@ -85,8 +85,8 @@ class Preview
 	{
 		self.Menu.StartMap = ""; self.Menu.Skill = self.skill; changed,e = self.menuAction(ActionNewGame); ret e
 	}
-	fn Listener() engine.Camera { ret self.audioSession().Player.Camera() }
-	fn AudioActors() []engine.Actor { ret self.audioSession().Actors }
+	fn Listener() engine.Camera { ret self.activeSession().Player.Camera() }
+	fn AudioActors() []engine.Actor { ret self.activeSession().Actors }
 	fn MusicTrack() string
 	{
 		if !self.Menu.HasGame and self.attract != nil { ret self.attract.Music }
@@ -101,7 +101,7 @@ class Preview
 	}
 	fn TakeAudioEvents() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn TakeSounds() []engine.SoundEvent { out = new([]engine.SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out }
-	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; session = self.audioSession(); session.SoundVolume = self.Settings.SoundVolume * 127 / 10; _ = session.StartSoundPitch(event); append(self.Sounds,event) }
+	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; session = self.activeSession(); session.SoundVolume = self.Settings.SoundVolume * 127 / 10; _ = session.StartSoundPitch(event); append(self.Sounds,event) }
 	fn WantsCapture() bool { ret self.captured and self.active and !self.paused and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
 
 	fn Handle(event:window.Event) bool, error
@@ -379,7 +379,8 @@ class Preview
 		base = self.title
 		if !self.Menu.HasGame and self.attract != nil
 		{
-			e = self.attract.Draw(self.viewportWidth,self.Settings.FieldOfView,self.Settings.ShowMessages); if e != nil { ret false,e }; base = self.attract.Frame
+			message = ""; if self.attract.Demo != nil { message = self.HUDMessage() }
+			e = self.attract.Draw(self.viewportWidth,self.Settings.FieldOfView,message); if e != nil { ret false,e }; base = self.attract.Frame
 		}
 		if self.finale != nil
 		{

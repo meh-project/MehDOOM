@@ -1,0 +1,63 @@
+@testinc engine
+@inc os
+@inc strings
+@inc test
+@inc testsupport
+
+fn testNewGameButtonLatches(t:test.Tester)
+{
+	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; _ = resources; s = new engine.Session(level,new engine.Tables); s.ConfigureGame(3,false)
+	t.expect(s.Player.UseDown and s.attackHeld,"G_InitNew starts with the G_PlayerReborn use/attack latches set")
+	input = new engine.TicInput; input.Use = true; _ = s.Tick(input); t.expect(level.Sectors[1].Ceiling == 0,"a use button already held at rebirth cannot immediately operate a door")
+	_ = s.Tick(new engine.TicInput); _ = s.Tick(input); t.expect(level.Sectors[1].Ceiling > 0,"releasing and pressing use operates the door normally")
+}
+
+fn testSlideTraceOpeningRules(t:test.Tester)
+{
+	for row = [[128,4,-1],[128,5,-1],[55,4,6],[55,5,6]]
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; _ = resources
+		sector = level.Sectors[1]; sector.Floor = 0; sector.Ceiling = row[0] * engine.FracUnit; level.Sectors[1] = sector
+		line = level.Lines[6]; line.Flags = row[1]; level.Lines[6] = line; collision = new engine.Collision(level); tables = new engine.Tables
+		hit,fraction = collision.SlideTrace(-48 * engine.FracUnit,0,64 * engine.FracUnit,0,-48 * engine.FracUnit,0,0,56 * engine.FracUnit,tables)
+		t.expect(hit == row[2] and (hit < 0 or fraction == 3 * engine.FracUnit / 4),"PTR_SlideTraverse uses two-sided opening geometry even when ML_BLOCKING is set")
+	}
+}
+
+fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
+{
+	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != demo.Ticks { t.fail("full-engine trace does not cover the recording's complete tic stream"); ret }
+	s = new engine.Session(level,new engine.Tables); s.SoundVolume = 0; s.ConfigureGame(demo.Skill,game.Commercial)
+	labels = ["time","x","y","z","angle","momentum x","momentum y","momentum z","floor","ceiling","view z","view height","view delta","bob","health","armour","armour type","weapon","pending weapon","bullets","shells","cells","rockets","play random cursor","player state","kills","items","secrets","bonus","damage","refire","attack held","use held","extra light"]
+	for tick = 0; tick < len(rows); tick += 1
+	{
+		command,ok = demo.Next(); if !ok { t.fail("recording ended before its C trace"); ret }; if (command.Buttons & 128) != 0 { t.fail("special demo command needs explicit ticker dispatch"); ret }
+		_ = s.Tick(command.Input); _ = s.TakeAudioEvents(); p = s.Player; g = s.Gear; play,misc = s.random.State(); _ = misc
+		dead:int64 = 0; if p.Dead or g.Health <= 0 { dead = 1 }; attack:int64 = 0; if s.attackHeld { attack = 1 }; use:int64 = 0; if p.UseDown { use = 1 }
+		actual = [s.Time,p.X,p.Y,p.Z,p.Angle,p.MomX,p.MomY,p.MomZ,p.Floor,p.Ceiling,p.ViewZ,p.ViewHeight,p.ViewDelta,p.Bob,g.Health,g.Armor,g.ArmorType,g.Weapon,g.PendingWeapon,g.Ammo[0],g.Ammo[1],g.Ammo[2],g.Ammo[3],play,dead,g.Kills,g.Items,g.Secrets,g.Bonus,g.Damage,s.refire,attack,use,s.ExtraLight]
+		parts = strings.Split(rows[tick]," "); if len(parts) != len(labels) { t.fail("invalid full-engine trace columns"); ret }
+		for field = 0; field < len(labels); field += 1
+		{
+			expected,valid = parseInt(parts[field]); if !valid { t.fail("invalid full-engine trace value"); ret }
+			if actual[field] != expected { t.fail(format("{} {} tic {} {}: C {}, Meh {}",name,demo.Map,tick + 1,labels[field],expected,actual[field])); ret }
+		}
+	}
+	t.expect(true,format("{} {}: {} complete C gameplay tics match movement, view, inventory, combat state, statistics and gameplay randomness",name,demo.Map,demo.Ticks))
+	println("gameplay C reference {} {}: {} ticks, {} fields per tick",name,demo.Map,demo.Ticks,len(labels))
+}
+
+fn testFullGameplayReference(t:test.Tester)
+{
+	trace,hasTrace = os.Getenv("MEHDOOM_GAMEPLAY_REFERENCE_TRACE"); directory,hasDirectory = os.Getenv("MEHDOOM_GAMEPLAY_REFERENCE_DIR")
+	if !hasTrace and !hasDirectory { t.skip("run bash tools/check-gameplay-reference.sh with MEHDOOM_TEST_IWAD"); ret }
+	iwad,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.fail("MEHDOOM_TEST_IWAD is required with a gameplay trace"); ret }
+	wad,e = engine.OpenWAD(iwad); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	configured,hasDemo = os.Getenv("MEHDOOM_GAMEPLAY_REFERENCE_DEMO")
+	if hasTrace or hasDemo
+	{
+		name = "DEMO1"; if hasDemo { name = configured }; if !hasTrace { trace = os.PathJoin(directory,name + ".trace") }; compareGameplayReference(t,resources,game,name,trace); ret
+	}
+	count:int64 = 3; if !game.Commercial and game.Episodes == 4 { count = 4 }
+	for number = 1; number <= count; number += 1 { name = "DEMO" + number.str(); compareGameplayReference(t,resources,game,name,os.PathJoin(directory,name + ".trace")) }
+}

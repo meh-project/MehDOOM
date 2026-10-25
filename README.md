@@ -28,6 +28,11 @@ streams. All seven built-in recordings in the supplied IWADs drive the headless
 simulation for 16,415 ticks, including fire/use commands and ordered audio events,
 and continue identically after midpoint reloads. Command decoding matches 4,096
 pinned C cases; another 4,096 cases verify recorded movement and turning.
+The complete C engine also runs headlessly for deeper gameplay comparison.
+Ultimate DOOM's DEMO1 on E1M5 matches 34 player/view/inventory/combat/random-state
+fields at every one of its 1,710 ticks. This exposed and corrected the fresh-game
+button latches and slide-trace rounding: sliding now uses the original checked
+path traversal, including blockmap order and two-sided opening rules.
 The title/credit/demo cycle is connected: normal launch starts on the title
 without an open menu, then plays the supplied recordings with their original
 music, sound effects and HUD. Sequence entries and page deadlines match 120
@@ -693,6 +698,7 @@ bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-demo-reference.sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" MEHDOOM_GAMEPLAY_REFERENCE_DEMO=DEMO1 bash tools/check-gameplay-reference.sh
 bash tools/check-title-cycle-reference.sh
 bash tools/check-player-body-reference.sh
 bash tools/check-player-state-reference.sh

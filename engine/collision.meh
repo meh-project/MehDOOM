@@ -176,39 +176,24 @@ class Collision
 		self.projectile = missile; result = self.CheckMove(x,y,z,radius,height,-2); self.projectile = false; ret result
 	}
 
-	// Intercept uses bounded 24.8 cross products for short movement/use traces.
-	// Unlike C pointer traversal, a hit identifies its owning line by index.
-	fn Intercept(index:int64, x:int64, y:int64, dx:int64, dy:int64) int64
+	fn SlideTrace(x:int64, y:int64, dx:int64, dy:int64, playerX:int64, playerY:int64, z:int64, height:int64, tables:Tables) int64,int64
 	{
-		n = self.lines[index].Partition
-		rx = dx >> 8; ry = dy >> 8; lx = n.DX >> 8; ly = n.DY >> 8
-		qx = (n.X - x) >> 8; qy = (n.Y - y) >> 8
-		den = rx * ly - ry * lx; if den == 0 { ret -1 }
-		t = qx * ly - qy * lx; u = qx * ry - qy * rx
-		if den < 0 { den = -den; t = -t; u = -u }
-		if t < 0 or t > den or u < 0 or u > den { ret -1 }
-		ret t * FracUnit / den
-	}
-
-	fn SlideTrace(x:int64, y:int64, dx:int64, dy:int64, playerX:int64, playerY:int64, z:int64, height:int64) int64,int64
-	{
-		best = FracUnit + 1; hit:int64 = -1
-		for i = 0; i < len(self.lines); i += 1
+		path = new RayPath(x,y,0,0,self.level,tables); path.SetEndpoints(x,y,Fixed(x + dx),Fixed(y + dy),self.level); self.collectRayLines(path)
+		for entry = path.Entries
 		{
-			fraction = self.Intercept(i, x, y, dx, dy); if fraction < 0 or fraction >= best { continue }
-			line = self.level.Lines[i]
-			if line.Back < 0 or (line.Flags & 4) == 0
+			i = entry.Index; line = self.level.Lines[i]
+			if (line.Flags & 4) == 0
 			{
 				if self.LineSide(i, playerX, playerY) == 1 { continue }
 			}
 			else
 			{
 				opening = self.Opening(i)
-				if (line.Flags & 1) == 0 and opening.Top - opening.Bottom >= height and opening.Top - z >= height and opening.Bottom - z <= 24 * FracUnit { continue }
+				if opening.Top - opening.Bottom >= height and opening.Top - z >= height and opening.Bottom - z <= 24 * FracUnit { continue }
 			}
-			best = fraction; hit = i
+			ret i,entry.Fraction
 		}
-		ret hit, best
+		ret -1,FracUnit + 1
 	}
 
 	fn UseTarget(x:int64, y:int64, angle:int64, tables:Tables) int64

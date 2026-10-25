@@ -28,6 +28,12 @@ class RayPath
 	fn init(x:int64, y:int64, angle:int64, range:int64, level:Map, tables:Tables)
 	{
 		endX = Fixed(x + (range >> 16) * tables.Cos(angle)); endY = Fixed(y + (range >> 16) * tables.Sin(angle))
+		self.SetEndpoints(x,y,endX,endY,level)
+	}
+	// Preserve exact vector endpoints for movement traces; converting them to
+	// an angle/range would quantise the slide fraction before traversal.
+	fn SetEndpoints(x:int64, y:int64, endX:int64, endY:int64, level:Map)
+	{
 		if (Fixed(x - level.BlockX) & (128 * FracUnit - 1)) == 0 { x = Fixed(x + FracUnit) }
 		if (Fixed(y - level.BlockY) & (128 * FracUnit - 1)) == 0 { y = Fixed(y + FracUnit) }
 		self.Trace = new Node; self.Trace.X = x; self.Trace.Y = y; self.Trace.DX = Fixed(endX - x); self.Trace.DY = Fixed(endY - y)

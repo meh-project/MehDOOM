@@ -133,10 +133,10 @@ class Player
 			leady = self.Y - self.Radius; traily = self.Y + self.Radius
 			if self.MomX > 0 { leadx = self.X + self.Radius; trailx = self.X - self.Radius }
 			if self.MomY > 0 { leady = self.Y + self.Radius; traily = self.Y - self.Radius }
-			line, fraction = self.collision.SlideTrace(leadx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height)
-			second, amount = self.collision.SlideTrace(trailx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height)
+			line, fraction = self.collision.SlideTrace(leadx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height,self.tables)
+			second, amount = self.collision.SlideTrace(trailx, leady, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height,self.tables)
 			if amount < fraction { line = second; fraction = amount }
-			second, amount = self.collision.SlideTrace(leadx, traily, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height)
+			second, amount = self.collision.SlideTrace(leadx, traily, self.MomX, self.MomY, self.X, self.Y, self.Z,self.Height,self.tables)
 			if amount < fraction { line = second; fraction = amount }
 			if line < 0 { break }
 			near = fraction - 0x800

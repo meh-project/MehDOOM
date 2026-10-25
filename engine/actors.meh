@@ -31,6 +31,9 @@ extend class Session
 	// streams. A nil previous session starts a new game (G_InitNew).
 	fn ConfigureGameFrom(skill:int64, commercial:bool, previous:Session)
 	{
+		// G_InitNew rebirths the player with both buttons latched. P_PlayerThink
+		// releases use on an empty command; the weapon-ready action releases fire.
+		if previous == nil { self.Player.UseDown = true; self.attackHeld = true }
 		play:int64 = 0; misc:int64 = 0; if previous != nil { play,misc = previous.random.State() }
 		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5); _ = self.random.Restore(play,misc); self.spawnThings(); self.initSpecials()
 	}

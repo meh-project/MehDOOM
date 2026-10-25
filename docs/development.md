@@ -36,6 +36,15 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test campaign_runtime_test.meh
 ```
 
+Optional full-map route checks accept a manifest containing one external LMP
+path per line. They replay normal-start single-player recordings, sample the
+software view once per game second, and require an exit. Keep recordings outside
+Git:
+
+```sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" MEHDOOM_ROUTE_MANIFEST="/path/to/routes.txt" mehc test demo_test.meh --run testIWADRecordedMapRoutes
+```
+
 `./doom --iwad FILE --check` validates the selected map without a window.
 It does not exercise gameplay, native input, Metal presentation or live audio.
 
@@ -68,8 +77,10 @@ Existing checks cover all 68 maps' exit mechanisms, representative menus and
 stories, save continuation, and native 35 Hz play at both classic and wide
 full-height sizes. They leave two acceptance gaps:
 
-- Complete normal campaign playthroughs. Exit fixtures prepare the player and
-  prerequisites near each exit; they do not prove navigation from map starts.
+- Complete normal campaign playthroughs. Recorded routes now complete every
+  episode-one map from normal starts; other maps still rely on exit fixtures
+  and shorter recordings. Individual map runs do not establish continuous
+  whole-campaign playthroughs.
 - Extended physical keyboard/mouse play. User playtesting confirms fullscreen
   return, E1M1 secrets and corrected audio compared against videos. A controlled
   native check also confirms measured music/effects and gameplay after five

@@ -217,6 +217,39 @@ saved pitch respecting free look, failed-write preservation and recovery from a
 malformed save.
 It uses temporary slots and leaves Application Support saves untouched.
 
+## Recorded map-completion routes
+
+All nine Ultimate DOOM episode-one maps now complete recorded UV Max routes
+from their normal starts. The existing demo decoder and simulation consume the
+recordings without prepared keys, cleared monsters or repositioned players.
+Software rendering samples the moving player's view once per game second and
+at the exit: 36,413 gameplay ticks and 1,043 rendered views in total.
+
+Both supplied IWAD variants pass with identical exit times, health, kill and
+secret counts: classic Ultimate DOOM (`c4fe9fd920207691a9f493668e0a2083`) and the
+rerelease (`3b37188f6337f15718b617c16e6e7a9c`). Their map data is not universally
+identical; the E1M4 sector difference does not prevent this route's completion.
+
+The public recordings below come from the DSDA archive. Recordings and downloaded
+archives remain outside Git. The optional `testIWADRecordedMapRoutes` check uses
+a manifest of local LMP paths; see the development guide for its command.
+
+| Map | Recording author and download | Gameplay ticks | Rendered views |
+| --- | --- | --- | --- |
+| E1M1 | [Jonathan Rimmer](https://dsdarchive.com/files/demos/doom/28791/e1m1-029.zip) | 1,044 | 30 |
+| E1M2 | [Vile](https://dsdarchive.com/files/demos/doom/29040/e1m2-138.zip) | 3,454 | 99 |
+| E1M3 | [Vile](https://dsdarchive.com/files/demos/doom/29273/e1m3-224.zip) | 5,063 | 145 |
+| E1M4 | [Vile](https://dsdarchive.com/files/demos/doom/29504/e1m4-131.zip) | 3,215 | 92 |
+| E1M5 | [Tatsurd-cacocaco](https://dsdarchive.com/files/demos/doom/29708/e1m5-222.zip) | 4,983 | 143 |
+| E1M6 | [Tatsurd-cacocaco](https://dsdarchive.com/files/demos/doom/29873/e1m6-305.zip) | 6,508 | 186 |
+| E1M7 | [Ocelot](https://dsdarchive.com/files/demos/doom/30018/e1m7-224.zip) | 5,072 | 145 |
+| E1M8 | [Adam Hegyi](https://dsdarchive.com/files/demos/doom/30184/e1m8-110.zip) | 2,471 | 71 |
+| E1M9 | [Tatsurd-cacocaco](https://dsdarchive.com/files/demos/doom/30311/e1m9-211.zip) | 4,603 | 132 |
+
+These are complete individual-map routes, including the boss ending and secret
+map. They do not prove continuous whole-campaign play, native input/audio or the
+remaining episodes and DOOM II routes.
+
 ## Engine and application observations
 
 ### Resources and rendering

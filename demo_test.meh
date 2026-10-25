@@ -80,3 +80,35 @@ fn testIWADRecordedDemoSimulation(t:test.Tester)
 		println("recorded {} {}: {} ticks, {} fire commands, {} use commands, {} sound events; midpoint reload continuation",name,demo.Map,ticks,fire,use,sounds)
 	}
 }
+
+// External recordings stay outside Git; each manifest line names one LMP file.
+fn testIWADRecordedMapRoutes(t:test.Tester)
+{
+	manifest,ok = os.Getenv("MEHDOOM_ROUTE_MANIFEST"); if !ok { t.skip("set MEHDOOM_ROUTE_MANIFEST for recorded map-completion routes"); ret }
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.fail("MEHDOOM_TEST_IWAD is required with recorded routes"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	data,e = os.Readfile(manifest); if e != nil { t.fail(e.str()); ret }; if strings.Trim(data) == "" { t.fail("recorded route manifest is empty"); ret }
+	for recording = strings.Split(strings.Trim(data),"\n")
+	{
+		recording = strings.Trim(recording); if recording == "" { continue }
+		data,e = os.Readfile(recording); if e != nil { t.fail(recording + ": " + e.str()); ret }
+		demo,e = engine.DecodeDemo(strbytes(data),game,recording); if e != nil { t.fail(e.str()); ret }
+		level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
+		world,e = new engine.Renderer(level,resources,engine.SkyName(game,demo.Map)); if e != nil { t.fail(e.str()); ret }
+		s = new engine.Session(level,world.Projection.Tables); s.ConfigureGame(demo.Skill,game.Commercial); frames:int64 = 0
+		for
+		{
+			command,more = demo.Next(); if !more { break }; if (command.Buttons & 128) != 0 { t.fail(recording + ": unsupported special demo command"); ret }
+			_ = s.Tick(command.Input); _ = s.TakeAudioEvents()
+			if s.Time % 35 == 0 or s.Exit != 0
+			{
+				world.AnimationTick = s.Time; world.ExtraLight = s.ExtraLight; world.FixedColormap = engine.PlayerColormap(s.Gear)
+				e = world.RenderSession(s.Player.Camera(),s); if e != nil { t.fail(recording + ": " + e.str()); ret }; frames += 1
+			}
+			if s.Exit != 0 { break }
+		}
+		println("route {}: exit {}, ticks {}, health {}, kills {}/{}, secrets {}/{}, {} rendered views",demo.Map,s.Exit,s.Time,s.Gear.Health,s.Gear.Kills,s.totalKills,s.Gear.Secrets,s.totalSecrets,frames)
+		t.expect(s.Exit != 0,recording + ": recorded route reaches an exit from the normal map start")
+	}
+}

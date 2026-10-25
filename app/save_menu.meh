@@ -38,6 +38,7 @@ extend class Preview
 		e = self.resources.ValidateMap(saved.Level); if e != nil { ret e }
 		world,e = new engine.Renderer(saved.Level,self.resources,engine.SkyName(self.game,saved.Info.Map)); if e != nil { ret e }
 		world.AnimationTick = saved.Session.Time - 1; world.ExtraLight = saved.Session.ExtraLight
+		saved.Session.NoMonsters = self.NoMonsters
 		e = world.RenderSession(saved.Session.Player.Camera(),saved.Session); if e != nil { ret e }
 		// Commit together only after the saved state and its resources validate.
 		saved.Automap.RetainCheat(self.automap); self.musicOverride = ""

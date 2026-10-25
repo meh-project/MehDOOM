@@ -12,6 +12,7 @@ class Preview
 	Settings:Settings
 	Menu:Menu
 	SettingsDirty:bool
+	NoMonsters:bool
 	QuitRequested:bool
 	quitting:bool; quitRemaining:float64
 	AudioReset:bool
@@ -80,7 +81,7 @@ class Preview
 	}
 
 	fn Configure(settings:Settings) { self.Settings = settings; self.Menu.Config = settings; self.session.SoundVolume = settings.SoundVolume * 127 / 10 }
-	fn ConfigureGame(skill:int64) { self.skill = skill; self.Menu.Skill = skill; self.session.ConfigureGame(skill,self.game.Commercial) }
+	fn ConfigureGame(skill:int64) { self.skill = skill; self.Menu.Skill = skill; self.session.NoMonsters = self.NoMonsters; self.session.ConfigureGame(skill,self.game.Commercial) }
 	fn StartLaunch() error
 	{
 		self.Menu.StartMap = ""; self.Menu.Skill = self.skill; changed,e = self.menuAction(ActionNewGame); ret e
@@ -315,6 +316,7 @@ class Preview
 		self.session.GameTic = gameTic
 		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		self.levelRevision += 1
+		self.session.NoMonsters = self.NoMonsters
 		self.resetHUDMessages()
 		previousMap = self.automap
 		self.automap = new engine.Automap(level,world.Projection.Tables); self.automap.RetainCheat(previousMap)

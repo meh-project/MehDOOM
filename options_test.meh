@@ -18,4 +18,7 @@ fn testOptions(t:test.Tester)
 	name, e = engine.StartMap(options, game); t.expect(e == nil and name == "MAP01", "zero-padded DOOM II warp")
 	options.Warp = [32]; name, e = engine.StartMap(options, game); t.expect(e == nil and name == "MAP32", "DOOM II secret map")
 	options.Warp = [33]; name, e = engine.StartMap(options, game); t.expect(e != nil, "classic campaign bounds")
+	options,e = engine.ParseOptions(["-nomonsters","-iwad","doom2.wad","-warp","1"])
+	t.expect(e == nil and options.NoMonsters and options.Warp[0] == 1,"no-monsters switch takes no value and combines with map selection")
+	options,e = engine.ParseOptions(["-iwad","doom2.wad","-nomonsters","-nomonsters"]); t.expect(e != nil,"reject repeated no-monsters switch")
 }

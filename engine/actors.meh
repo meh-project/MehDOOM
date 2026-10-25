@@ -34,7 +34,7 @@ extend class Session
 		// G_InitNew rebirths the player with both buttons latched. P_PlayerThink
 		// releases use on an empty command; the weapon-ready action releases fire.
 		if previous == nil { self.Player.UseDown = true; self.attackHeld = true }
-		play:int64 = 0; misc:int64 = 0; if previous != nil { play,misc = previous.random.State() }
+		play:int64 = 0; misc:int64 = 0; if previous != nil { play,misc = previous.random.State(); self.NoMonsters = previous.NoMonsters }
 		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5); _ = self.random.Restore(play,misc); self.spawnThings(); self.initSpecials()
 	}
 	fn spawnIndices() []int64
@@ -44,7 +44,8 @@ extend class Session
 		{
 			thing = self.level.Things[i]; if !self.thingAllowed(thing) { continue }
 			typeID = self.Catalog.Numbers[thing.Type]; if typeID == 0 { continue }
-			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 and kind.Name != "MT_BOSSTARGET" { continue }; append(out,i)
+			kind = self.Catalog.Types[typeID - 1]; if kind.Spawn == 0 and kind.Name != "MT_BOSSTARGET" { continue }
+			if self.NoMonsters and (kind.Name == "MT_SKULL" or (kind.Flags & 0x400000) != 0) { continue }; append(out,i)
 		}
 		ret out
 	}

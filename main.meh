@@ -13,7 +13,7 @@ fn main()
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(2) }
 	if options.Help
 	{
-		println("Usage: mehdoom -iwad FILE [-skill 1..5] [-warp EPISODE MAP | MAP] [--check]")
+		println("Usage: mehdoom -iwad FILE [-skill 1..5] [-warp EPISODE MAP | MAP] [-nomonsters] [--check]")
 		println("--check validates the selected map without opening a window.")
 		ret
 	}
@@ -35,7 +35,7 @@ fn main()
 	}
 	preview, e = new app.Preview(level, resources, game)
 	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
-	preview.ConfigureGame(options.Skill)
+	preview.NoMonsters = options.NoMonsters; preview.ConfigureGame(options.Skill)
 	settingsPath, pathError = app.SettingsPath(wad)
 	if pathError != nil { eprintln("mehdoom: " + pathError.str()) }
 	else

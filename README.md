@@ -460,6 +460,9 @@ to quit. Wider rerelease title artwork is scaled to fit and centred with margins
 Select New Game, choose an episode (DOOM) and a skill level to start a campaign.
 Nightmare asks for confirmation. Cancelling these choices keeps the current game.
 An explicit `-warp` launches the requested map directly, using `-skill` when supplied.
+Add `-nomonsters` to explore without map-spawned monsters, including lost souls.
+Items, keys, barrels and decorations remain. The launch preference applies to new
+games, level changes and restarts; loading a save retains the actors it contains.
 Use WASD to walk
 and strafe, the mouse to look around, Left/Right to turn, Shift to run, and E to
 use doors and door switches. Up/Down also walk forwards/backwards. Vertical

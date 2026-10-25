@@ -190,6 +190,17 @@ fn testDeathRestart(t:test.Tester)
 	t.expect(preview.session.Gear.Health == 100 and preview.session.Gear.Ammo[0] == 50 and preview.Menu.Screen == app.MenuClosed,"Enter after death restarts the current map with a fresh inventory")
 }
 
+fn testNoMonstersRestart(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"
+	thing = new engine.Thing; thing.Type = 3001; thing.Flags = 7; append(level.Things,thing)
+	game = new engine.Game; game.Episodes = 1; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	preview.NoMonsters = true; preview.ConfigureGame(3); e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.NoMonsters and len(preview.session.Actors) == 0,"launch preference reaches the playable world")
+	preview.session.damagePlayer(1000,0); changed,e = preview.Handle(menuKey(36)); _ = changed
+	t.expect(e == nil and preview.session.PlayerAlive() and preview.session.NoMonsters and len(preview.session.Actors) == 0,"death restart preserves no-monsters mode")
+}
+
 fn testMusicOptionsScroll(t:test.Tester)
 {
 	settings = new app.Settings; menu = new app.Menu(settings); menu.Screen = app.MenuSettings

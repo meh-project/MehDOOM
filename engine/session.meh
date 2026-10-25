@@ -27,6 +27,7 @@ class Session
 	Face:Face
 	Skill:int64
 	Commercial:bool
+	NoMonsters:bool // Launch preference, as in the original; not saved world state.
 	totalKills:int64; totalItems:int64; totalSecrets:int64
 	WeaponState:int64; WeaponTics:int64; WeaponX:int64; WeaponY:int64
 	FlashState:int64; FlashTics:int64

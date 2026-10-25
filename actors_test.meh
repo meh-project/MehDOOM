@@ -44,6 +44,20 @@ fn testSolidActors(t:test.Tester)
 	t.expect(session.Player.TryMove(48 * engine.FracUnit,0),"removed objects no longer obstruct movement")
 }
 
+fn testNoMonsters(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = resources
+	for number = [3001,3006,2035,2012,5] { thing = new engine.Thing; thing.Type = number; thing.Flags = 7; append(level.Things,thing) }
+	s = new engine.Session(level,new engine.Tables); t.expect(len(s.Actors) == 5,"normal spawning includes monsters, lost souls and non-monster objects")
+	for skill = [3,5]
+	{
+		s.NoMonsters = true; s.ConfigureGame(skill,false)
+		t.expect(len(s.Actors) == 3 and s.totalKills == 0 and s.Catalog.Types[s.Actors[0].Type].Name == "MT_BARREL","no-monsters removes kill-count monsters and lost souls, retaining barrels, items and keys even on Nightmare")
+		continuing = new engine.Session(level.CopyWorld(),new engine.Tables); continuing.ConfigureGameFrom(skill,false,s)
+		t.expect(continuing.NoMonsters and len(continuing.Actors) == 3,"level transitions retain the no-monsters launch preference")
+	}
+}
+
 fn testIWADActors(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for world sprites"); ret }

@@ -8,6 +8,7 @@ struct Options
 	Warp:[]int64
 	Check:bool
 	Help:bool
+	NoMonsters:bool
 }
 
 // ParseOptions rejects unsupported or ambiguous command-line arguments.
@@ -19,10 +20,11 @@ fn ParseOptions(args:[]string) Options, error
 	{
 		arg = args[i]
 		if arg == "-h" or arg == "--help" { out.Help = true; continue }
-		if arg != "-iwad" and arg != "-skill" and arg != "-warp" and arg != "--check"
+		if arg != "-iwad" and arg != "-skill" and arg != "-warp" and arg != "--check" and arg != "-nomonsters"
 		{ ret out, error("unsupported option: " + arg) }
 		if seen[arg] { ret out, error("repeated option: " + arg) }; seen[arg] = true
 		if arg == "--check" { out.Check = true; continue }
+		if arg == "-nomonsters" { out.NoMonsters = true; continue }
 		if i + 1 >= len(args) { ret out, error("missing value for " + arg) }
 		i += 1
 		if arg == "-iwad"

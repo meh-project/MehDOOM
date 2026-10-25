@@ -77,6 +77,9 @@ extend class Preview
 		if self.quickSlot < 0 { ret self.shortcutStatus("CHOOSE A QUICKSAVE SLOT FIRST") }
 		self.Menu.Slot = self.quickSlot; self.Menu.Screen = MenuLoad; normal = ActionLoad
 		if action == ActionQuickSave { self.Menu.Screen = MenuSave; normal = ActionSave }
-		changed,e = self.storageAction(normal); if e == nil and self.Menu.Screen == MenuClosed { self.menuSound("SWTCHX") }; ret changed,e
+		// The original callbacks play this before the deferred save/load runs.
+		// Keep its cosmetic random draw inside the saved state, and never
+		// advance a freshly restored world's random stream for an old menu cue.
+		self.menuSound("SWTCHX"); ret self.storageAction(normal)
 	}
 }

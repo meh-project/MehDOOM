@@ -473,6 +473,9 @@ multiline text. Each line is centred using the HUD font, with proportioned
 placement in widescreen. Mouse clicks on the displayed Y and N select the
 corresponding answer. Message layout and glyph drawing match 512 pinned C cases,
 including blank lines, unusual characters and the original long-line buffer rules.
+Quick-action confirmation cues run before saving or loading, as in the original
+deferred callbacks. Saves capture both random streams after those cues, and
+quickload does not advance the freshly restored cosmetic stream.
 Confirming Quit plays the original game-specific farewell sound, selected by
 the global tick counter, then waits 1.5 seconds before closing. Gameplay and menu
 input stop during the wait; the pointer is released immediately. The response

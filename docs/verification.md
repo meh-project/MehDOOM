@@ -25,6 +25,21 @@ playback. The existing audio transition check performs three stop/resume cycles
 per track across INTRO, E1M1, E1M2 and E1M1, then verifies non-silent rendered
 output. Real-play confirmation of that recovery remains outstanding.
 
+Further chainsaw investigation found correct WAD samples and resampling, but
+live playback restarted the native player clock on every attack. Captured output
+contained long silent cuts: the longest measured gap fell from 73.8 ms to 10.6 ms
+after replacing buffers without stopping that clock. The fixed path retains the
+original 44.1 kHz PCM conversion. Engine recovery resets stale player timelines
+only when the shared engine actually restarts.
+
+Native audio checks cover continuing player clocks, explicit stops, stale
+completion callbacks, and non-silent output after map-track and resume cycles.
+Transient backend failures now retry valid effects and music rather than marking
+them permanently unusable; missing or malformed assets remain isolated. Recovery
+and bounded error reporting pass fault-injection checks. Temporary diagnostic
+captures and drivers were removed. Real-play confirmation of the chainsaw timbre
+and reported background hum remains outstanding.
+
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not
 reproduce with that access.

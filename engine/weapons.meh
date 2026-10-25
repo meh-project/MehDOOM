@@ -52,6 +52,11 @@ extend class Session
 			if weapon == 3 and self.Commercial and gear.Weapons[9] != 0 and gear.Weapon != 9 { weapon = 9 }
 			if gear.Weapons[weapon] != 0 and weapon != gear.Weapon { gear.PendingWeapon = weapon }
 		}
+		else if input.WeaponCycle != 0
+		{
+			weapon = gear.CycleWeapon(input.WeaponCycle,self.Commercial)
+			gear.PendingWeapon = weapon; if weapon == gear.Weapon { gear.PendingWeapon = 0 }
+		}
 		before = self.WeaponState; oldX = self.WeaponX; oldY = self.WeaponY; flash = self.FlashState
 		if self.WeaponTics > 0 { self.WeaponTics -= 1; if self.WeaponTics == 0 { self.setWeaponState(self.Catalog.States[self.WeaponState].Next) } }
 		if self.FlashTics > 0 { self.FlashTics -= 1; if self.FlashTics == 0 { self.setFlash(self.Catalog.States[self.FlashState].Next) } }

@@ -92,3 +92,23 @@ fn testFistSelectionAndAmmoRecovery(t:test.Tester)
 		gear.PendingWeapon = 0; _ = gear.GiveAmmo(kind,1,3); t.expect(gear.PendingWeapon == 0,"additional ammo leaves a deliberately selected weapon alone")
 	}
 }
+
+fn testWeaponCycling(t:test.Tester)
+{
+	s = rulesSession(t); if s == nil { ret }; gear = s.Gear
+	for w = 1; w <= 9; w += 1 { gear.Weapons[w] = 1 }
+	for row = [[1,8],[8,2],[2,3],[3,9],[9,4],[4,5],[5,6],[6,7],[7,8]]
+	{
+		gear.Weapon = row[0]; gear.PendingWeapon = 0
+		t.expect(gear.CycleWeapon(1,true) == row[1],"cycle in weapon-slot order, skipping the non-berserk fist when chainsaw is owned")
+	}
+	gear.Weapon = 2; gear.PendingWeapon = 3
+	t.expect(gear.CycleWeapon(1,true) == 9 and gear.CycleWeapon(-1,true) == 2,"cycle relative to a pending selection in both directions")
+	gear.PendingWeapon = 0; gear.Weapon = 3
+	t.expect(gear.CycleWeapon(1,false) == 4,"DOOM cycling excludes the super shotgun")
+	gear.Weapon = 7; gear.Strength = 1; t.expect(gear.CycleWeapon(1,true) == 1,"berserk makes the fist selectable alongside the chainsaw")
+	gear.Weapon = 4; gear.Strength = 0; gear.PendingWeapon = 0; input = new engine.TicInput; input.WeaponCycle = -1
+	_ = s.tickWeapon(input); t.expect(gear.PendingWeapon == 3,"cycling selects the exact shotgun without number-key alternative remapping")
+	gear.Weapon = 2; gear.PendingWeapon = 3; _ = s.tickWeapon(input)
+	t.expect(gear.PendingWeapon == 0,"cycling back to the current weapon cancels a pending switch")
+}

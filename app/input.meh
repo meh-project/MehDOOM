@@ -15,10 +15,16 @@ class HeldInput
 	mouseY:float64
 	fire:bool
 	weapon:int64
+	weaponCycle:int64
 	fn init() { self.keys = bytes(128) }
-	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false; self.controlFire = false; self.strafe = false; self.mouseX = 0.0; self.mouseY = 0.0; self.fire = false; self.weapon = 0 }
+	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 }; self.run = false; self.controlFire = false; self.strafe = false; self.mouseX = 0.0; self.mouseY = 0.0; self.fire = false; self.weapon = 0; self.weaponCycle = 0 }
 	fn Handle(event:window.Event)
 	{
+		if event.Kind == window.Scroll
+		{
+			if event.ScrollY > 0.0 { self.weaponCycle = -1; self.weapon = 0 }
+			else if event.ScrollY < 0.0 { self.weaponCycle = 1; self.weapon = 0 }; ret
+		}
 		if (event.Kind == window.MouseDown or event.Kind == window.MouseUp) and event.Code == 0 { self.fire = event.Kind == window.MouseDown; ret }
 		if event.Kind == window.RelativeMotion
 		{
@@ -35,7 +41,7 @@ class HeldInput
 		else if !event.Repeat { self.keys[int(event.Code)] = 1 }
 		if event.Kind == window.KeyDown and !event.Repeat
 		{
-			codes = weaponKeys(); for index = 0; index < len(codes); index += 1 { if event.Code == uint64(codes[index]) { self.weapon = index + 1 } }
+			codes = weaponKeys(); for index = 0; index < len(codes); index += 1 { if event.Code == uint64(codes[index]) { self.weapon = index + 1; self.weaponCycle = 0 } }
 		}
 	}
 	// Finale skips use command buttons, including held weapon keys, rather than
@@ -62,6 +68,7 @@ class HeldInput
 	fn TakeMouse(input:engine.TicInput, settings:Settings) engine.TicInput
 	{
 		input.Weapon = self.weapon; self.weapon = 0
+		input.WeaponCycle = self.weaponCycle; self.weaponCycle = 0
 		// Positive native X turns right; positive native Y looks down.
 		yaw = self.mouseX * float64(settings.Sensitivity) * float64(engine.Angle90) / 2250.0
 		pitch = -self.mouseY * float64(settings.Sensitivity) * float64(engine.FracUnit) / 5.0

@@ -1,0 +1,23 @@
+@mod engine
+
+extend class Inventory
+{
+	// CycleWeapon follows Chocolate Doom's selection order, including pending
+	// changes. Return an exact weapon so number-key alternative rules do not
+	// turn a selected shotgun into the super shotgun (or fist into chainsaw).
+	fn CycleWeapon(direction:int64, commercial:bool) int64
+	{
+		order = [1,8,2,3,9,4,5,6,7]; current = self.Weapon
+		if self.PendingWeapon != 0 { current = self.PendingWeapon }
+		at:int64 = 0; for i = 0; i < len(order); i += 1 { if order[i] == current { at = i; break } }
+		step:int64 = 1; if direction < 0 { step = -1 }
+		for i = 0; i < len(order); i += 1
+		{
+			at = (at + step + len(order)) % len(order); weapon = order[at]
+			if self.Weapons[weapon] == 0 or (weapon == 9 and !commercial) { continue }
+			if weapon == 1 and self.Weapons[8] != 0 and self.Strength == 0 { continue }
+			ret weapon
+		}
+		ret current
+	}
+}

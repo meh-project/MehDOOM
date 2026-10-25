@@ -7,7 +7,7 @@
 // TicInput is one platform-independent input sample for a 35 Hz simulation tick.
 // Recorded commands carry signed byte movement and signed 16-bit turning;
 // ordinary input carries directional keys and is scaled here as before.
-struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64; Fire:bool; Weapon:int64; Recorded:bool }
+struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64; Fire:bool; Weapon:int64; WeaponCycle:int64; Recorded:bool }
 
 // Player owns the fixed-point single-player movement state.
 class Player

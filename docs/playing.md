@@ -35,6 +35,7 @@ be controlled or saved.
 | Option + Left/Right | Strafe |
 | Mouse | Turn and, with free look enabled, look up/down |
 | Left mouse button or Control | Fire |
+| Mouse wheel | Cycle owned weapons; automap uses it to zoom |
 | E or Space | Use doors and switches |
 | Shift | Run; walk when Always Run is enabled |
 | 1–7 | Select weapons; 1 and 3 cycle their alternatives |

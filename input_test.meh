@@ -187,3 +187,14 @@ fn testClassicKeyboardControls(t:test.Tester)
 	modifier.Modifiers = Control | Option; input.Handle(modifier); input.Reset()
 	t.expect(!input.Read().Fire and !input.Read().Use and input.Read().Side == 0 and !input.ButtonsHeld(),"focus reset releases keyboard actions and modifiers")
 }
+
+fn testWheelWeaponInput(t:test.Tester)
+{
+	input = new app.HeldInput; settings = new app.Settings
+	wheel = new Event; wheel.Kind = Scroll; wheel.ScrollY = -1.0; input.Handle(wheel)
+	sample = input.TakeMouse(input.Read(),settings)
+	t.expect(sample.WeaponCycle == 1 and input.TakeMouse(input.Read(),settings).WeaponCycle == 0,"wheel selection is consumed once across catch-up ticks")
+	wheel.ScrollY = 1.0; input.Handle(wheel); input.Handle(inputKey(20,KeyDown,false)); sample = input.TakeMouse(input.Read(),settings)
+	t.expect(sample.Weapon == 3 and sample.WeaponCycle == 0,"later number key overrides queued wheel selection")
+	input.Handle(wheel); input.Reset(); t.expect(input.TakeMouse(input.Read(),settings).WeaponCycle == 0,"focus and menu resets discard queued wheel selection")
+}

@@ -51,6 +51,7 @@ Both applications use Meh’s `args` parser, with generated `--help` output.
 - **Move:** WASD; Up/Down also move, Left/Right turn, Shift runs.
 - **Look:** mouse; click the game view to capture it, Escape releases it.
 - **Fight:** left-click or Control fires, 1–7 select weapons, E or Space uses doors and switches.
+- **Switch weapons:** mouse wheel cycles owned weapons; 8/9 select chainsaw/super shotgun directly.
 - **Navigate:** Tab opens automap; Escape opens the menu; P pauses.
 - **Save:** F2/F3 open save/load; F6/F9 quicksave/quickload.
 

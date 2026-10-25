@@ -28,8 +28,15 @@ streams. All seven built-in recordings in the supplied IWADs drive the headless
 simulation for 16,415 ticks, including fire/use commands and ordered audio events,
 and continue identically after midpoint reloads. Command decoding matches 4,096
 pinned C cases; another 4,096 cases verify recorded movement and turning.
-Connecting playback to the title/credit/demo cycle remains unfinished; these
-checks do not establish exact DOS demo synchronisation.
+The title/credit/demo cycle is connected: normal launch starts on the title
+without an open menu, then plays the supplied recordings with their original
+music, sound effects and HUD. Sequence entries and page deadlines match 120
+pinned C cases across shareware, registered, Ultimate and DOOM II variants.
+Both supplied games complete and repeat their full cycles, including classic
+and widescreen demo frames. Menus leave recordings running; focus loss suspends
+them. Recordings have separate worlds, cannot be controlled or saved, and are
+discarded when starting or loading a real game. These checks do not establish
+exact DOS demo synchronisation.
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Dead player bodies retain the original quarter height and can be flattened by
 closing ceilings. Corpse clipping, step-edge friction and signed movement
@@ -612,6 +619,7 @@ Headless engine checks:
 mehc test primitives_test.meh
 mehc test options_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test demo_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test attract_test.meh
 mehc test wad_test.meh
 mehc test resources_test.meh
 mehc test renderer_test.meh
@@ -675,6 +683,7 @@ bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-demo-reference.sh
+bash tools/check-title-cycle-reference.sh
 bash tools/check-player-body-reference.sh
 bash tools/check-player-state-reference.sh
 bash tools/check-platform-reference.sh

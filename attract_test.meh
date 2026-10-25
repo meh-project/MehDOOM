@@ -1,0 +1,73 @@
+@dot window
+@testinc app
+@testinc engine
+@inc test
+@inc os
+@inc strings
+@impl objc windowOpen "window/window.m"
+
+fn titleField(value:string) string { if value == "" { ret "-" }; ret value }
+fn testTitleCycleReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TITLE_CYCLE_REFERENCE"); if !ok { t.skip("run bash tools/check-title-cycle-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 120 { t.fail("incomplete title cycle reference"); ret }
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 7 { t.fail("invalid title cycle columns"); ret }; mode,ok = parseInt(parts[0]); stage,ok = parseInt(parts[1]); duration,ok = parseInt(parts[5]); ticks,ok = parseInt(parts[6]); if !ok { t.fail("invalid title cycle number"); ret }
+		game = new engine.Game; game.Episodes = 1; if mode == 1 { game.Episodes = 3 }; if mode == 2 { game.Episodes = 4 }; game.Commercial = mode == 3
+		entry,e = engine.TitleStage(game,stage); if e != nil { t.fail(e.str()); ret }
+		if titleField(entry.Page) != parts[2] or titleField(entry.Demo) != strings.ToUpper(parts[3]) or titleField(entry.Music) != parts[4] or entry.Ticks != duration or (entry.Page != "" and ticks != duration + 1) { t.fail("title cycle differs from C: " + row); ret }
+	}
+	t.expect(true,"120 C sequence entries match shareware, registered, Ultimate and DOOM II artwork, demo order, music and page deadlines")
+}
+
+fn testIWADAttractCycle(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for the complete title/credit/demo cycle"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	show,e = new app.AttractShow(resources,game); if e != nil { t.fail(e.str()); ret }; tic:int64 = 0; effects:int64 = 0; recordings:int64 = 0; oldMusic = ""
+	for stage = 0; stage < engine.TitleStages(game); stage += 1
+	{
+		entry,e = engine.TitleStage(game,stage); if e != nil { t.fail(e.str()); ret }
+		if show.Stage != stage or show.Page != entry.Page { t.fail("attract cycle entered the wrong stage"); ret }
+		if entry.Music != "" and show.Music != entry.Music { t.fail("title music did not restart at the original stage"); ret }
+		if entry.Page != "" and entry.Music == "" and show.Music != oldMusic { t.fail("credit/help page did not retain the previous music"); ret }
+		steps:int64 = 0
+		for !show.advancePending
+		{
+			changed,e = show.Tick(tic,101); if e != nil { t.fail(e.str()); ret }; _ = changed; tic += 1; steps += 1
+			if show.Session != nil { effects += len(show.Session.TakeAudioEvents()) }
+			if steps > 20000 { t.fail("attract stage did not terminate"); ret }
+		}
+		if entry.Page != ""
+		{
+			if stage > 0 { steps += 1 }; if steps != entry.Ticks + 1 { t.fail("attract page duration differs from D_PageTicker"); ret }
+		}
+		else
+		{
+			recordings += 1; if show.Demo == nil or show.Session.Time != show.Demo.Ticks { t.fail("attract recording ended before its checked command stream"); ret }
+			for width = [320,426] { e = show.Draw(width,105,true); if e != nil { t.fail(e.str()); ret }; if show.Frame.Width != width { t.fail("attract recording ignored its viewport width"); ret } }
+		}
+		oldMusic = show.Music; changed,e = show.Tick(tic,101); if e != nil { t.fail(e.str()); ret }; _ = changed; tic += 1
+	}
+	t.expect(show.Stage == 0 and show.Page == "TITLEPIC" and effects > 0 and recordings == engine.TitleStages(game) - 3,"the complete supplied attract cycle loops through all recordings, pages, music and sound effects")
+	println("attract {}: {} sequence ticks, {} complete recordings, {} effects; classic and widescreen demo frames",game.Title,tic,recordings,effects)
+}
+
+fn testIWADAttractMenuIsolation(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for attract/menu isolation"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; name = "E1M1"; if game.Commercial { name = "MAP01" }; level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }
+	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }; e = preview.StartTitle(); if e != nil { t.fail(e.str()); ret }; player = preview.session
+	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and !preview.WantsCapture(),"title startup leaves menus closed and pointer capture released")
+	entry,e = engine.TitleStage(game,0); changed,e = preview.tickAttract(entry.Ticks + 2); if e != nil { t.fail(e.str()); ret }; _ = changed; preview.viewportWidth = 426; preview.Settings.FieldOfView = 105; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.attract.Demo != nil and preview.attract.Session != player and player.Time == 0 and preview.current == name and preview.Menu.Skill == 3,"recorded gameplay has a separate world and leaves the player's map and chosen skill intact")
+	t.expect(preview.Frame.Width == 426 and preview.attract.World.Projection.FieldOfView == 105 and preview.Listener().X == preview.attract.Session.Player.X,"demo presentation and positional audio follow the recorded world at the configured viewport/FoV")
+	key = new Event; key.Kind = KeyDown; key.Code = 97; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }; t.expect(!preview.Menu.CanSave and preview.Menu.Screen == app.MenuClosed,"F6 cannot save an attract recording")
+	key.Code = 14; changed,e = preview.Handle(key); before = preview.attract.Session.Time; frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.Menu.Screen == app.MenuMain and preview.attract.Session.Time == before + 1 and player.Time == 0 and !preview.WantsCapture(),"input opens menus while recorded commands continue behind them without player control or capture")
+	activation = new Event; activation.Kind = Activation; activation.Code = 0; changed,e = preview.Handle(activation); before = preview.attract.Session.Time; changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.attract.Session.Time == before,"focus loss suspends attract playback without consuming recorded commands")
+	activation.Code = 1; changed,e = preview.Handle(activation); changed,e = preview.Handle(frame); t.expect(e == nil and preview.attract.Session.Time == before + 1 and !preview.WantsCapture(),"focus return resumes recorded playback without capturing the pointer")
+	e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret }; t.expect(preview.attract == nil and preview.Menu.HasGame and preview.session.PlayerAlive() and preview.current == name,"starting a real game discards the recording and starts the selected campaign")
+}

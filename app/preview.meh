@@ -30,6 +30,7 @@ class Preview
 	musicOverride:string
 	automap:engine.Automap
 	mapControls:MapControls
+	attract:AttractShow
 	intermission:Intermission
 	intermissionPointer:bool
 	finale:Finale
@@ -84,19 +85,23 @@ class Preview
 	{
 		self.Menu.StartMap = ""; self.Menu.Skill = self.skill; changed,e = self.menuAction(ActionNewGame); ret e
 	}
-	fn Listener() engine.Camera { ret self.session.Player.Camera() }
-	fn AudioActors() []engine.Actor { ret self.session.Actors }
+	fn Listener() engine.Camera { ret self.audioSession().Player.Camera() }
+	fn AudioActors() []engine.Actor { ret self.audioSession().Actors }
 	fn MusicTrack() string
 	{
+		if !self.Menu.HasGame and self.attract != nil { ret self.attract.Music }
 		if self.finale != nil { ret self.finale.MusicTrack() }
 		if self.intermission != nil { if self.game.Commercial { ret "DM2INT" }; ret "INTER" }
 		if self.Menu.HasGame and self.musicOverride != "" { ret self.musicOverride }
 		ret engine.MusicName(self.game,self.current,self.Menu.HasGame)
 	}
-	fn AudioActive() bool { ret self.quitting or (self.active and !self.paused) }
+	fn AudioActive() bool
+	{
+		if self.quitting { ret true }; if !self.Menu.HasGame and self.attract != nil and self.attract.Paused { ret false }; ret self.active and !self.paused
+	}
 	fn TakeAudioEvents() []engine.SoundEvent { out = self.Sounds; self.Sounds = new([]engine.SoundEvent); ret out }
 	fn TakeSounds() []engine.SoundEvent { out = new([]engine.SoundEvent); for event = self.TakeAudioEvents() { if !event.Stop { append(out,event) } }; ret out }
-	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10; _ = self.session.StartSoundPitch(event); append(self.Sounds,event) }
+	fn menuSound(name:string) { event = new engine.SoundEvent; event.Name = name; session = self.audioSession(); session.SoundVolume = self.Settings.SoundVolume * 127 / 10; _ = session.StartSoundPitch(event); append(self.Sounds,event) }
 	fn WantsCapture() bool { ret self.captured and self.active and !self.paused and self.Menu.HasGame and self.Menu.Screen == MenuClosed and self.intermission == nil and self.finale == nil }
 
 	fn Handle(event:window.Event) bool, error
@@ -212,7 +217,10 @@ class Preview
 		}
 		ticks = self.clock.Advance(event.Delta); changed = false
 		if self.Menu.Screen != MenuClosed { changed = self.Menu.Animate(event.Delta) }
-		if !self.Menu.HasGame { self.session.AdvanceGameTics(ticks); if changed { ret self.redraw() }; ret false,nil }
+		if !self.Menu.HasGame
+		{
+			dirty,e = self.tickAttract(ticks); if e != nil { ret false,e }; if changed or dirty { ret self.redraw() }; ret false,nil
+		}
 		// G_Ticker dispatches intermissions and finales even with a menu open.
 		// Only the level's P_Ticker applies the single-player menu/pause guard.
 		if self.finale != nil
@@ -262,7 +270,7 @@ class Preview
 		if action == ActionQuickSave or action == ActionQuickLoad { ret self.quickAction(action) }
 		if action == ActionEndGame
 		{
-			self.wipe = nil; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.releaseInput(); self.AudioReset = true; ret self.redraw()
+			self.wipe = nil; self.AudioReset = true; titleError = self.StartTitle(); ret true,titleError
 		}
 		if action == ActionQuit
 		{
@@ -280,7 +288,7 @@ class Preview
 			level = self.initial.CopyWorld(); e:error
 			if self.Menu.StartMap != "" and self.Menu.StartMap != level.Name { level,e = self.resources.LoadLevel(self.Menu.StartMap); if e != nil { ret false,e } }
 			self.skill = self.Menu.Skill
-			e = self.startLevel(level,nil,false); if e != nil { ret false,e }; self.Menu.HasGame = true
+			e = self.startLevel(level,nil,false); if e != nil { ret false,e }; self.attract = nil; self.Menu.HasGame = true
 		}
 		if action == ActionNewGame or action == ActionResume
 		{
@@ -369,6 +377,10 @@ class Preview
 	fn redraw() bool, error
 	{
 		base = self.title
+		if !self.Menu.HasGame and self.attract != nil
+		{
+			e = self.attract.Draw(self.viewportWidth,self.Settings.FieldOfView,self.Settings.ShowMessages); if e != nil { ret false,e }; base = self.attract.Frame
+		}
 		if self.finale != nil
 		{
 			e = self.finale.Draw(self.resources); if e != nil { ret false,e }; self.bunnyStage = self.finale.bunnyStage; for sound = self.finale.TakeSounds() { self.menuSound(sound) }; base = self.finale.Frame
@@ -461,6 +473,7 @@ class Preview
 	}
 	fn gamePalette() int64
 	{
+		if !self.Menu.HasGame and self.attract != nil and self.attract.Demo != nil { ret self.attract.Session.Gear.Palette() }
 		if self.Menu.HasGame and self.intermission == nil and self.finale == nil { ret self.session.Gear.Palette() }
 		ret 0
 	}

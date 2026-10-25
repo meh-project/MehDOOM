@@ -7,7 +7,7 @@
 class DemoCommand { Input:TicInput; Buttons:int64 }
 class Demo
 {
-	Skill:int64; Map:string; Ticks:int64; LongTics:bool
+	Skill:int64; Map:string; Ticks:int64; LongTics:bool; Context:string
 	data:[]byte; at:int64; end:int64; stride:int64
 	fn Reset() { self.at = 13 }
 	fn Next() DemoCommand,bool
@@ -49,5 +49,13 @@ fn DecodeDemo(data:[]byte, game:Game, context:string) Demo,error
 	for at < len(data) and data[at] != 128 { if !hasBytes(data,at,stride) { ret nil,error(context + ": truncated demo command") }; at += stride }
 	if at >= len(data) { ret nil,error(context + ": missing demo end marker") }
 	out = new Demo; out.Skill = int(data[1]) + 1; out.Map = name; out.LongTics = data[0] == 111; out.stride = stride; out.end = at; out.Ticks = (at - 13) / stride
-	out.data = binary.Clone(data[0:at + 1]); out.Reset(); ret out,nil
+	out.data = binary.Clone(data[0:at + 1]); out.Context = context; out.Reset(); ret out,nil
+}
+
+extend class Resources
+{
+	fn LoadDemo(name:string, game:Game) Demo,error
+	{
+		data,e = self.wad.Require(name); if e != nil { ret nil,e }; ret DecodeDemo(data,game,self.wad.Path + ": " + name)
+	}
 }

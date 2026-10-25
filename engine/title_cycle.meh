@@ -1,0 +1,26 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 D_DoAdvanceDemo in doom/d_main.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+struct TitleEntry { Page:string; Demo:string; Music:string; Ticks:int64 }
+fn TitleStages(game:Game) int64 { if !game.Commercial and game.Episodes >= 4 { ret 7 }; ret 6 }
+fn TitleStage(game:Game, stage:int64) TitleEntry,error
+{
+	entry = new TitleEntry
+	if stage < 0 or stage >= TitleStages(game) { ret entry,error("invalid title sequence stage") }
+	if stage == 1 { entry.Demo = "DEMO1" }
+	else if stage == 3 { entry.Demo = "DEMO2" }
+	else if stage == 5 { entry.Demo = "DEMO3" }
+	else if stage == 6 { entry.Demo = "DEMO4" }
+	else if stage == 0 or (stage == 4 and game.Commercial)
+	{
+		entry.Page = "TITLEPIC"; entry.Ticks = 170; entry.Music = "INTRO"
+		if game.Commercial { entry.Ticks = 35 * 11; entry.Music = "DM2TTL" }
+	}
+	else
+	{
+		entry.Page = "CREDIT"; entry.Ticks = 200
+		if stage == 4 and game.Episodes < 4 { entry.Page = "HELP2" }
+	}; ret entry,nil
+}

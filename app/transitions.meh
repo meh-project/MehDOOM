@@ -6,7 +6,7 @@ extend class Preview
 	fn TransitionActive() bool { ret self.wipe != nil }
 	fn screenKey() string
 	{
-		if !self.Menu.HasGame { ret "TITLE" }
+		if !self.Menu.HasGame { if self.attract != nil { ret "ATTRACT:" + self.attract.Revision.str() }; ret "TITLE" }
 		if self.finale != nil { ret "FINALE:" + self.current + ":" + self.finale.stage.str() + ":" + self.finale.revision.str() }
 		if self.intermission != nil { ret "INTERMISSION:" + self.current }
 		ret "LEVEL:" + self.current + ":" + self.levelRevision.str()
@@ -16,7 +16,7 @@ extend class Preview
 		key = self.screenKey()
 		if self.hasPresented and key != self.presentedKey
 		{
-			self.wipe = new engine.Melt(self.presentedFrame,self.Frame,self.session.CosmeticRandom()); self.clearInput()
+			self.wipe = new engine.Melt(self.presentedFrame,self.Frame,self.audioSession().CosmeticRandom()); self.clearInput()
 		}
 		self.presentedKey = key
 		if self.wipe != nil { changed,e = self.showWipe(); ret e }; ret nil

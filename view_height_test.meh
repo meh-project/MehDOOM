@@ -121,3 +121,15 @@ fn testIWADStatusView(t:test.Tester)
 		t.expect(true,name + " renders geometry, sprites and weapons within the status-bar view at classic/wide aspect and FoV limits")
 	}
 }
+
+fn testIWADFractionalWeaponPose(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for fractional weapon presentation"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	name = "E1M1"; if game.Commercial { name = "MAP01" }; level,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { t.fail(e.str()); ret }
+	s = preview.session; s.WeaponState = s.Catalog.StateNames["S_PISTOL"]; s.FlashState = 0; s.WeaponX = engine.FracUnit; s.WeaponY = 32 * engine.FracUnit + engine.FracUnit / 2
+	changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }; before = binary.Clone(preview.Frame.Pixels); play,misc = s.random.State()
+	s.WeaponY += 1; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }; afterPlay,afterMisc = s.random.State()
+	t.expect(!binary.Equal(before,preview.Frame.Pixels),"the live application preserves the fractional weapon position across the original half-texel threshold")
+	t.expect(s.Time == 0 and s.WeaponState == s.Catalog.StateNames["S_PISTOL"] and play == afterPlay and misc == afterMisc,"fractional weapon presentation changes no simulation state or random streams")
+}

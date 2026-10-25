@@ -26,7 +26,7 @@ fn runtimeRender(renderer:engine.Renderer, session:engine.Session, resources:eng
 {
 	renderer.AnimationTick = session.Time; renderer.ExtraLight = session.ExtraLight; renderer.FixedColormap = engine.PlayerColormap(session.Gear)
 	e = renderer.RenderSession(session.Player.Camera(),session); if e != nil { ret e }
-	e = renderer.DrawWeapon(session.Catalog,session.WeaponState,session.WeaponY >> 16,session.WeaponX >> 16,session.Gear.Invisible); if e != nil { ret e }
+	e = renderer.DrawWeaponPose(session.Catalog,session.WeaponState,session.WeaponY,session.WeaponX,session.Gear.Invisible); if e != nil { ret e }
 	e = app.drawHUD(renderer.Frame,resources,session.Gear,session.Face); if e != nil { ret e }; ret renderer.Frame.Convert(resources.Palettes,session.Gear.Palette())
 }
 

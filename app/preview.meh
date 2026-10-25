@@ -400,9 +400,9 @@ class Preview
 			e = self.world.RenderSession(self.session.Player.Camera(),self.session); if e != nil { ret false, e }; base = self.world.Frame
 			if !self.automap.Active and self.resources.HasLump("PISGA0")
 			{
-				x = self.session.WeaponX >> 16; y = self.session.WeaponY >> 16
-				e = self.world.DrawWeapon(self.session.Catalog,self.session.WeaponState,y,x,gear.Invisible); if e != nil { ret false,e }
-				e = self.world.DrawWeapon(self.session.Catalog,self.session.FlashState,y,x,gear.Invisible); if e != nil { ret false,e }
+				x = self.session.WeaponX; y = self.session.WeaponY
+				e = self.world.DrawWeaponPose(self.session.Catalog,self.session.WeaponState,y,x,gear.Invisible); if e != nil { ret false,e }
+				e = self.world.DrawWeaponPose(self.session.Catalog,self.session.FlashState,y,x,gear.Invisible); if e != nil { ret false,e }
 			}
 			base.OriginX = (base.Width - 320) / 2
 			if self.automap.Active

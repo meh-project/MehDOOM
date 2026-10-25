@@ -159,6 +159,12 @@ Level entry raises the selected weapon from below the screen, retains its
 horizontal pose between campaign maps and plays the chainsaw startup sound.
 Setup and its first sixteen ticks match 1,836 pinned C samples; saving during
 the raise preserves its completion and first attack.
+Weapon and flash presentation retain fractional bob coordinates and the original
+half-texel vertical origin. The overlay uses checked posts, stays fixed during
+free look and ignores world depth. Its complete pixels and fuzz phases match
+1,024 C rasters across fractional positions, clipping, flips, power-up colour maps
+and classic/wide canvas widths. Both games also check the live application's
+fractional bobbing threshold without advancing simulation or randomness.
 World sprites, solid decorations, original object animations, pickups, keys and
 the original status bar are implemented. The face animates glances, weapon-pickup
 grins, directional damage, sustained firing, invulnerability and death using the
@@ -791,6 +797,7 @@ bash tools/check-position-contacts-reference.sh
 bash tools/check-pickup-reference.sh
 bash tools/check-player-height-reference.sh
 bash tools/check-weapon-pose-reference.sh
+bash tools/check-weapon-raster-reference.sh
 bash tools/check-monster-reference.sh
 bash tools/check-monster-actions-reference.sh
 bash tools/check-projectile-actions-reference.sh

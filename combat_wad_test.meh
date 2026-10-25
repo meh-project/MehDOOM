@@ -23,7 +23,7 @@ fn testIWADWeaponAssets(t:test.Tester)
 			invisible:int64 = 0; if (tick & 8) != 0 { invisible = 1000 }
 			for index = [session.WeaponState,session.FlashState]
 			{
-				e = renderer.DrawWeapon(session.Catalog,index,session.WeaponY >> 16,1,invisible)
+				e = renderer.DrawWeaponPose(session.Catalog,index,session.WeaponY,engine.FracUnit,invisible)
 				if e != nil { t.fail(e.str()); ret }
 			}
 			for event = session.TakeSounds()

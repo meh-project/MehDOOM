@@ -46,7 +46,9 @@ fn testArchvileFire(t:test.Tester)
 	level,resources,e = testsupport.DoorRoom(); if e != nil { t.fail(e.str()); ret }; blocked = new engine.Session(level,new engine.Tables)
 	// Keep this cover test clear of vanilla's x-versus-y sight-side quirk.
 	blocked.Player.Y = 32 * engine.FracUnit
-	vile = blocked.spawnActor(blocked.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,32 * engine.FracUnit,0); vile.Target = -1; blocked.vileTarget(vile); blocked.vileAttack(vile)
+	vile = blocked.spawnActor(blocked.Catalog.TypeNames["MT_VILE"],128 * engine.FracUnit,32 * engine.FracUnit,0); vile.Target = -1; blocked.vileTarget(vile)
+	fire = blocked.Actors[vile.Owner - 1]; t.expect(fire.X == blocked.Player.X and fire.Y == blocked.Player.Y,"blocked initial hellfire uses the victim's actual coordinates")
+	blocked.vileAttack(vile)
 	t.expect(blocked.Gear.Health == 100,"taking cover behind a closed door blocks the arch-vile blast")
 }
 

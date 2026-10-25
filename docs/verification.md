@@ -474,8 +474,10 @@ entity links and timers survive save/load. Invisible boss destinations stay hidd
 Arch-vile corpse selection, raw position checks, resurrection states and shadow
 facing match 4,096 C searches, including crushed ghost monsters and low ceilings.
 Six fire actions match another 4,096 C cases with controlled sight and empty
-blast surroundings. Initial X-for-Y placement, corpse tracking, target-mass launch,
-missing fire links, sounds and random draws retain the original rules.
+blast surroundings, except for correcting the original initial X-for-Y typo.
+Blocked initial tracking now leaves fire at the victim's actual position. Corpse
+tracking, target-mass launch, missing fire links, sounds and random draws retain
+the original rules.
 
 Monster melee uses original species radii and matches 4,096 C decisions even
 when body dimensions change; resurrected ghosts retain exact save continuation.

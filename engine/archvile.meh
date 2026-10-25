@@ -39,8 +39,9 @@ extend class Session
 	fn vileTarget(actor:Actor)
 	{
 		if actor.Target == 0 { ret }; self.faceTarget(actor); target = self.targetInfo(actor.Target)
-		// Retain the original initial X-for-Y placement before A_Fire's sight check.
-		fire = self.spawnActor(self.Catalog.TypeNames["MT_FIRE"],target.X,target.X,target.Z); fire.Z = target.Z
+		// Tracking can be blocked immediately, so initialise at the real victim
+		// position instead of retaining the original X-for-Y typo.
+		fire = self.spawnActor(self.Catalog.TypeNames["MT_FIRE"],target.X,target.Y,target.Z); fire.Z = target.Z
 		// Owner is the stable fire link on a vile, and the caster on its fire.
 		actor.Owner = fire.ID; fire.Owner = actor.ID; fire.Target = actor.Target; fire.LastOwner = actor.ID; self.vileFire(fire)
 	}

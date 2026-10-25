@@ -20,6 +20,37 @@ fn testSpriteOrderReference(t:test.Tester)
 	t.expect(true,"320 C sorts match far-to-near scale order and equal-scale stability for up to 512 sprites")
 }
 
+fn testSpriteProjectionReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SPRITE_PROJECTION_REFERENCE"); if !ok { t.skip("run bash tools/check-sprite-projection-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 8192 { t.fail("incomplete sprite projection reference"); ret }
+	patch = new engine.Patch
+	for row = rows
+	{
+		parts = strings.Split(row," "); values = new([]int64); for part = parts { value,valid = parseInt(part); if !valid { t.fail("invalid sprite projection value"); ret }; append(values,value) }
+		if len(values) != 8 and len(values) != 12 { t.fail("invalid sprite projection columns"); ret }; patch.Width = values[4]; patch.Left = values[5]
+		columns = engine.spriteColumns(values[1],patch,values[3],values[2],values[6] != 0)
+		if columns.Visible != (values[7] != 0) { t.fail("C sprite visibility differs in sample " + parts[0]); ret }
+		if columns.Visible and (len(values) != 12 or columns.First != values[8] or columns.Last != values[9] or columns.Start != values[10] or columns.Step != values[11]) { t.fail("C sprite columns or texture stepping differ in sample " + parts[0]); ret }
+	}
+	t.expect(true,"8192 C samples match sprite column edges, mirrored anchors, clipping and reciprocal texture stepping across three viewport widths")
+}
+
+fn testMirroredSpriteAnchor(t:test.Tester)
+{
+	r,catalog,first,second = layeringRenderer(t); if r == nil { ret }; _ = second; r.view = engine.PlayerStartCamera(r.level)
+	e = r.Render(r.view); if e != nil { t.fail(e.str()); ret }
+	state = catalog.States[first]; patch = r.resources.patches["TESTA0"]; patch.Width = 3; patch.Height = 3; patch.Left = 0; patch.Top = 1; patch.Pixels = bytes(9); patch.Mask = bytes(9)
+	for i = 0; i < 9; i += 1 { patch.Pixels[i] = byte(41 + i % 3); patch.Mask[i] = 1 }
+	sprite = r.resources.spriteFrames["TESTA5"]; sprite.Flip = true; r.resources.spriteFrames["TESTA5"] = sprite
+	actor = new engine.Actor; actor.X = 160 * engine.FracUnit; actor.Z = r.view.Z; r.Fullbright = true; r.Frame.Clear(17)
+	e = r.drawActor(actor,state); if e != nil { t.fail(e.str()); ret }
+	// The fine-angle cosine makes scale 65537 here. Vanilla's reciprocal
+	// step is 65535, so its mirrored source columns are 2,2,1.
+	t.expect(r.Frame.Pixels[84 * 320 + 160] == 43 and r.Frame.Pixels[84 * 320 + 161] == 43 and r.Frame.Pixels[84 * 320 + 162] == 42,"mirroring retains the non-centred patch anchor and original fractional texture stepping")
+	t.expect(r.Frame.Pixels[84 * 320 + 159] == 17 and r.Frame.Pixels[84 * 320 + 163] == 17,"fractional projection covers the original three columns without a one-pixel horizontal shift")
+}
+
 fn layeringRenderer(t:test.Tester) engine.Renderer,engine.ActorCatalog,int64,int64
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil,nil,0,0 }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret nil,nil,0,0 }

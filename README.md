@@ -31,6 +31,10 @@ sector once in BSP order, then follow its head-inserted actor list. Relinks chan
 equal-scale overlap; cached sectors also supply sprite lighting after direct
 coordinate changes. Checks cover both sides of a portal, shared-sector BSP leaves
 and visible overlap across save/load.
+Horizontal sprite edges use the original rounding and reciprocal texture steps;
+mirrored rotations retain their patch anchor. These calculations match 8,192 C
+samples at classic and wider viewport widths, including off-centre offsets and
+scales immediately above and below 1:1.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Every map also runs a 350-tick movement/use/fire script on skills three and five,
 with actor, weapon and HUD rendering plus encountered sound and map-music checks.
@@ -743,6 +747,7 @@ bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-view-height-reference.sh
 bash tools/check-sprite-order-reference.sh
+bash tools/check-sprite-projection-reference.sh
 mehc test sector_links_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
 bash tools/check-movement-reference.sh

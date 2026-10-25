@@ -281,13 +281,16 @@ lighting before intermission/finale presentation. Health, armour, ammunition,
 weapons and completed-level statistics remain intact. Cleanup matches 512 pinned
 C `G_PlayerFinishLevel` cases; next-map setup resets the per-level counters and
 pending weapon change separately.
-IWAD switch-exit checks activate all 24 Ultimate Doom exit switches (four secret)
-and all 20 DOOM II exit switches (one secret) through front-side use rays and
-simulation ticks, then decode each destination. Fixtures place a standing player
-near each switch and use damage/death updates where guards obstruct the exit;
-MAP32 includes killing its four Keens to open the exit door. These checks cover
-switches across 21 Ultimate Doom maps and 15 DOOM II maps. They do not prove
-navigation from map starts, walk-over/boss exits or complete playthroughs.
+IWAD line-exit checks activate all 24 switches and 35 walk-over exit lines in
+Ultimate Doom, and all 20 switches and 59 walk-over exit lines in DOOM II.
+Four Ultimate Doom and five DOOM II exit lines select secret destinations.
+Checks use front-side use rays or actual player movement during simulation
+ticks, retain the original walk-over line specials and decode each destination.
+Fixtures place a standing player near each exit, clear obstructing guards through
+damage/death updates and prepare closed exit doors/floors through activation and
+mover updates. MAP32 includes killing its four Keens to open the exit door.
+These checks cover line exits across 33 Ultimate Doom maps and 31 DOOM II maps.
+They do not prove navigation from map starts, boss exits or complete playthroughs.
 Intermissions and finales continue behind the main menu, Options, Help and
 confirmation screens, following the original game-state dispatch. Checks at
 30, 60 and 144 display frames per second retain count/sound order and global

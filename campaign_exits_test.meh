@@ -62,34 +62,103 @@ fn clearExitKeens(session:engine.Session) int64
 	if count > 0 { advanceExitDeaths(session) }; ret count
 }
 
-fn testIWADExitSwitches(t:test.Tester)
+fn exitCrossingPosition(session:engine.Session, index:int64) bool,string
+{
+	level = session.level; line = level.Lines[index]; a = level.Vertices[line.V1]; b = level.Vertices[line.V2]
+	normal = engine.Angle(session.tables.PointAngle(a.X,a.Y,b.X,b.Y) - engine.Angle90); notes = ""
+	for fraction = [2,1,3]
+	{
+		mx = a.X + (b.X - a.X) * fraction / 4; my = a.Y + (b.Y - a.Y) * fraction / 4
+		for direction = [1,-1]
+		{
+			for distance = [4,8,1]
+			{
+				dx = engine.FixedMul(direction * distance * engine.FracUnit,session.tables.Cos(normal)); dy = engine.FixedMul(direction * distance * engine.FracUnit,session.tables.Sin(normal))
+				x = mx + dx; y = my + dy; tx = mx - dx; ty = my - dy; sector = level.SubsectorSector(level.SubsectorAt(x,y)); floor = level.Sectors[sector].Floor
+				start = session.collision.Check(x,y,floor); end = session.collision.Check(tx,ty,start.Floor)
+				if len(notes) < 2000 { notes += format(" [fraction {}/4 direction {} distance {} fits {}/{} height {}/{}]",fraction,direction,distance,start.Fits,end.Fits,(start.Ceiling - start.Floor) / engine.FracUnit,(end.Ceiling - end.Floor) / engine.FracUnit) }
+				if !start.Fits or !end.Fits or session.collision.LineSide(index,x,y) == session.collision.LineSide(index,tx,ty) { continue }
+				p = session.Player; p.X = x; p.Y = y; p.Z = start.Floor; p.Floor = start.Floor; p.Ceiling = start.Ceiling; p.ViewZ = p.Z + p.ViewHeight; p.MomX = -2 * dx; p.MomY = -2 * dy
+				session.collision.blocks.Link(-1,x,y,0); ret true,""
+			}
+		}
+	}
+	ret false,notes
+}
+
+// Prepare the IWAD's adjacent manual doors and tagged exit-floor switches
+// through activation/mover paths. Keys are fixture inventory, not a route.
+fn prepareExitOpening(session:engine.Session, index:int64) int64
+{
+	opening = session.collision.LineOpening(index); if opening.Top - opening.Bottom >= engine.PlayerHeight { ret 0 }
+	level = session.level; line = level.Lines[index]; opened = engine.integers(len(level.Sectors),0); count:int64 = 0
+	for side = [line.Front,line.Back]
+	{
+		if side < 0 { continue }; sector = level.Sides[side].Sector; world = level.Sectors[sector]; if opened[sector] != 0 { continue }
+		for edge = 0; edge < len(level.Lines); edge += 1
+		{
+			door = level.Lines[edge]; special = door.Special
+			if special == 23 and world.Tag != 0 and door.Tag == world.Tag
+			{
+				if session.activate(edge,false) { opened[sector] = 1; count += 1; break }; continue
+			}
+			if world.Ceiling - world.Floor >= engine.PlayerHeight or door.Back < 0 or level.Sides[door.Back].Sector != sector { continue }
+			if special != 1 and special != 26 and special != 27 and special != 28 and special != 31 and special != 32 and special != 33 and special != 34 and special != 117 and special != 118 { continue }
+			for key = 0; key < 6; key += 1 { session.Gear.Keys[key] = 1 }
+			if session.activate(edge,false) { opened[sector] = 1; count += 1; break }
+		}
+	}
+	if count > 0
+	{
+		for tick = 0; tick < 256; tick += 1
+		{
+			opening = session.collision.LineOpening(index); if opening.Top - opening.Bottom >= engine.PlayerHeight { break }
+			_ = session.Tick(new engine.TicInput); if session.Exit != 0 { break }
+		}
+	}
+	ret count
+}
+
+fn testIWADLineExits(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD to exercise each campaign exit switch"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	maps = new([]string); if game.Commercial { for n = 1; n <= 32; n += 1 { options = new engine.Options; options.Warp = [n]; name,e = engine.StartMap(options,game); if e != nil { t.fail(e.str()); ret }; append(maps,name) } }
 	else { for episode = 1; episode <= game.Episodes; episode += 1 { for n = 1; n <= 9; n += 1 { append(maps,format("E{}M{}",episode,n)) } } }
-	tables = new engine.Tables; switches:int64 = 0; secret:int64 = 0; covered:int64 = 0; guards:int64 = 0; keens:int64 = 0
+	tables = new engine.Tables; switches:int64 = 0; walkovers:int64 = 0; secret:int64 = 0; covered:int64 = 0; guards:int64 = 0; keens:int64 = 0; controllers:int64 = 0
 	for name = maps
 	{
 		base,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; count:int64 = 0
 		for index = 0; index < len(base.Lines); index += 1
 		{
-			special = base.Lines[index].Special; if special != 11 and special != 51 { continue }
+			special = base.Lines[index].Special; crossed = special == 52 or special == 124; if special != 11 and special != 51 and !crossed { continue }
 			session = new engine.Session(base.CopyWorld(),tables); session.ConfigureGame(3,game.Commercial); session.Player.Cheats = engine.CheatGod
 			keens += clearExitKeens(session)
-			positioned,notes = exitSwitchPosition(session,index)
+			if crossed { controllers += prepareExitOpening(session,index) }
+			positioned = false; notes = ""; if crossed { positioned,notes = exitCrossingPosition(session,index) } else { positioned,notes = exitSwitchPosition(session,index) }
 			for round = 0; round < 4 and !positioned; round += 1
 			{
-				cleared = clearExitGuards(session,index); guards += cleared; if cleared == 0 or session.Exit != 0 { break }; positioned,notes = exitSwitchPosition(session,index)
+				cleared = clearExitGuards(session,index); guards += cleared; if cleared == 0 or session.Exit != 0 { break }; if crossed { positioned,notes = exitCrossingPosition(session,index) } else { positioned,notes = exitSwitchPosition(session,index) }
 			}
-			if !positioned or session.Exit != 0 { t.fail(format("{} exit line {}: no standing front-side fixture reaches the switch before exit{}",name,index,notes)); ret }
-			input = new engine.TicInput; input.Use = true; _ = session.Tick(input); expected:int64 = 1; if special == 51 { expected = 2; secret += 1 }
-			if session.Exit != expected or session.level.Lines[index].Special != 0 { t.fail(format("{} exit line {} special {}: expected exit {}, got {}",name,index,special,expected,session.Exit)); ret }
+			if !positioned or session.Exit != 0
+			{
+				line = base.Lines[index]; notes += format(" [line flags {} front {} back {}]",line.Flags,line.Front,line.Back)
+				for sideIndex = [line.Front,line.Back]
+				{
+					if sideIndex < 0 { continue }; sectorIndex = base.Sides[sideIndex].Sector; sector = base.Sectors[sectorIndex]
+					notes += format(" [sector {} floor {} ceiling {} tag {}]",sectorIndex,sector.Floor / engine.FracUnit,sector.Ceiling / engine.FracUnit,sector.Tag)
+					for other = 0; other < len(base.Lines); other += 1 { edge = base.Lines[other]; if edge.Special != 0 and ((edge.Back >= 0 and base.Sides[edge.Back].Sector == sectorIndex) or base.Sides[edge.Front].Sector == sectorIndex or (sector.Tag != 0 and edge.Tag == sector.Tag)) { notes += format(" [controller {} special {} tag {}]",other,edge.Special,edge.Tag) } }
+				}
+				t.fail(format("{} exit line {}: no standing fixture reaches the exit before activation{}",name,index,notes)); ret
+			}
+			oldSide = session.collision.LineSide(index,session.Player.X,session.Player.Y); input = new engine.TicInput; input.Use = !crossed; _ = session.Tick(input); expected:int64 = 1; if special == 51 or special == 124 { expected = 2; secret += 1 }
+			retained:int64 = 0; if crossed { retained = special }; if session.Exit != expected or session.level.Lines[index].Special != retained { t.fail(format("{} exit line {} special {}: expected exit {}, got {}",name,index,special,expected,session.Exit)); ret }
+			if crossed and oldSide == session.collision.LineSide(index,session.Player.X,session.Player.Y) { t.fail(name + ": movement did not cross the selected exit line"); ret }
 			next,e = engine.NextMap(game,name,expected == 2); if e != nil { t.fail(e.str()); ret }; if next != "" { target,e = resources.LoadLevel(next); if e != nil { t.fail(name + " exit destination: " + e.str()); ret }; _ = target }
-			count += 1; switches += 1
+			count += 1; if crossed { walkovers += 1 } else { switches += 1 }
 		}
 		if count > 0 { covered += 1 }
 	}
-	println("campaign exit switches: {} switches ({} secret) across {} of {} maps; {} nearby guards and {} Keen prerequisites cleared using damage/death ticks; front-side use rays, tick activation and destination decoding",switches,secret,covered,len(maps),guards,keens)
-	t.expect(switches > 0 and secret > 0,"campaign switch exits activate through use commands and route to valid maps")
+	println("campaign line exits: {} switches, {} walk-over lines ({} secret exits) across {} of {} maps; {} guards, {} Keens and {} exit controllers prepared through engine callbacks; use/movement commands and destination decoding",switches,walkovers,secret,covered,len(maps),guards,keens,controllers)
+	t.expect(switches > 0 and walkovers > 0 and secret > 0,"campaign line exits activate through use/movement commands and route to valid maps")
 }

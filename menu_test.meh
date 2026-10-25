@@ -299,6 +299,13 @@ fn testIWADNewGameSelection(t:test.Tester)
 	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
 	pointer = new Event; pointer.Kind = MouseDown; pointer.Code = 0; pointer.X = 110.0 / 320.0; pointer.Y = 136.0 / 320.0
 	changed,e = preview.Handle(pointer); t.expect(e == nil and preview.Menu.Screen == app.MenuHelp and !preview.WantsCapture(),"the real-WAD title menu's Read This pointer target opens valid help artwork")
+	help,e = resources.Patch(preview.Menu.HelpPages[0]); if e != nil { t.fail(e.str()); ret }
+	if help.Height == 200 and help.Width >= 320
+	{
+		readable = true; left = (help.Width - 320) / 2
+		for y = 0; y < 200; y += 1 { for x = 0; x < 320; x += 1 { at = y * help.Width + left + x; expected:byte = 0; if help.Mask[at] != 0 { expected = help.Pixels[at] }; if preview.Frame.Pixels[y * 320 + x] != expected { readable = false } } }
+		t.expect(readable,"help instructions retain native pixels instead of being downsampled with widescreen padding")
+	}
 	changed,e = preview.Handle(menuKey(53)); preview.Menu.Selected = 0
 	changed,e = preview.Handle(menuKey(36)); expected = "MAP01"
 	if !game.Commercial

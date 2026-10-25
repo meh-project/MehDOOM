@@ -334,7 +334,12 @@ class Menu
 		e = self.Frame.Resize(background.Width); if e != nil { ret e }; self.Frame.OriginX = (background.Width - 320) / 2
 		if self.Screen == MenuHelp
 		{
-			if len(self.HelpPages) == 0 { ret error("help screen has no page") }; patch,e = resources.Patch(self.HelpPages[self.HelpPage]); if e != nil { ret e }; self.Frame.Clear(0); self.Frame.FitPatch(patch); ret nil
+			if len(self.HelpPages) == 0 { ret error("help screen has no page") }; patch,e = resources.Patch(self.HelpPages[self.HelpPage]); if e != nil { ret e }; self.Frame.Clear(0)
+			// Rerelease help adds widescreen scenery around the classic 320-pixel
+			// instructions. Keep those instructions at native size, rather than
+			// shrinking the entire 560-pixel image into the classic canvas.
+			if patch.Height == 200 and patch.Width >= 320 { self.Frame.DrawPatch(patch,(320 - patch.Width) / 2 + patch.Left,patch.Top) }
+			else { self.Frame.FitPatch(patch) }; ret nil
 		}
 		for i = 0; i < len(background.Pixels); i += 1
 		{

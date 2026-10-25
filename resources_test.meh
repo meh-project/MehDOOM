@@ -105,6 +105,9 @@ fn testClassicResources(t:test.Tester)
 		if e != nil { t.fail(e.str()); ret }
 		t.expect(len(decoded.Pixels) == decoded.Width * decoded.Height, texture.Name + " wall composite")
 	}
+	brown,e = resources.Texture("BROWN144"); if e != nil { t.fail(e.str()); ret }; patch,e = resources.Patch("WALL00_6"); if e != nil { t.fail(e.str()); ret }
+	for y = 0; y < 128; y += 1 { for x = 0; x < 16; x += 1 { if brown.Pixels[y * brown.Width + 112 + x] != patch.Pixels[y * patch.Width + x] { t.fail("BROWN144's shifted single-patch columns must retain the original unshifted wall artwork"); ret } } }
+	t.expect(true,"the IWAD's BROWN144 retains the original single-column alignment")
 	for name = ["TITLEPIC", "STBAR", "M_DOOM", "M_NEWG", "M_LOADG", "M_SAVEG"]
 	{
 		patch, e = resources.Patch(name)
@@ -202,4 +205,13 @@ fn testMaskedTextureColumns(t:test.Tester)
 			t.expect(renderer.Frame.Pixels[88 * 320 + 100] == 99 and renderer.Frame.Pixels[89 * 320 + 100] == 30 and renderer.Frame.Pixels[90 * 320 + 100] == 10 and renderer.Frame.Pixels[91 * 320 + 100] == 99,"safe composite fallback retains fractional wall sampling and saved clip bounds")
 		}
 	}
+}
+
+fn testOpaqueTextureColumnOrigin(t:test.Tester)
+{
+	parts = resourcePayloads(); _ = binary.PutU16LE(parts[3],32,65535)
+	wad,e = engine.ParseWAD(testsupport.Archive(["PLAYPAL","COLORMAP","PNAMES","TEXTURE1","PATCH"],parts),"shifted-column.wad"); if e != nil { t.fail(e.str()); ret }
+	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; texture,e = resources.Texture("WALL"); if e != nil { t.fail(e.str()); ret }
+	t.expect(texture.Pixels[0] == 10 and texture.Pixels[2] == 20 and texture.Mask[0] == 1 and texture.Mask[2] == 1,"complete single-covered opaque columns ignore patch originy, retaining their original first and last rows")
+	t.expect(texture.Pixels[1] == 30 and texture.Mask[3] == 0,"short transparent columns retain safe clipped compositing")
 }

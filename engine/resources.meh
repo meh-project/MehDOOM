@@ -144,6 +144,16 @@ class Resources
 				}
 			}
 		}
+		// R_GetColumn uses a single patch column directly, ignoring originy.
+		// Flatten complete opaque posts with that interpretation too; retain
+		// safe compositing for gaps and short posts instead of reading headers
+		// or bytes beyond the checked post as the old opaque sampler could.
+		for x = 0; x < texture.Width; x += 1
+		{
+			patch = columnPatches[x]; if patch == nil or len(patch.columns) != patch.Width or len(patch.posts) == 0 { continue }; at = patch.columns[patchColumns[x]]
+			if patch.posts[at] != 0 or int(patch.posts[at + 1]) < texture.Height { continue }
+			for y = 0; y < texture.Height; y += 1 { pixel = y * texture.Width + x; pixels[pixel] = patch.posts[at + 3 + y]; mask[pixel] = 1 }
+		}
 		texture.Pixels = pixels; texture.Mask = mask
 		texture.columnPatches = columnPatches; texture.patchColumns = patchColumns
 		ret texture, nil

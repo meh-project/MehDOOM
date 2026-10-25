@@ -60,6 +60,35 @@ fn testEndGameConfirmation(t:test.Tester)
 	changed,e = preview.Handle(shortcutKey(98)); t.expect(e == nil and preview.Menu.Screen == app.MenuClosed,"end-game shortcut outside a game leaves the title intact")
 }
 
+fn testHUDMessageRecall(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }; preview.session.Message = "PICKUP"; preview.session.messageTime = 1
+	changed,e = preview.redraw(); frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.session.Message == "" and preview.lastHUDMessage == "PICKUP" and preview.HUDMessage() == "","expiring game text remains available to the HUD recall history")
+	_ = preview.TakeSounds(); time = preview.session.Time; play,misc = preview.session.random.State(); changed,e = preview.Handle(shortcutKey(36)); nextPlay,nextMisc = preview.session.random.State()
+	t.expect(e == nil and changed and preview.HUDMessage() == "PICKUP" and preview.Frame.Pixels[0] == 200 and preview.recallTicks == 140,"Enter recalls the expired message into the rendered HUD for four seconds")
+	t.expect(preview.session.Time == time and play == nextPlay and misc == nextMisc and len(preview.TakeSounds()) == 0 and !preview.input.Read().Use,"recall is silent and does not advance or operate the world")
+	preview.paused = true; for i = 0; i < 140; i += 1 { changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret } }
+	t.expect(preview.recallTicks == 0 and preview.HUDMessage() == "" and preview.session.Time == time,"recalled text expires at 35 Hz during pause without resuming the map")
+	changed,e = preview.Handle(shortcutKey(76)); t.expect(e == nil and preview.HUDMessage() == "PICKUP","keypad Enter also recalls messages while paused")
+	preview.session.Message = "NEW MESSAGE"; preview.session.messageTime = 140; changed,e = preview.redraw()
+	t.expect(e == nil and preview.recallTicks == 0 and preview.HUDMessage() == "NEW MESSAGE","a new visible game message replaces an ordinary recall")
+	preview.Settings.ShowMessages = false; preview.session.Message = ""; preview.session.messageTime = 0; changed,e = preview.redraw(); changed,e = preview.Handle(shortcutKey(36))
+	t.expect(e == nil and preview.HUDMessage() == "NEW MESSAGE" and !preview.Settings.ShowMessages,"recall temporarily displays history without enabling automatic messages")
+	preview.session.Message = "HIDDEN"; changed,e = preview.redraw(); t.expect(e == nil and preview.HUDMessage() == "NEW MESSAGE","hidden incoming messages do not replace recalled visible history")
+	preview.paused = false; changed,e = preview.Handle(shortcutKey(48)); changed,e = preview.Handle(shortcutKey(36))
+	t.expect(e == nil and preview.automap.Active and preview.HUDMessage() == "NEW MESSAGE","the message refresh control also works over the automap")
+	preview.session.damagePlayer(1000,0); changed,e = preview.Handle(shortcutKey(76))
+	t.expect(e == nil and preview.session.PlayerAlive() and preview.lastHUDMessage == "" and preview.recallTicks == 0,"keypad Enter retains death-restart priority and resets HUD history for the restarted map")
+}
+
+fn testRecallPreservesCheatInput(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }
+	for code = [34,2,2,12,36,2] { changed,e = preview.Handle(shortcutKey(uint64(code))); if e != nil { t.fail(e.str()); ret } }
+	t.expect((preview.session.Player.Cheats & engine.CheatGod) != 0,"HUD Enter is consumed before the cheat matcher, preserving an in-progress IDDQD sequence")
+}
+
 fn testMessageAndGammaControls(t:test.Tester)
 {
 	preview = shortcutRoom(t); if preview == nil { ret }

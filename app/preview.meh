@@ -44,6 +44,7 @@ class Preview
 	paused:bool; quickSlot:int64
 	displayPalettes:[]byte; displayGamma:int64
 	hudNotice:string; hudNoticeTicks:int64
+	lastHUDMessage:string; recalledFrom:string; recallTicks:int64
 	viewportWidth:int64; classicCanvas:engine.Framebuffer
 	viewLeft:float64; viewTop:float64; viewWidth:float64; viewHeight:float64
 	sceneWidth:float64; sceneHeight:float64
@@ -141,6 +142,10 @@ class Preview
 			}
 			ret false,nil
 		}
+		if self.session.PlayerAlive() and event.Kind == window.KeyDown and (event.Code == 36 or event.Code == 76) and (event.Modifiers & (window.Command | window.Option | window.Control)) == 0
+		{
+			if self.refreshHUDMessage() { ret self.redraw() }; ret false,nil
+		}
 		cheatChanged = false
 		if event.Kind == window.KeyDown
 		{
@@ -151,7 +156,7 @@ class Preview
 			if self.cheatActions() { ret self.redraw() }
 		}
 		if self.paused { if cheatChanged { ret self.redraw() }; ret false,nil }
-		if !self.session.PlayerAlive() and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 14)
+		if !self.session.PlayerAlive() and event.Kind == window.KeyDown and !event.Repeat and (event.Code == 36 or event.Code == 76 or event.Code == 14)
 		{
 			level = self.initial.CopyWorld(); e:error
 			if self.current != self.initial.Name { level,e = self.resources.LoadLevel(self.current); if e != nil { ret false,e } }
@@ -274,7 +279,7 @@ class Preview
 		self.session.GameTic = gameTic
 		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		self.levelRevision += 1
-		self.hudNoticeTicks = 0
+		self.resetHUDMessages()
 		previousMap = self.automap
 		self.automap = new engine.Automap(level,world.Projection.Tables); self.automap.RetainCheat(previousMap)
 		self.musicOverride = ""
@@ -369,7 +374,7 @@ class Preview
 				}
 			}
 			e = drawHUD(base,self.resources,self.session.Gear,self.session.Face); if e != nil { ret false,e }
-			message = ""; if self.Settings.ShowMessages { message = self.session.Message }; if self.hudNoticeTicks > 0 { message = self.hudNotice }
+			message = self.HUDMessage()
 			e = DrawText(base, self.resources, message, 0, 0); if e != nil { ret false, e }
 			if self.paused
 			{

@@ -6,10 +6,31 @@ extend class Preview
 	fn gammaText() string { if self.Settings.Gamma == 0 { ret "GAMMA CORRECTION OFF" }; ret "GAMMA CORRECTION LEVEL " + self.Settings.Gamma.str() }
 	fn settingFeedback(text:string)
 	{
-		self.hudNotice = text; self.hudNoticeTicks = 4 * 35; if self.Menu.Screen != MenuClosed { self.Menu.Status = text }
+		self.recallTicks = 0; self.hudNotice = text; self.hudNoticeTicks = 4 * 35; if self.Menu.Screen != MenuClosed { self.Menu.Status = text }
+	}
+	fn resetHUDMessages() { self.hudNotice = ""; self.hudNoticeTicks = 0; self.lastHUDMessage = ""; self.recalledFrom = ""; self.recallTicks = 0 }
+	// HU_Responder's Enter refreshes the retained text, even with messages off.
+	fn refreshHUDMessage() bool
+	{
+		if self.hudNoticeTicks > 0 { self.hudNoticeTicks = 4 * 35; ret true }
+		if self.lastHUDMessage == "" { ret false }
+		self.recalledFrom = self.session.Message; self.recallTicks = 4 * 35; ret true
+	}
+	fn HUDMessage() string
+	{
+		message = ""; if self.Settings.ShowMessages { message = self.session.Message }
+		if self.recallTicks > 0
+		{
+			if message != "" and message != self.recalledFrom { self.recallTicks = 0 }
+			else { message = self.lastHUDMessage }
+		}
+		if self.hudNoticeTicks > 0 { message = self.hudNotice }
+		if message != "" { self.lastHUDMessage = message }; ret message
 	}
 	fn tickHUDNotice() bool
 	{
-		if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; ret self.hudNoticeTicks == 0 }; ret false
+		changed = false
+		if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; changed = self.hudNoticeTicks == 0 }
+		if self.recallTicks > 0 { self.recallTicks -= 1; changed = self.recallTicks == 0 or changed }; ret changed
 	}
 }

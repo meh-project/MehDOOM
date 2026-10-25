@@ -57,9 +57,10 @@ fn testIWADSaveMenu(t:test.Tester)
 	changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	e = enterSaveName(preview,[14,18,46,18]); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(preview.Menu.Screen == app.MenuClosed and preview.WantsCapture(),"saving resumes gameplay")
-	preview.session.Gear.Ammo[1] = 0; preview.session.Player.X += 10 * engine.FracUnit
+	preview.session.Gear.Ammo[1] = 0; preview.session.Player.X += 10 * engine.FracUnit; preview.lastHUDMessage = "STALE"; preview.recallTicks = 100
 	changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(preview.session.Gear.Weapons[3] == 1 and preview.session.Gear.Ammo[1] == 19 and preview.automap.Active and len(preview.automap.Marks) == 1,"F3 loading restores inventory, automap and marks")
+	t.expect(preview.lastHUDMessage != "STALE" and preview.recallTicks == 0,"loading resets message history and removes a recalled message from the replaced world")
 	fresh,e = new app.Preview(level,resources,game); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; fresh.Store = preview.Store
 	changed,e = fresh.Handle(saveKey(99)); changed,e = fresh.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(fresh.Menu.HasGame and fresh.session.Gear.Ammo[1] == 19 and fresh.WantsCapture(),"a fresh title screen can load a saved game")

@@ -35,7 +35,7 @@ extend class Preview
 		self.world = world; self.session = saved.Session; self.automap = saved.Automap; self.current = saved.Info.Map; self.skill = saved.Info.Skill; self.secretVisited = saved.Info.SecretVisited
 		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10
 		self.wipe = nil; self.paused = false; self.levelRevision += 1
-		self.hudNoticeTicks = 0
+		self.resetHUDMessages()
 		self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.Sounds = new([]engine.SoundEvent)
 		self.Menu.HasGame = true; self.Menu.Skill = self.skill
 		if !self.game.Commercial { self.Menu.Episode = int(self.current[1]) - 48 }

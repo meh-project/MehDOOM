@@ -403,6 +403,10 @@ Escape opens the menu during intermissions and finales.
 Their animations and automatic departures continue while the menu is open;
 gameplay remains paused under a menu after the next map loads.
 The status-bar face and message timers continue during gameplay pause and menus.
+During gameplay, Enter or keypad Enter recalls the last displayed HUD message
+for four seconds, including with automatic messages off, while paused or over
+the automap. Recall is silent; a new visible message replaces it. Starting or
+loading a level resets the history. Enter still restarts after death.
 Menu navigation, selection, sliders, closing and function-key actions use their
 corresponding original sound cues. Save-name editing is silent, including
 backspace and cancellation; F11 gamma changes remain silent as in the original.

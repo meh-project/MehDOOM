@@ -1,8 +1,8 @@
 # Verification records
 
-This page retains the detailed observations recorded during implementation.
-They describe the scope of particular checks, rather than proving the whole game
-is complete or requiring compatibility with every historical bug.
+This page records programmatic acceptance and historical investigations.
+Each result states its scope; compatibility with every historical bug is not
+required.
 
 Use [the development guide](development.md) for routine validation. Add or extend
 checks for real behaviour and reported bugs; a new reference harness is not the
@@ -123,8 +123,8 @@ removed.
 
 The user subsequently compared the sounds with videos and confirmed that they
 are correct in normal play, resolving the reported music and chainsaw playback
-issues. A subsequent measured fullscreen resume check appears below; longer
-physical keyboard/mouse play remains part of broader acceptance.
+issues. A subsequent measured fullscreen resume check appears below. Campaign
+acceptance uses programmatic checks, as requested by the user.
 
 ### Desktop timing and lifecycle
 
@@ -355,12 +355,13 @@ between maps. Views are sampled once per game second, with no prepared keys,
 cleared monsters or repositioned players. This is accelerated headless execution,
 not a native real-time input or audio check.
 
-| Campaign | Recording | Completed maps | Commands through finale entry | Sampled views | Final health |
+| Campaign | Recording | Completed maps | Recorded commands consumed | Sampled views | Final health |
 | --- | --- | --- | --- | --- | --- |
 | Episode 1 | [Vile](https://dsdarchive.com/files/demos/doom/38713/ep1-1818.zip) | 9 | 42,572 | 1,217 | 5 |
 | Episode 2 | [Radek Pecka](https://dsdarchive.com/files/demos/doom/43738/ep2-2911.zip) | 9 | 65,493 | 1,872 | 144 |
 | Episode 3 | [Versharp](https://dsdarchive.com/files/demos/doom/43827/ep3-0348.zip) | 8 main maps | 9,604 | 275 | 45 |
 | Episode 4 | [Tatsurd-cacocaco](https://dsdarchive.com/files/demos/doom/43897/ep4-2058.zip) | 9 | 50,720 | 1,450 | 160 |
+| DOOM II | [Vile](https://dsdarchive.com/files/demos/doom2/26850/30uv2657.zip) | 31, including MAP31 | 59,585 | 1,911 | 120 |
 
 Episode one's initial adapter advanced intermission counters on the same tick
 that it initialised them, loading E1M2 one command too early. Correcting the
@@ -377,10 +378,29 @@ The extended existing count-up check reproduced the abort before the fix.
 Afterwards its twelve assertions pass, as do six real-IWAD intermissions,
 including MAP08 and MAP09. Root and independent game builds pass.
 
-The corrected continuous DOOM II run completes 23 maps, including MAP31, before
-stalling in MAP23. That failure remains to be diagnosed; its cause is not inferred
-from other recordings' divergences. This does not invalidate the separate
-32-map completion routes. Temporary playback code is kept outside the repository.
+The corrected Radek Pecka run completes 23 maps before stalling in MAP23.
+Comparing each gameplay tick against C matches position, movement, view, health,
+armour, current/pending weapons, ammunition and gameplay randomness through
+MAP22. At MAP23 tic 748, Meh consumes one extra
+random draw. Actor dumps isolate one Lost Soul; temporary C logging confirms
+that its nested charge-impact action replaces the outer move's shared collision
+result. C then uses the nested move's successful `floatok` value after its own
+move returned false. Meh keeps movement results separate and does not reproduce
+that incidental side effect. No production change was made for this recording.
+
+Vile's alternate recording completes all 30 main maps plus MAP31 and defeats
+the Icon of Sin. It ends on the final statistics screen, so the temporary check
+then supplies the normal advance inputs, waits for the departure and advances
+the final story to its rendered cast. Both ending assertions pass. These UI
+actions occur after recorded gameplay has completed; no gameplay state is
+prepared or corrected. MAP32 has its separate normal-start completion above.
+Temporary playback code and C diagnostics are removed from the repository.
+
+The final focused pass of existing launch, settings, input, menu, automap,
+save-menu and finale files passes 406 assertions with the classic DOOM II IWAD.
+The optional automap C-reference case is skipped without its external fixture.
+Root and independent game/viewer builds pass with `mehc` 0.74.0. IWADs and
+recordings remain outside Git; no release number or tag was assigned.
 
 ## Engine and application observations
 
@@ -843,11 +863,10 @@ screen-edge tests instead of clipping artwork.
 
 ### Acceptance limits and campaign exits
 
-At this stage, full feature parity had not been established. Complete campaign
-playthroughs and exhaustive map-special/menu acceptance remained unverified.
-The profiles below record four ten-second and two two-minute native runs. Later
-wide-view, audio and desktop checks appear at the top of this page; complete
-normal campaign playthroughs remain unverified.
+At that earlier stage, complete campaign playthroughs and broader map-special/menu
+acceptance had not been established. The profiles below record four ten-second
+and two two-minute native runs. Current map routes, continuous campaign results,
+wide-view, audio and desktop checks appear at the top of this page.
 
 Level completion clears keys, temporary powers, palette effects and weapon
 lighting before intermission/finale presentation. Health, armour, ammunition,

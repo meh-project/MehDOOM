@@ -76,12 +76,14 @@ reproduce under those permissions.
 Existing checks cover all 68 maps' exit mechanisms, representative menus and
 stories, save continuation, and native 35 Hz play at both classic and wide
 full-height sizes. Normal-start recordings complete all 68 classic maps, and
-continuous runs complete all four Ultimate DOOM episodes with carried inventory.
+continuous runs complete all four Ultimate DOOM episodes and the DOOM II campaign
+with carried inventory, intermissions and endings.
 
-The continuous DOOM II replay still stalls in MAP23 and requires diagnosis.
-Some recordings diverge at historical collision side effects; exact demo
-synchronisation is outside the delivery scope. Passing individual routes does
-not establish every route through each map or all rerelease variants.
+Some recordings diverge at diagnosed historical collision side effects; an
+alternate DOOM II recording completes the campaign and reaches the cast.
+Exact demo synchronisation is outside the delivery scope. All 36 rerelease maps
+also pass the existing simulation/rendering/save-continuation check at two
+skills. Verification records distinguish these checks from normal route runs.
 
 Full manual playthroughs are not required: the user explicitly requested
 programmatic evidence of map viability. User playtesting covers E1M1–E1M5,

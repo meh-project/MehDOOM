@@ -1,6 +1,7 @@
 @mod audio
 @inc engine
 @link darwin framework AVFAudio
+@link darwin framework AudioToolbox
 
 extern fn doomAudioOpen(manual:bool) error
 extern fn doomAudioLoad(pcm:[]byte) uint64,error

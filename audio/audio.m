@@ -1,4 +1,5 @@
 #import <AVFAudio/AVFAudio.h>
+#import <AudioToolbox/AudioToolbox.h>
 #include <stdint.h>
 #include <math.h>
 #include <stdatomic.h>

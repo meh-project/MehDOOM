@@ -18,6 +18,8 @@ The temporary download was removed after comparison. No IWAD files are tracked.
 
 ## Current desktop checks
 
+### Audio recovery and playback
+
 User playtesting confirms fullscreen return and E1M1 secrets. Later repeated
 switching and a move to E1M2 lost music and effects without a terminal error;
 relaunching restored them. A stopped-engine reproduction now recovers before
@@ -97,6 +99,30 @@ those segments. The existing audio suite passes, including effect positioning,
 channel reuse, natural completion, explicit stops and music recovery. No new
 permanent capture harness was added. Normal-play confirmation of this chainsaw
 fix remains outstanding.
+
+The user then reported that attacks sounded too fast, including after fully
+relaunching `./doom`. A trace through the actual preview/frame gameplay path
+selects DSSAWFUL once every four ticks: 26 attack sounds in 105 simulation ticks
+over three seconds. A real-time muted capture also exercises music loading,
+effect channel selection and positional updates. This exposed another live
+render stall: mixer capture stopped after 0.2 seconds at the menu-to-level
+music transition, and engine shutdown waited in the hardware-stop path.
+
+Music now keeps one sequencer attached for the engine's lifetime. Reloads remove
+old note tracks and tempo events, without replacing sequencers or manually
+reattaching their raw sequence handles. Tempo events are deleted with the native
+iterator because tempo-track length can be unbounded. The existing playback
+check verifies that tracks do not accumulate and that an old 60 BPM tempo does
+not replace the new score's default 120 BPM.
+
+The combined capture then completes with 3.2 seconds of audio and clean
+shutdown. Twenty-four attack segments match the original 11,025 Hz sample at
+normal speed; measured repeat rate is approximately 8.73 Hz, against the
+reference's 8.75 Hz. The existing audio suite passes. This establishes the
+controlled path's speed and fixes a reproduced stall; normal-play listening
+confirmation remains necessary. Temporary diagnostics are removed.
+
+### Desktop timing and lifecycle
 
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not

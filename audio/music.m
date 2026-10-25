@@ -6,6 +6,21 @@ static AVAudioSequencer *doomMusicSequence;
 static double doomMusicPosition;
 static char doomMusicError[1024];
 
+static OSStatus doomMusicClearTempo(void) {
+	MusicTrack tempo=NULL; OSStatus status=MusicSequenceGetTempoTrack(doomAudioEngine.musicSequence,&tempo);
+	if (status!=noErr) { return status; }
+	MusicEventIterator iterator=NULL; status=NewMusicEventIterator(tempo,&iterator);
+	if (status!=noErr) { return status; }
+	// Tempo tracks can report an infinite length. Remove their actual events
+	// rather than passing that length to the native range-editing API.
+	for (;;) {
+		Boolean current=false; status=MusicEventIteratorHasCurrentEvent(iterator,&current);
+		if (status!=noErr || !current) { break; }
+		status=MusicEventIteratorDeleteEvent(iterator); if (status!=noErr) { break; }
+	}
+	DisposeMusicEventIterator(iterator); return status;
+}
+
 static void doomMusicSilence(void) {
 	for (uint8_t channel=0;channel<16;channel++) {
 		[doomMusicInstrument sendController:120 withValue:0 onChannel:channel];
@@ -49,20 +64,25 @@ char *doomMusicLoad(meh_list *midi) {
 		if (!doomAudioEngine || !doomMusicInstrument || !midi || !midi->items || midi->length<14 || midi->length>4*1024*1024) { return "music: invalid MIDI data or closed output"; }
 		char *resumeError=doomAudioEnsureRunning(); if (resumeError) { return resumeError; }
 		@try {
-			AVAudioSequencer *sequence=[[AVAudioSequencer alloc] initWithAudioEngine:doomAudioEngine]; NSError *error=nil;
+			// Keep one sequencer attached for the lifetime of the engine. Replacing
+			// engine-owned sequencers can detach or stall the live render graph.
+			if (!doomMusicSequence) { doomMusicSequence=[[AVAudioSequencer alloc] initWithAudioEngine:doomAudioEngine]; }
+			AVAudioSequencer *sequence=doomMusicSequence; [sequence stop]; doomMusicReset(); doomMusicPosition=0;
+			// Loading appends tracks. Remove the old score, including its tempo
+			// events, so successive maps cannot accumulate or inherit timing.
+			while (sequence.tracks.count) {
+				if (![sequence removeTrack:sequence.tracks.lastObject]) { return "music: could not remove the preceding score"; }
+			}
+			OSStatus status=doomMusicClearTempo();
+			if (status!=noErr) { snprintf(doomAudioError,sizeof doomAudioError,"music: clear previous tempo: error %d",(int)status); return doomAudioError; }
+			NSError *error=nil;
 			NSData *data=[[[NSData alloc] initWithBytes:midi->items length:(NSUInteger)midi->length] autorelease];
-			if (![sequence loadFromData:data options:AVMusicSequenceLoadSMF_PreserveTracks error:&error]) { [sequence release]; return doomAudioFailure(@"load MIDI score",error); }
+			if (![sequence loadFromData:data options:AVMusicSequenceLoadSMF_PreserveTracks error:&error]) { return doomAudioFailure(@"load MIDI score",error); }
 			double length=0; for (AVMusicTrack *track in sequence.tracks) { if (track.lengthInBeats>length) length=track.lengthInBeats; }
-			if (length<=0) { [sequence release]; return "music: score has no timed events"; }
+			if (length<=0) { return "music: score has no timed events"; }
 			for (AVMusicTrack *track in sequence.tracks) {
 				track.destinationAudioUnit=doomMusicInstrument; track.loopRange=AVMakeBeatRange(0,length); track.loopingEnabled=YES; track.numberOfLoops=AVMusicTrackLoopCountForever;
 			}
-			// The new sequencer attaches its score during initialisation, but
-			// disposing the old one clears the engine's attachment unconditionally.
-			// Restore the replacement score after that teardown has finished.
-			MusicSequence replacement=doomAudioEngine.musicSequence;
-			[doomMusicSequence stop]; doomMusicReset(); [doomMusicSequence release]; doomMusicSequence=sequence; doomMusicPosition=0;
-			doomAudioEngine.musicSequence=replacement;
 			doomMusicSequence.currentPositionInBeats=0; [doomMusicSequence prepareToPlay]; return NULL;
 		} @catch (NSException *exception) { snprintf(doomMusicError,sizeof doomMusicError,"music: %s",exception.reason.UTF8String); return doomMusicError; }
 	}

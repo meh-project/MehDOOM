@@ -96,10 +96,15 @@ char *NativeAudioChecks(void) {
 				if (!error && doomMusicMixer.outputVolume!=0) { error="music mute failed"; }
 				// Replace a playing score, as title/new-game and map transitions do.
 				for (int change=0;change<3 && !error;change++) {
+					[doomMusicSequence stop]; MusicTrack tempo=NULL;
+					if (MusicSequenceGetTempoTrack(doomAudioEngine.musicSequence,&tempo)!=noErr || MusicTrackNewExtendedTempoEvent(tempo,0,60)!=noErr) { error="could not prepare preceding score tempo"; break; }
 					error=doomMusicLoad(&midi);
 					if (!error) { error=doomMusicControl(0.5,true); }
 					if (!error && (!doomAudioEngine.isRunning || !doomMusicSequence.isPlaying)) { error="music transition stopped playback"; }
 					if (!error && !doomAudioEngine.musicSequence) { error="music transition detached the replacement score from the audio engine"; }
+					if (!error && doomMusicSequence.tracks.count!=1) { error="music reload retained tracks from the preceding score"; }
+					Float64 seconds=0;
+					if (!error && (MusicSequenceGetSecondsForBeats(doomAudioEngine.musicSequence,1,&seconds)!=noErr || fabs(seconds-0.5)>0.000001)) { error="music reload retained tempo events from the preceding score"; }
 					if (!error) { error=doomAudioPlay(loaded.f0,1,0.5,0); }
 				}
 			}

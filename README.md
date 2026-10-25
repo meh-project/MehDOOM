@@ -28,14 +28,15 @@ streams. All seven built-in recordings in the supplied IWADs drive the headless
 simulation for 16,415 ticks, including fire/use commands and ordered audio events,
 and continue identically after midpoint reloads. Command decoding matches 4,096
 pinned C cases; another 4,096 cases verify recorded movement and turning.
-The complete C engine also runs headlessly for deeper gameplay comparison.
-Ultimate DOOM's DEMO1 on E1M5 matches 34 player/view/inventory/combat/random-state
-fields at every one of its 1,710 ticks. This exposed and corrected the fresh-game
-button latches and slide-trace rounding: sliding now uses the original checked
-path traversal, including blockmap order and two-sided opening rules.
-DOOM II's MAP11 recording also matches all 34 fields over 1,205 ticks after
-correcting dead-player command handling: movement input still controls the
-original corpse-friction stopping rule, without enabling live player actions.
+The complete pinned C engine also runs headlessly for deeper gameplay comparison.
+All seven supplied recordings match 34 player/view/inventory/combat/random-state
+fields at every one of their 16,415 ticks: 558,110 field samples. This exposed
+and corrected fresh-game button latches, slide-trace rounding, dead-player command
+handling and pickup height clipping during lift movement. Sliding uses the original
+path traversal; corpse friction retains movement commands; height clipping checks
+live thing contacts before geometry, preserving the dropped-weapon pickup on MAP26.
+These traces compare player state and the gameplay random cursor; actor-state,
+rendering, cosmetic randomness and audio equivalence require their separate checks.
 The title/credit/demo cycle is connected: normal launch starts on the title
 without an open menu, then plays the supplied recordings with their original
 music, sound effects and HUD. Sequence entries and page deadlines match 120
@@ -701,7 +702,7 @@ bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
 bash tools/check-demo-reference.sh
-MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" MEHDOOM_GAMEPLAY_REFERENCE_DEMO=DEMO1 bash tools/check-gameplay-reference.sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-gameplay-reference.sh
 bash tools/check-title-cycle-reference.sh
 bash tools/check-player-body-reference.sh
 bash tools/check-player-state-reference.sh
@@ -766,8 +767,13 @@ MEHDOOM_BENCH_WIDTH=568 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench rendere
 
 The reference check requires the pinned Chocolate Doom source at
 `reference/chocolate-doom/`. It compiles an independent test oracle in `/tmp`
-and cleans it up afterwards. The game does not link the C engine. Literal
-lookup tables are reproducible with `bash tools/import-tables.sh`; original
+and cleans it up afterwards. The game does not link the C engine.
+The full gameplay check additionally needs CMake and SDL2 development files.
+It builds a temporary reference copy with mixer/network libraries disabled and
+runs SDL's dummy drivers with rendering and sound off. Use
+`MEHDOOM_GAMEPLAY_REFERENCE_DEMO=DEMO1` to check a single recording.
+
+Literal lookup tables are reproducible with `bash tools/import-tables.sh`; original
 object and state tables with `bash tools/import-actors.sh`, and story text with
 `bash tools/import-finales.sh`. Initialisers
 are split into small chunks to accommodate the installed ARM64 compiler.

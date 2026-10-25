@@ -38,6 +38,25 @@ fn testDeadPlayerCommandFriction(t:test.Tester)
 	}
 }
 
+fn testPickupFloorClipContacts(t:test.Tester)
+{
+	for touching = [false,true]
+	{
+		level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; _ = resources
+		sector = level.Sectors[0]; sector.Floor = -248 * engine.FracUnit; level.Sectors[0] = sector
+		sector = level.Sectors[1]; sector.Floor = 8 * engine.FracUnit; sector.Ceiling = 128 * engine.FracUnit; level.Sectors[1] = sector
+		s = new engine.Session(level,new engine.Tables); s.Player.X = -200 * engine.FracUnit; if touching { s.Player.X = -24 * engine.FracUnit }; s.Player.Y = 0; s.Player.Z = -248 * engine.FracUnit; s.Player.Floor = s.Player.Z
+		item = s.spawnActor(s.Catalog.TypeNames["MT_CHAINGUN"],-12 * engine.FracUnit,0,8 * engine.FracUnit); item.Floor = item.Z; item.Flags = item.Flags | 0x20000
+		_ = s.clipSectorThing(item.ID,false); expected = 8 * engine.FracUnit; if touching { expected = -248 * engine.FracUnit }
+		t.expect(item.Z == expected and item.Floor == expected,"P_ThingHeightClip retains early thing-contact floor bounds before processing ledge geometry")
+		if touching
+		{
+			s.Gear.Weapons[4] = 1; s.Gear.Ammo[0] = 95; _ = s.playerPositionCheck(s.Player.X,s.Player.Y,false)
+			t.expect(item.Removed and s.Gear.Ammo[0] == 105,"the clipped dropped chaingun can be collected at the player's updated floor height")
+		}
+	}
+}
+
 fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
 {
 	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
@@ -54,7 +73,21 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 		for field = 0; field < len(labels); field += 1
 		{
 			expected,valid = parseInt(parts[field]); if !valid { t.fail("invalid full-engine trace value"); ret }
-			if actual[field] != expected { t.fail(format("{} {} tic {} {}: C {}, Meh {}",name,demo.Map,tick + 1,labels[field],expected,actual[field])); ret }
+			if actual[field] != expected
+			{
+				t.fail(format("{} {} tic {} {}: C {}, Meh {}",name,demo.Map,tick + 1,labels[field],expected,actual[field]))
+				rendered = ""; for value = actual { rendered += value.str() + " " }; println("C:   {}",rows[tick]); println("Meh: {}",rendered)
+				if field >= 19 and field <= 22
+				{
+					for actor = s.Actors
+					{
+						if (actor.Flags & 1) != 0 and engine.absolute(actor.X - p.X) < 128 * engine.FracUnit and engine.absolute(actor.Y - p.Y) < 128 * engine.FracUnit
+						{
+							println("nearby pickup {} {}: {},{},{} floor {} removed {}",actor.ID,s.Catalog.Types[actor.Type].Name,actor.X,actor.Y,actor.Z,actor.Floor,actor.Removed)
+						}
+					}
+				}; ret
+			}
 		}
 	}
 	t.expect(true,format("{} {}: {} complete C gameplay tics match movement, view, inventory, combat state, statistics and gameplay randomness",name,demo.Map,demo.Ticks))

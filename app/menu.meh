@@ -403,7 +403,7 @@ class Menu
 				label = "LOAD GAME"; name = "M_LOADG"; if self.HasGame and i == 4 { label = "SAVE GAME"; name = "M_SAVEG" }
 				e = self.choicePatch(resources,name,label,97,64 + i * 16); if e != nil { ret e }; continue
 			}
-			if self.HasGame { if i == 0 { e = DrawText(self.Frame, resources, "RESUME GAME", 97, 64); if e != nil { ret e }; continue }; row -= 1 }
+			if self.HasGame { if i == 0 { e = drawMenuText(self.Frame, resources, "RESUME GAME", 97, 64); if e != nil { ret e }; continue }; row -= 1 }
 			name = "M_NGAME"; if row == 1 { name = "M_OPTION" }; if row == 2 { name = "M_QUITG" }
 			patch, e = resources.Patch(name); if e != nil { ret e }; self.Frame.DrawPatch(patch, 97, 64 + i * 16)
 		}
@@ -418,6 +418,29 @@ class Menu
 }
 
 fn toggleText(value:bool) string { if value { ret "ON" }; ret "OFF" }
+
+// Custom main-menu labels use doubled HUD glyphs to match the menu artwork.
+fn drawMenuText(frame:engine.Framebuffer, resources:engine.Resources, text:string, x:int64, y:int64) error
+{
+	for code = strbytes(text)
+	{
+		if code == 32 { x += 8; continue }
+		if code < 33 or code > 95 { ret error("menu: unsupported font character") }
+		patch,e = resources.Patch("STCFN0" + int(code).str()); if e != nil { ret e }
+		for py = 0; py < patch.Height * 2; py += 1
+		{
+			dy = y + py - patch.Top * 2; if dy < 0 or dy >= engine.ScreenHeight { continue }
+			for px = 0; px < patch.Width * 2; px += 1
+			{
+				dx = x + frame.OriginX + px - patch.Left * 2; if dx < 0 or dx >= frame.Width { continue }
+				at = (py / 2) * patch.Width + px / 2
+				if patch.Mask[at] != 0 { frame.Pixels[dy * frame.Width + dx] = patch.Pixels[at] }
+			}
+		}
+		x += patch.Width * 2
+	}
+	ret nil
+}
 
 // DrawText draws the original DOOM message font with checked patch decoding.
 fn DrawText(frame:engine.Framebuffer, resources:engine.Resources, text:string, x:int64, y:int64) error

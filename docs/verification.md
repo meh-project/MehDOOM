@@ -184,6 +184,12 @@ environment variables; real-WAD and desktop results are recorded separately.
 
 ## Current campaign presentation checks
 
+User playtesting has continued through further maps and the rocket launcher
+pickup, with no new gameplay problems reported. Resume Game used the small HUD
+font beside larger menu artwork; it now draws doubled glyphs at the same row
+position. The actual Ultimate DOOM menu was rendered and visually inspected,
+and the existing real-WAD menu selection check passes. Both game builds pass.
+
 Rerelease HELP1 is 560 × 200, with classic instructions in its central 320
 pixels. Help now draws that content at native size instead of shrinking the
 surrounding widescreen scenery into 320 pixels. The real-WAD menu check compares

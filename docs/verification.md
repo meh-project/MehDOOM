@@ -219,6 +219,8 @@ It uses temporary slots and leaves Application Support saves untouched.
 
 ## Recorded map-completion routes
 
+### Ultimate DOOM
+
 All nine Ultimate DOOM episode-one maps now complete recorded UV Max routes
 from their normal starts. The existing demo decoder and simulation consume the
 recordings without prepared keys, cleared monsters or repositioned players.
@@ -276,6 +278,12 @@ E3M4 progression failure. No engine change was made to reproduce that side
 effect; exact historical demo synchronisation remains deferred. Temporary
 diagnostics and the external-trace experiment were removed.
 
+The changed rerelease maps E2M4 and E4M7 also complete their classic recordings,
+with the same exit statistics as the classic IWAD. E4M1's classic recording does
+not complete on the rerelease in either engine; it cannot validate that variant.
+
+### DOOM II
+
 DOOM II route checks identified a separate charge collision bug in MAP09.
 Pain-elemental souls retain their spawn animation during flight, so they can
 enter a walking action while still charging. That path used ordinary blocking
@@ -290,6 +298,34 @@ the first divergence. The recording still diverges: nested state actions in C
 overwrite the outer movement's shared collision results, affecting the attacking
 soul's later movement and random draws. Those shared scratch-variable effects
 are not reproduced. This recording is not evidence of completed MAP09 play.
+
+After the fix, a full 32-map replay pass completes 29 recordings. An
+[alternate MAP23 recording by Method](https://dsdarchive.com/files/demos/doom2/33197/lv23-211.zip)
+also completes, with 106/106 kills and 2/2 secrets. The combined coverage is
+30/32 individual maps: MAP01–08, MAP10–19 and MAP21–32. These runs total 167,050
+gameplay ticks and 4,786 sampled views, using classic DOOM II
+(`25e1459ca71d321525f84628f45ca8cd`). Root and independent game builds pass.
+
+Recordings come from the [DSDA DOOM II UV Max leaderboards](https://dsdarchive.com/wads/doom2/leaderboard?category=UV+Max).
+Downloads remain outside Git. These normal-start individual-map runs include
+both secret maps and the Icon of Sin ending; they do not prove a continuous
+inventory-carrying campaign or native input/audio.
+
+The remaining original recordings were compared against the pinned C engine:
+
+- [MAP20, Tatsurd-cacocaco](https://dsdarchive.com/files/demos/doom2/32813/lv20-242.zip):
+  first divergence at tic 2,633. C's sector-height check cancels a charge against
+  a nearby ammunition pickup, as in E3M4.
+- [MAP23, Radek Pecka](https://dsdarchive.com/files/demos/doom2/33196/lv23-208.zip):
+  first divergence at tic 1,365 is fire height. Correcting only the known
+  arch-vile X-for-Y spawn typo in a temporary C clone removes that difference;
+  the next divergence, at tic 2,351, is the nested charge/movement result seen in
+  MAP09. The original reference copy remains unmodified.
+
+Alternate recordings for E3M4, MAP09 and MAP20 also fail to finish in Meh; their
+first differences have not been traced. Those maps' normal-start completion
+therefore remains unverified. Temporary comparison code and engine diagnostics
+were removed; no additional permanent harness was added.
 
 ## Engine and application observations
 

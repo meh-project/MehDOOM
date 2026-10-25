@@ -31,6 +31,22 @@ These are smoke checks, not complete campaign playthroughs or all-map/input
 acceptance. The earlier detailed native profiles remain below as historical
 records.
 
+## Current campaign presentation checks
+
+After the fullscreen and weapon-input changes on 25 October 2026, the existing
+IWAD transition and finale checks passed with both supplied games:
+
+| Check | Scope |
+| --- | --- |
+| Ultimate DOOM transitions | E1M1 exit, intermission, melt and fresh E1M2 gameplay state; four assertions |
+| DOOM II transitions | MAP06 exit, intermission, story, melt and fresh MAP07 gameplay state; six assertions |
+| Ultimate DOOM finales | All four episode endings load their story backgrounds, artwork and music |
+| DOOM II finales | Six story routes load their assets; all 17 cast members animate, attack and die with valid sprites and effects |
+
+These checks drive the application state directly and render in memory. They
+prove the listed presentation flows, rather than map navigation, native audio
+output or complete campaign playthroughs. No new test harness was added.
+
 ## Engine and application observations
 
 ### Resources and rendering

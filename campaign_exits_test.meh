@@ -119,13 +119,44 @@ fn prepareExitOpening(session:engine.Session, index:int64) int64
 	ret count
 }
 
-fn testIWADLineExits(t:test.Tester)
+fn checkBossExit(session:engine.Session) error
+{
+	name = session.level.Name; kind = ""; if name == "E1M8" { kind = "MT_BRUISER" }; if name == "E2M8" { kind = "MT_CYBORG" }; if name == "E3M8" { kind = "MT_SPIDER" }; if name == "MAP30" { kind = "MT_BOSSBRAIN" }
+	oldFloors = new([]int64); for sector = session.level.Sectors { append(oldFloors,sector.Floor) }
+	if kind == "" { ret error("no expected ending mechanism for " + name) }; targets:int64 = 0
+	for actor = session.Actors { if !actor.Removed and actor.Health > 0 and session.Catalog.Types[actor.Type].Name == kind { session.damageActor(actor,10000,-1); targets += 1 } }
+	if targets == 0 { ret error(name + ": missing ending actor " + kind) }
+	for tick = 0; tick < 256 and session.Exit == 0; tick += 1 { _ = session.Tick(new engine.TicInput) }
+	if name == "E1M8"
+	{
+		if session.Exit != 0 { ret error("E1M8 exited before its final-room floor") }
+		lowered = false; for index = 0; index < len(session.level.Sectors); index += 1 { sector = session.level.Sectors[index]; if sector.Tag == 666 and sector.Floor < oldFloors[index] { lowered = true } }; if !lowered { ret error("E1M8 Baron deaths did not lower the tag-666 barrier") }
+		// Locate the actual teleporter leading to the finale floor, rather than
+		// calling the exit or sector-effect action directly.
+		teleporter:int64 = -1
+		for thing = session.level.Things
+		{
+			if thing.Type != 14 { continue }; sector = session.level.SubsectorSector(session.level.SubsectorAt(thing.X,thing.Y)); world = session.level.Sectors[sector]; if world.Special != 11 { continue }
+			for index = 0; index < len(session.level.Lines); index += 1 { line = session.level.Lines[index]; if (line.Special == 39 or line.Special == 97) and line.Tag == world.Tag { teleporter = index; break } }; if teleporter >= 0 { break }
+		}
+		if teleporter < 0 { ret error("E1M8: no teleporter to the finale floor") }
+		positioned,notes = exitCrossingPosition(session,teleporter); if !positioned { ret error("E1M8: no standing teleporter fixture" + notes) }
+		if session.collision.LineSide(teleporter,session.Player.X,session.Player.Y) != 0 { ret error("E1M8 teleporter fixture is on the back side") }
+		_ = session.Tick(new engine.TicInput); sector = session.level.SubsectorSector(session.level.SubsectorAt(session.Player.X,session.Player.Y))
+		if session.level.Sectors[sector].Special != 11 { ret error("E1M8 crossing did not reach the finale floor") }
+		for tick = 0; tick < 256 and session.Exit == 0; tick += 1 { _ = session.Tick(new engine.TicInput) }
+		if !session.PlayerAlive() or session.Gear.Health > 10 or (session.Player.Cheats & engine.CheatGod) != 0 { ret error("E1M8 finale floor did not retain its original low-health survival and god-mode removal") }
+	}
+	if session.Exit != 1 { ret error(name + ": death callbacks/finale floor did not produce a normal exit") }; ret nil
+}
+
+fn testIWADCampaignExitMechanisms(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD to exercise each campaign exit switch"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	maps = new([]string); if game.Commercial { for n = 1; n <= 32; n += 1 { options = new engine.Options; options.Warp = [n]; name,e = engine.StartMap(options,game); if e != nil { t.fail(e.str()); ret }; append(maps,name) } }
 	else { for episode = 1; episode <= game.Episodes; episode += 1 { for n = 1; n <= 9; n += 1 { append(maps,format("E{}M{}",episode,n)) } } }
-	tables = new engine.Tables; switches:int64 = 0; walkovers:int64 = 0; secret:int64 = 0; covered:int64 = 0; guards:int64 = 0; keens:int64 = 0; controllers:int64 = 0
+	tables = new engine.Tables; switches:int64 = 0; walkovers:int64 = 0; secret:int64 = 0; covered:int64 = 0; guards:int64 = 0; keens:int64 = 0; controllers:int64 = 0; endings:int64 = 0
 	for name = maps
 	{
 		base,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; count:int64 = 0
@@ -158,7 +189,13 @@ fn testIWADLineExits(t:test.Tester)
 			count += 1; if crossed { walkovers += 1 } else { switches += 1 }
 		}
 		if count > 0 { covered += 1 }
+		else
+		{
+			session = new engine.Session(base.CopyWorld(),tables); session.ConfigureGame(3,game.Commercial); session.Player.Cheats = engine.CheatGod
+			e = checkBossExit(session); if e != nil { t.fail(e.str()); ret }; next,e = engine.NextMap(game,name,false); if e != nil or next != "" { t.fail(name + ": ending did not route to the campaign finale"); ret }; endings += 1
+		}
 	}
 	println("campaign line exits: {} switches, {} walk-over lines ({} secret exits) across {} of {} maps; {} guards, {} Keens and {} exit controllers prepared through engine callbacks; use/movement commands and destination decoding",switches,walkovers,secret,covered,len(maps),guards,keens,controllers)
-	t.expect(switches > 0 and walkovers > 0 and secret > 0,"campaign line exits activate through use/movement commands and route to valid maps")
+	println("campaign non-line endings: {} maps checked through actor death callbacks and the finale floor",endings)
+	t.expect(switches > 0 and walkovers > 0 and secret > 0 and covered + endings == len(maps),"every campaign map has a working exit mechanism in a focused fixture")
 }

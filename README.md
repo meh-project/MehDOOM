@@ -289,8 +289,14 @@ ticks, retain the original walk-over line specials and decode each destination.
 Fixtures place a standing player near each exit, clear obstructing guards through
 damage/death updates and prepare closed exit doors/floors through activation and
 mover updates. MAP32 includes killing its four Keens to open the exit door.
-These checks cover line exits across 33 Ultimate Doom maps and 31 DOOM II maps.
-They do not prove navigation from map starts, boss exits or complete playthroughs.
+Line exits cover 33 Ultimate Doom maps and 31 DOOM II maps. Separate fixtures
+cover the other four endings through actor damage and death callbacks: E1M8
+lowers its tag-666 barrier, crosses the teleporter and completes on its finale
+floor with low-health survival and god-mode removal; E2M8/E3M8 finish through
+their boss deaths, and MAP30 through brain death. Every map in both campaigns
+therefore has a checked exit mechanism. These fixtures do not prove navigation
+from map starts, reaching every prerequisite in normal play or complete
+playthroughs.
 Intermissions and finales continue behind the main menu, Options, Help and
 confirmation screens, following the original game-state dispatch. Checks at
 30, 60 and 144 display frames per second retain count/sound order and global

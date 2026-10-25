@@ -88,6 +88,12 @@ fn testHelpAndFunctionKeys(t:test.Tester)
 	changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(118)); t.expect(e == nil and preview.Menu.Screen == app.MenuSettings and preview.Menu.Selected == 6,"F4 opens sound and music volume controls")
 	changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(109)); t.expect(e == nil and preview.Menu.Screen == app.MenuQuit,"F10 opens quit confirmation")
 	changed,e = preview.Handle(shortcutKey(45)); t.expect(e == nil and !preview.QuitRequested,"cancelling F10 keeps the application open")
+	preview.Menu.Selected = 6; changed,e = preview.Handle(shortcutKey(36))
+	t.expect(e == nil and preview.Menu.Screen == app.MenuHelp and preview.Menu.HelpPages[0] == "HELP" and !preview.WantsCapture(),"Read This opens the same game-specific help as F1")
+	changed,e = preview.Handle(shortcutKey(53))
+	t.expect(e == nil and preview.Menu.Screen == app.MenuMain and preview.Menu.Selected == 6 and preview.session.Time == time,"leaving menu help restores its selection without advancing gameplay")
+	preview.Menu.HasGame = false; preview.Menu.Open(); preview.Menu.Selected = 4; changed,e = preview.Handle(shortcutKey(36))
+	t.expect(e == nil and preview.Menu.Screen == app.MenuHelp and !preview.WantsCapture(),"Read This is also available from the title menu")
 }
 
 fn testUnavailableSaveNotices(t:test.Tester)

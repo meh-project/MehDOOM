@@ -37,7 +37,7 @@ fn testMenuNavigation(t:test.Tester)
 fn testMenuBackspaceAndLetters(t:test.Tester)
 {
 	menu = new app.Menu(new app.Settings); menu.HasGame = true; menu.CanSave = true
-	for row = [[31,2],[37,5],[1,4],[45,1],[12,3],[15,0]]
+	for row = [[31,2],[37,5],[1,4],[45,1],[12,3],[15,6],[15,0]]
 	{
 		action,changed = menu.Handle(menuKey(uint64(row[0]))); t.expect(changed and action == app.ActionNone and menu.Selected == row[1] and menu.Screen == app.MenuMain,"main menu letters select the corresponding visible item without activating it")
 	}

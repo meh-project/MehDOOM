@@ -59,6 +59,7 @@ leaves mouse capture released until you click the gameplay view.
 Use Up/Down to select, Left/Right or Enter to change a setting, and Escape or
 Backspace to return. Mouse selection works too. Letters cycle through matching
 items; 1–6 select save/load slots.
+Read This! opens the original help artwork from the main menu; F1 opens it directly.
 
 | Key | Action |
 | --- | --- |

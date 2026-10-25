@@ -43,13 +43,8 @@ extend class Preview
 		}
 		if key == 122
 		{
-			if self.Menu.Screen != MenuHelp
-			{
-				self.menuSound("SWTCHN")
-				pages = ["HELP2","HELP1"]; if self.game.Commercial { pages = ["HELP"] } else if self.game.Episodes >= 4 { pages = ["HELP1"] }
-				self.Menu.Help(pages); self.releaseInput()
-			}
-			changed,e = self.redraw(); ret true,changed,e
+			if self.Menu.Screen != MenuHelp { self.menuSound("SWTCHN") }
+			changed,e = self.openHelp(); ret true,changed,e
 		}
 		if key == 118
 		{
@@ -82,6 +77,15 @@ extend class Preview
 			self.Menu.Confirm(action,text); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
 		ret false,false,nil
+	}
+	fn openHelp() bool,error
+	{
+		if self.Menu.Screen != MenuHelp
+		{
+			pages = ["HELP2","HELP1"]; if self.game.Commercial { pages = ["HELP"] } else if self.game.Episodes >= 4 { pages = ["HELP1"] }
+			self.Menu.Help(pages); self.releaseInput()
+		}
+		ret self.redraw()
 	}
 	fn shortcutNotice(text:string) bool,error { self.Menu.Notice(text); self.releaseInput(); ret self.redraw() }
 	fn shortcutStatus(text:string) bool,error { self.Menu.Open(); self.Menu.Status = text; self.releaseInput(); ret self.redraw() }

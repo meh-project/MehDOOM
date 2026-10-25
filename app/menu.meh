@@ -27,6 +27,7 @@ const ActionEndGame:int64 = 8
 const ActionQuickSave:int64 = 9
 const ActionQuickLoad:int64 = 10
 const ActionOpenSave:int64 = 11
+const ActionOpenHelp:int64 = 12
 
 // Menu provides the keyboard and pointer model for the in-game menu screens.
 class Menu
@@ -93,7 +94,7 @@ class Menu
 		if self.Screen == MenuEpisode { ret self.Episodes }
 		if self.Screen == MenuSkill { ret 5 }
 		if self.Screen == MenuSave or self.Screen == MenuLoad { ret 7 }
-		if self.HasGame { ret 6 }; ret 4
+		if self.HasGame { ret 7 }; ret 5
 	}
 	fn Animate(seconds:float64) bool
 	{
@@ -198,7 +199,7 @@ class Menu
 	}
 	fn jumpAlpha(character:int64) bool
 	{
-		keys = ""; if self.Screen == MenuMain { keys = "NOQL"; if self.HasGame { keys = "RNOQSL" } }
+		keys = ""; if self.Screen == MenuMain { keys = "NOQLR"; if self.HasGame { keys = "RNOQSLR" } }
 		if self.Screen == MenuEpisode { keys = "KTIT" }; if self.Screen == MenuSkill { keys = "IHHUN" }
 		if self.Screen == MenuSettings { keys = "FIMAFFSMMGWFSB" }; if self.Screen == MenuSave or self.Screen == MenuLoad { keys = "123456B" }
 		count = self.count(); if count <= 0 { ret false }
@@ -313,6 +314,7 @@ class Menu
 			if self.Selected == 12 { self.Config.ShowStatusBar = !self.Config.ShowStatusBar }
 			ret ActionSetting
 		}
+		if self.Selected == self.count() - 1 { ret ActionOpenHelp }
 		row = self.Selected
 		if self.HasGame and row == 4
 		{
@@ -388,6 +390,7 @@ class Menu
 		for i = 0; i < self.count(); i += 1
 		{
 			row = i
+			if i == self.count() - 1 { e = self.choicePatch(resources,"M_RDTHIS","READ THIS!",97,64 + i * 16); if e != nil { ret e }; continue }
 			if (self.HasGame and i >= 4) or (!self.HasGame and i == 3)
 			{
 				label = "LOAD GAME"; name = "M_LOADG"; if self.HasGame and i == 4 { label = "SAVE GAME"; name = "M_SAVEG" }

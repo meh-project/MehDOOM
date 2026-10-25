@@ -76,6 +76,9 @@ char *NativeAudioChecks(void) {
 			error=doomMusicLoad(&midi);
 			if (!error && (doomMusicSequence.tracks.count!=1 || !doomMusicSequence.tracks[0].isLoopingEnabled || doomMusicSequence.tracks[0].numberOfLoops!=AVMusicTrackLoopCountForever)) { error="music track did not configure continuous looping"; }
 			if (!error) {
+				// A preceding score can finish with a muted channel. Loading the
+				// next score must restore the default channel volume.
+				[doomMusicInstrument sendController:7 withValue:0 onChannel:0]; doomMusicReset();
 				doomMusicMixer.outputVolume=0.5; [doomMusicInstrument startNote:69 withVelocity:100 onChannel:0]; double energy=0;
 				for (int attempt=0;attempt<8;attempt++) {
 					AVAudioEngineManualRenderingStatus status=[doomAudioEngine renderOffline:1024 toBuffer:buffer error:&nativeError];

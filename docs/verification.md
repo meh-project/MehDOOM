@@ -69,6 +69,13 @@ checks could pass on effects or residual output; they did not establish correct
 music playback. The user still needs to confirm the repaired music and chainsaw
 in normal play. Temporary capture drivers are removed after investigation.
 
+A separate offline reproduction found that the system synth's Reset All
+Controllers command leaves channel volume unchanged. A channel muted by one
+score could therefore stay silent in the next score. Track resets now explicitly
+restore MIDI channel volume 100, matching the reference's default. The existing
+synth playback check seeds a muted channel before resetting; it failed before
+the fix and passes with the explicit volume reset.
+
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not
 reproduce with that access.

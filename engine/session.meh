@@ -80,6 +80,8 @@ class Session
 	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false; self.firing = false; self.attackHeld = false }
 	fn CosmeticRandom() Random { ret self.random }
 	fn AdvanceGameTics(ticks:int64) { if ticks > 0 { self.GameTic = (self.GameTic + ticks) & 2147483647 } }
+	// SetMessage shares the original four-second HUD lifetime with gameplay notices.
+	fn SetMessage(text:string) { self.Message = text; self.messageTime = 4 * 35 }
 	fn tickMessage() bool
 	{
 		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; ret true } }; ret false

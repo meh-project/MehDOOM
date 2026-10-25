@@ -420,6 +420,8 @@ you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,
 G for grid, 0 for the complete map, M to mark and C to clear marks. WASD still moves
 the player; Escape pauses and opens the menu.
+Follow, grid, mark and clear controls show the original four-second HUD messages,
+including the mark number before placement. They respect the messages setting.
 During gameplay, type `iddqd` for god mode, `idfa` for armour and ammunition,
 or `idkfa` to include keys. Noclip uses `idspispopd` in DOOM and `idclip` in
 DOOM II; it skips pickups and crossing triggers as in the original.

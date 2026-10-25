@@ -14,6 +14,30 @@ fn shortcutRoom(t:test.Tester) app.Preview
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret nil }; e = preview.StartLaunch(); if e != nil { t.fail(e.str()); ret nil }; ret preview
 }
 
+fn testAutomapControlMessages(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }; changed,e = preview.Handle(shortcutKey(48)); if e != nil { t.fail(e.str()); ret }
+	time = preview.session.Time; play,misc = preview.session.random.State()
+	codes = [3,3,5,5,46,46,8,46]
+	messages = ["FOLLOW MODE OFF","FOLLOW MODE ON","GRID ON","GRID OFF","MARKED SPOT 0","MARKED SPOT 1","ALL MARKS CLEARED","MARKED SPOT 0"]
+	for i = 0; i < len(codes); i += 1
+	{
+		changed,e = preview.Handle(shortcutKey(uint64(codes[i]))); if e != nil { t.fail(e.str()); ret }
+		t.expect(changed and preview.session.Message == messages[i] and preview.session.messageTime == 140 and preview.HUDMessage() == messages[i],"automap controls show the original HUD feedback")
+	}
+	t.expect(len(preview.automap.Marks) == 1 and preview.automap.NextMark == 1,"clearing marks resets numbering before the next notice")
+	preview.session.messageTime = 17; repeat = shortcutKey(46); repeat.Repeat = true; changed,e = preview.Handle(repeat)
+	t.expect(e == nil and preview.session.messageTime == 17 and len(preview.automap.Marks) == 1,"ignored key repeat does not renew a message or add marks")
+	up = shortcutKey(46); up.Kind = KeyUp; changed,e = preview.Handle(up)
+	t.expect(e == nil and preview.session.messageTime == 17,"key release does not replay the previous notice")
+	preview.Settings.ShowMessages = false; changed,e = preview.Handle(shortcutKey(5))
+	t.expect(e == nil and preview.session.Message == "GRID ON" and preview.HUDMessage() == "" and preview.hudNoticeTicks == 0,"automap feedback respects the messages setting")
+	newPlay,newMisc = preview.session.random.State()
+	t.expect(time == preview.session.Time and play == newPlay and misc == newMisc and len(preview.TakeSounds()) == 0,"map feedback does not advance gameplay, random streams or audio")
+	preview.Settings.ShowMessages = true; preview.session.messageTime = 1; _ = preview.session.TickPausedHUD()
+	t.expect(preview.session.Message == "","automap notices expire through the shared HUD timer")
+}
+
 fn testExplicitPause(t:test.Tester)
 {
 	preview = shortcutRoom(t); if preview == nil { ret }

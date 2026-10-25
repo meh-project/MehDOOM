@@ -166,7 +166,10 @@ class Preview
 		{
 			self.clearInput(); self.automap.Toggle(self.session.Player.Camera()); ret self.redraw()
 		}
-		if self.automap.Active and self.mapControls.Handle(self.automap,event) { ret self.redraw() }
+		if self.automap.Active and self.mapControls.Handle(self.automap,event)
+		{
+			if self.mapControls.Message != "" { self.session.SetMessage(self.mapControls.Message) }; ret self.redraw()
+		}
 		if event.Kind == window.MouseDown and event.Code == 0 and !self.captured
 		{
 			if !self.insideView(event.X,event.Y) { ret false,nil }

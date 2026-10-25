@@ -5,10 +5,12 @@
 class MapControls
 {
 	keys:[]byte
+	Message:string
 	fn init() { self.keys = bytes(128) }
 	fn Reset() { for i = 0; i < 128; i += 1 { self.keys[i] = 0 } }
 	fn Handle(map:engine.Automap, event:window.Event) bool
 	{
+		self.Message = ""
 		if event.Kind == window.Scroll
 		{
 			if event.ScrollY != 0.0 { direction:int64 = -1; if event.ScrollY > 0.0 { direction = 1 }; for i = 0; i < 5; i += 1 { map.Zoom(direction) } }; ret true
@@ -18,9 +20,10 @@ class MapControls
 		for key = [3,5,46,8,29,24,27,123,124,125,126] { if code == key { handled = true; break } }
 		if !handled { ret false }
 		if event.Kind == window.KeyUp { self.keys[code] = 0; ret true }; if event.Repeat { ret true }; self.keys[code] = 1
-		if code == 3 { map.Follow = !map.Follow }
-		if code == 5 { map.Grid = !map.Grid }
-		if code == 46 { map.Mark() }; if code == 8 { map.ClearMarks() }
+		if code == 3 { map.Follow = !map.Follow; self.Message = "FOLLOW MODE OFF"; if map.Follow { self.Message = "FOLLOW MODE ON" } }
+		if code == 5 { map.Grid = !map.Grid; self.Message = "GRID OFF"; if map.Grid { self.Message = "GRID ON" } }
+		if code == 46 { self.Message = "MARKED SPOT " + map.NextMark.str(); map.Mark() }
+		if code == 8 { map.ClearMarks(); self.Message = "ALL MARKS CLEARED" }
 		if code == 29 { map.Overview() }; ret true
 	}
 	fn Tick(map:engine.Automap) bool

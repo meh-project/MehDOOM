@@ -98,7 +98,7 @@ fn cheatHex(value:int64) string
 extend class Session
 {
 	fn PlayerAlive() bool { ret self.Gear.Health > 0 and !self.Player.Dead }
-	fn cheatMessage(text:string) { self.Message = text; self.messageTime = 4 * 35 }
+	fn cheatMessage(text:string) { self.SetMessage(text) }
 	fn cheatArsenal(keys:bool)
 	{
 		g = self.Gear; g.Armor = 200; g.ArmorType = 2

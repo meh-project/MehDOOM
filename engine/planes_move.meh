@@ -47,7 +47,7 @@ extend class Session
 	}
 	fn crushBlood(x:int64, y:int64, z:int64)
 	{
-		blood = self.spawnActor(self.Catalog.TypeNames["MT_BLOOD"],x,y,z); blood.MomX = self.random.Sub() << 12; blood.MomY = self.random.Sub() << 12
+		blood = self.spawnActor(self.Catalog.TypeNames["MT_BLOOD"],x,y,z); blood.Z = z; blood.MomX = self.random.Sub() << 12; blood.MomY = self.random.Sub() << 12
 	}
 	fn movePlane(sector:int64, speed:int64, destination:int64, direction:int64, ceiling:bool, crush:bool) int64
 	{

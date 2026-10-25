@@ -18,6 +18,7 @@ reproduce with that access.
 | --- | --- |
 | DOOM II MAP01 gameplay | 350 simulation ticks in 10.029 seconds (34.90 Hz), with Metal presentation, music and effects |
 | DOOM II MAP08 gameplay | 2,100 ticks in 60.031 seconds (34.98 Hz), 2,098 presentations and 434 effect starts; maximum event work 55.04 ms at 320 × 200 with live music/effects |
+| Wide full-height MAP29 gameplay | 1,049 ticks in 30.015 seconds (34.95 Hz), 1,043 presentations and 430 effect starts; maximum event work 85.14 ms at 426 × 200, FoV 105, with live music/effects |
 | Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
 | DOOM II quit | Current build: one farewell, 207 frame events and clean native shutdown in 1.508 seconds; no gameplay ticks or retained mouse capture |
 | Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
@@ -32,6 +33,11 @@ it does not measure sound output.
 These are smoke checks, not complete campaign playthroughs or all-map/input
 acceptance. The earlier detailed native profiles remain below as historical
 records.
+
+The wide MAP29 measurement reused a temporary copy of the existing native runtime
+profile with widescreen enabled, the status bar disabled and a 960 × 540 window.
+It checked the active width, view height and FoV before measuring. The temporary
+file was removed afterwards; no permanent harness was added.
 
 ## Current headless integration checks
 

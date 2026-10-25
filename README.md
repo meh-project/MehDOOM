@@ -273,14 +273,18 @@ selection match 8,192 C cases, retaining patch offsets and the original strict
 screen-edge tests instead of clipping artwork.
 Full feature parity is not yet established. Complete campaign playthroughs and
 sustained native 35 Hz simulation with Metal and audio remain unverified.
-Live-level HUD animation behind open menus still needs alignment. Exhaustive
-map-special and menu acceptance checks also remain.
+Exhaustive map-special and menu acceptance checks also remain.
 Intermissions and finales continue behind the main menu, Options, Help and
 confirmation screens, following the original game-state dispatch. Checks at
 30, 60 and 144 display frames per second retain count/sound order and global
 time while the old map stays frozen. Both IWADs' departure checks preserve the
 menu and released pointer across automatic map/story transitions; a new map
 waits for menu dismissal before running.
+While a live level is paused or covered by a menu, its status-bar face and HUD
+message timers continue at 35 Hz. Each HUD tick consumes the original cosmetic
+random draw; gameplay randomness, actors, powers and weapon animation remain
+frozen. Timing checks cover these paths at 30, 60 and 144 display frames per
+second, including message expiry and focus suspension.
 Finale tick and cast input behaviour match 16,384 pinned C states, including the
 DOOM II button guard, held inputs, direct world-done routing, automatic episode
 art and cast restart/wipe requests. Platform input checks cover use, fire and
@@ -373,6 +377,7 @@ restart it. As in the original ticker, held command buttons restart the cast.
 Escape opens the menu during intermissions and finales.
 Their animations and automatic departures continue while the menu is open;
 gameplay remains paused under a menu after the next map loads.
+The status-bar face and message timers continue during gameplay pause and menus.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,

@@ -199,10 +199,14 @@ class Preview
 			for i = 0; i < ticks; i += 1 { sounds = self.intermission.Tick(); self.session.AdvanceGameTics(1); for sound = sounds { self.menuSound(sound) }; if self.intermission.Done { ret self.advanceLevel() } }
 			if ticks > 0 or changed { ret self.redraw() }; ret false,nil
 		}
-		if self.Menu.Screen != MenuClosed or self.paused { self.session.AdvanceGameTics(ticks); if changed { ret self.redraw() }; ret false,nil }
+		if self.Menu.Screen != MenuClosed or self.paused
+		{
+			for i = 0; i < ticks; i += 1 { changed = self.session.TickPausedHUD() or changed; changed = self.tickHUDNotice() or changed }
+			self.session.AdvanceGameTics(ticks); if changed { ret self.redraw() }; ret false,nil
+		}
 		for i = 0; i < ticks; i += 1
 		{
-			if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; if self.hudNoticeTicks == 0 { changed = true } }
+			changed = self.tickHUDNotice() or changed
 			input = self.input.TakeMouse(self.input.Read(), self.Settings)
 			changed = self.session.Tick(input) or changed
 			if !self.session.PlayerAlive() and self.automap.Active { self.automap.Active = false; self.mapControls.Reset(); changed = true }

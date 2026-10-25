@@ -80,14 +80,19 @@ class Session
 	fn ClearControls() { self.Player.turnHeld = 0; self.Player.UseDown = false; self.firing = false; self.attackHeld = false }
 	fn CosmeticRandom() Random { ret self.random }
 	fn AdvanceGameTics(ticks:int64) { if ticks > 0 { self.GameTic = (self.GameTic + ticks) & 2147483647 } }
+	fn tickMessage() bool
+	{
+		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; ret true } }; ret false
+	}
+	// ST_Ticker and HU_Ticker continue when P_Ticker is paused by a menu or pause.
+	fn TickPausedHUD() bool { changed = self.tickMessage(); ret self.tickFace() or changed }
 
 	fn Tick(input:TicInput) bool
 	{
 		if self.Exit != 0 { ret false }
 		self.pickupChanged = false
 		self.initSpecials()
-		before = self.Player.Camera(); dirty = false
-		if self.messageTime > 0 { self.messageTime -= 1; if self.messageTime == 0 { self.Message = ""; dirty = true } }
+		before = self.Player.Camera(); dirty = self.tickMessage()
 		if self.PlayerAlive() { self.playerInput(input) }
 		else { self.Player.JustAttacked = false; dirty = self.Gear.Damage > 0; input = new TicInput; self.deathThink() }
 		wasAlive = self.PlayerAlive()

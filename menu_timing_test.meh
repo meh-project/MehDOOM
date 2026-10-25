@@ -58,6 +58,29 @@ fn testFinaleBehindMenus(t:test.Tester)
 	}
 }
 
+fn testPausedHUDTiming(t:test.Tester)
+{
+	for screen = [app.MenuClosed,app.MenuMain,app.MenuSettings,app.MenuHelp,app.MenuConfirm]
+	{
+		for rate = [30,60,144]
+		{
+			preview = timingPreview(t); if preview == nil { ret }
+			if screen == app.MenuClosed { changed,e = preview.Handle(timingKey(35)); if e != nil { t.fail(e.str()); ret } }
+			else { e = openTimingMenu(preview,screen); if e != nil { t.fail(e.str()); ret } }
+			session = preview.session; session.Message = "KEY"; session.messageTime = 2; session.Gear.Invisible = 175; preview.hudNotice = "NOTICE"; preview.hudNoticeTicks = 3
+			_ = session.random.Restore(0,0); weapon = session.WeaponState; weaponY = session.WeaponY; x = session.Player.X; y = session.Player.Y
+			frame = timingFrame(); frame.Delta = 1.0 / float64(rate)
+			for i = 0; i < rate; i += 1 { changed,e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret } }
+			play,misc = session.random.State()
+			t.expect(session.Time == 0 and session.GameTic == 35 and play == 0 and misc == 35,"paused HUD advances global time and exactly one cosmetic draw per tick while gameplay randomness stays still")
+			t.expect(session.Face.count == 16 and session.Face.Index == session.random.table[35] % 3,"paused face timers retain the original seventeen-tick straight-face cadence")
+			t.expect(session.Message == "" and session.messageTime == 0 and preview.hudNoticeTicks == 0,"HUD messages and settings notices expire during menus and explicit pause")
+			t.expect(session.Gear.Invisible == 175 and session.WeaponState == weapon and session.WeaponY == weaponY and session.Player.X == x and session.Player.Y == y,"HUD ticking leaves powers, weapon animation and player movement frozen")
+			preview.active = false; changed,e = preview.Handle(timingFrame()); play,misc = session.random.State(); t.expect(e == nil and misc == 35 and session.GameTic == 35,"focus suspension freezes HUD timing and its random stream")
+		}
+	}
+}
+
 fn testIWADMenuTransitions(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for automatic transitions behind menus"); ret }

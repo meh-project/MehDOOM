@@ -8,4 +8,8 @@ extend class Preview
 	{
 		self.hudNotice = text; self.hudNoticeTicks = 4 * 35; if self.Menu.Screen != MenuClosed { self.Menu.Status = text }
 	}
+	fn tickHUDNotice() bool
+	{
+		if self.hudNoticeTicks > 0 { self.hudNoticeTicks -= 1; ret self.hudNoticeTicks == 0 }; ret false
+	}
 }

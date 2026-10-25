@@ -53,7 +53,12 @@ char *doomMusicLoad(meh_list *midi) {
 			for (AVMusicTrack *track in sequence.tracks) {
 				track.destinationAudioUnit=doomMusicInstrument; track.loopRange=AVMakeBeatRange(0,length); track.loopingEnabled=YES; track.numberOfLoops=AVMusicTrackLoopCountForever;
 			}
+			// The new sequencer attaches its score during initialisation, but
+			// disposing the old one clears the engine's attachment unconditionally.
+			// Restore the replacement score after that teardown has finished.
+			MusicSequence replacement=doomAudioEngine.musicSequence;
 			[doomMusicSequence stop]; doomMusicReset(); [doomMusicSequence release]; doomMusicSequence=sequence; doomMusicPosition=0;
+			doomAudioEngine.musicSequence=replacement;
 			doomMusicSequence.currentPositionInBeats=0; [doomMusicSequence prepareToPlay]; return NULL;
 		} @catch (NSException *exception) { snprintf(doomMusicError,sizeof doomMusicError,"music: %s",exception.reason.UTF8String); return doomMusicError; }
 	}

@@ -94,6 +94,7 @@ char *NativeAudioChecks(void) {
 					error=doomMusicLoad(&midi);
 					if (!error) { error=doomMusicControl(0.5,true); }
 					if (!error && (!doomAudioEngine.isRunning || !doomMusicSequence.isPlaying)) { error="music transition stopped playback"; }
+					if (!error && !doomAudioEngine.musicSequence) { error="music transition detached the replacement score from the audio engine"; }
 					if (!error) { error=doomAudioPlay(loaded.f0,1,0.5,0); }
 				}
 			}

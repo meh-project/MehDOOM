@@ -53,6 +53,22 @@ skipped without its fixture). DOOM II's live quit check closes in 1.515 seconds
 after one farewell and 210 frame events, without advancing gameplay. Root and
 independent game builds both pass with this teardown change.
 
+The user subsequently reported corrupted instruments after loading E1M3, also
+affecting a fresh E1M1 start while menu music sounded correct. A muted live
+capture reproduced a menu-to-level failure: creating a new sequencer attached
+its score to the engine, but releasing the old sequencer cleared that attachment.
+The replacement still reported that it was playing. Native track replacement
+now restores the replacement score's attachment after the old sequencer is
+released. The existing playback check now rejects a detached replacement; it
+failed before the fix and passes afterwards.
+
+E1M3's captured peak after the menu changed from −60.5 dB to −19.3 dB, matching
+the direct-start peak. All 46 Ultimate DOOM music conversions match the pinned C
+converter, and the existing audio suite passes. Earlier non-silent mixed-output
+checks could pass on effects or residual output; they did not establish correct
+music playback. The user still needs to confirm the repaired music and chainsaw
+in normal play. Temporary capture drivers are removed after investigation.
+
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not
 reproduce with that access.

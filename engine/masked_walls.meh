@@ -1,0 +1,36 @@
+@mod engine
+
+// R_RenderMaskedSegRange uses patch posts with the wall reciprocal and clips.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Renderer
+{
+	fn drawMaskedColumn(texture:WallTexture, column:int64, x:int64, mid:int64, scale:int64, light:int64, clipTop:int64, clipBottom:int64)
+	{
+		column = column & texture.WidthMask; patch:Patch; sourceColumn = column
+		if len(texture.columnPatches) == texture.Width { patch = texture.columnPatches[column]; if patch != nil { sourceColumn = texture.patchColumns[column] } }
+		if patch == nil
+		{
+			// Keep safe composite rendering where the original would interpret
+			// a multi-patch opaque cache as post headers (the medusa effect).
+			self.drawMaskedComposite(texture,column,x,mid,scale,light,clipTop,clipBottom); ret
+		}
+		view = new SpritePostView; view.Centre = self.centerY; view.Mid = mid; view.Scale = scale; view.Step = 0xffffffff / scale
+		view.Top = Fixed(self.centerY * FracUnit - FixedMul(mid,scale)); view.Light = self.colourLight(light); view.ClipTop = clipTop; view.ClipBottom = clipBottom; view.WriteDepth = true
+		self.drawSpriteColumnPosts(patch,sourceColumn,x,view)
+	}
+	fn drawMaskedComposite(texture:WallTexture, column:int64, x:int64, mid:int64, scale:int64, light:int64, clipTop:int64, clipBottom:int64)
+	{
+		topScreen = Fixed(self.centerY * FracUnit - FixedMul(mid,scale))
+		top = clamp((topScreen + FracUnit - 1) >> 16,0,self.ViewHeight)
+		bottom = clamp((topScreen + scale * texture.Height - 1) >> 16,-1,self.ViewHeight - 1)
+		if top <= clipTop { top = clipTop + 1 }; if bottom >= clipBottom { bottom = clipBottom - 1 }
+		step = 0xffffffff / scale; frac = Fixed(mid + (top - self.centerY) * step); light = self.colourLight(light)
+		for y = top; y <= bottom; y += 1
+		{
+			row = frac >> 16; frac = Fixed(frac + step); if row < 0 or row >= texture.Height { continue }
+			source = row * texture.Width + column; if texture.Mask[source] == 0 { continue }; pixel = y * self.Frame.Width + x
+			self.Frame.Pixels[pixel] = self.resources.Colormap[light * 256 + int(texture.Pixels[source])]; self.Depth[pixel] = scale
+		}
+	}
+}

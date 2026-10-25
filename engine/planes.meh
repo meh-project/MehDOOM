@@ -50,7 +50,7 @@ extend class Renderer
 				for x = plane.MinX; x <= plane.MaxX; x += 1
 				{
 					column = Angle(self.view.Angle + self.Projection.XToAngle[x]) >> 22
-					self.wallColumn(self.sky, x, plane.Top[x + 1], plane.Bottom[x + 1], column, 100 * FracUnit, FracUnit, -1, false)
+					self.wallColumn(self.sky, x, plane.Top[x + 1], plane.Bottom[x + 1], column, 100 * FracUnit, FracUnit, -1)
 					for y = plane.Top[x + 1]; y <= plane.Bottom[x + 1]; y += 1 { if y >= 0 and y < self.ViewHeight { self.Depth[y * self.Frame.Width + x] = 0 } }
 				}
 				continue

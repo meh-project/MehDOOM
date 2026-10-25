@@ -40,6 +40,12 @@ including adjacent and overlapping posts. The post sampler matches all 819,200
 pixels and final fuzz phases in 4,096 C cases covering transparent gaps, clipping,
 colour maps, view heights and free look. Synthetic mask-only patches still work;
 post storage is owned, and sampling never reads beyond a checked lump.
+Masked wall columns covered by one patch also draw its original posts, using the
+wall reciprocal and saved clipping bounds. All 819,200 pixels and drawn-row depth
+updates match 4,096 pinned C column cases. Horizontal patch origins and texture
+wrapping select the source column; vertical patch origins remain ignored on this
+raw-column path, as in the original. Overlapping patch columns retain a safe
+composite fallback rather than reproducing the original medusa memory-read bug.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Every map also runs a 350-tick movement/use/fire script on skills three and five,
 with actor, weapon and HUD rendering plus encountered sound and map-music checks.
@@ -760,6 +766,7 @@ bash tools/check-view-height-reference.sh
 bash tools/check-sprite-order-reference.sh
 bash tools/check-sprite-projection-reference.sh
 bash tools/check-sprite-post-reference.sh
+bash tools/check-sprite-post-reference.sh masked
 mehc test sector_links_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
 bash tools/check-movement-reference.sh

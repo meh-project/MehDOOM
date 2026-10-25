@@ -6,7 +6,8 @@
 struct SpritePostView
 {
 	Centre:int64; Mid:int64; Scale:int64; Step:int64; Top:int64; Light:int64
-	Shadow:bool; DepthTest:bool
+	ClipTop:int64; ClipBottom:int64
+	Shadow:bool; DepthTest:bool; WriteDepth:bool
 }
 extend class Renderer
 {
@@ -15,6 +16,10 @@ extend class Renderer
 	fn drawSpriteColumnAtCentre(patch:Patch, column:int64, x:int64, mid:int64, scale:int64, centre:int64, light:int64, shadow:bool, depthTest:bool)
 	{
 		view = new SpritePostView; view.Centre = centre; view.Mid = mid; view.Scale = scale; view.Step = FixedDiv(FracUnit,scale); view.Top = Fixed(centre * FracUnit - FixedMul(mid,scale)); view.Light = light; view.Shadow = shadow; view.DepthTest = depthTest
+		view.ClipTop = -1; view.ClipBottom = self.ViewHeight; self.drawSpriteColumnPosts(patch,column,x,view)
+	}
+	fn drawSpriteColumnPosts(patch:Patch, column:int64, x:int64, view:SpritePostView)
+	{
 		if len(patch.columns) == patch.Width and len(patch.posts) != 0
 		{
 			at = patch.columns[column]
@@ -37,6 +42,7 @@ extend class Renderer
 	{
 		topScreen = Fixed(view.Top + view.Scale * postTop); bottomScreen = Fixed(topScreen + view.Scale * count)
 		first = clamp(Fixed(topScreen + FracUnit - 1) >> 16,0,self.ViewHeight); last = clamp(Fixed(bottomScreen - 1) >> 16,-1,self.ViewHeight - 1)
+		if first <= view.ClipTop { first = view.ClipTop + 1 }; if last >= view.ClipBottom { last = view.ClipBottom - 1 }
 		textureMid = Fixed(view.Mid - postTop * FracUnit); frac = Fixed(textureMid + (first - view.Centre) * view.Step)
 		for y = first; y <= last; y += 1
 		{
@@ -48,6 +54,7 @@ extend class Renderer
 			// checked lump when the old renderer would access unrelated memory.
 			if index < 0 or index >= len(data) { continue }
 			self.Frame.Pixels[pixel] = self.resources.Colormap[view.Light * 256 + int(data[index])]
+			if view.WriteDepth { self.Depth[pixel] = view.Scale }
 		}
 	}
 }

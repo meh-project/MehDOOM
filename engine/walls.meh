@@ -128,7 +128,7 @@ extend class Renderer
 			map = self.Projection.ScaleLight[light * 48 + clamp(scale >> 12, 0, 47)]
 			if mid != nil
 			{
-				self.wallColumn(mid, x, yl, yh, column, midHeight, scale, map, false)
+				self.wallColumn(mid, x, yl, yh, column, midHeight, scale, map)
 				self.ceilingClip[x] = self.ViewHeight; self.floorClip[x] = -1
 			}
 			else
@@ -137,7 +137,7 @@ extend class Renderer
 				{
 					middle = pixHigh >> 12; pixHigh = Fixed(pixHigh + highStep)
 					if middle >= self.floorClip[x] { middle = self.floorClip[x] - 1 }
-					if middle >= yl { self.wallColumn(upper, x, yl, middle, column, upperHeight, scale, map, false); self.ceilingClip[x] = middle }
+					if middle >= yl { self.wallColumn(upper, x, yl, middle, column, upperHeight, scale, map); self.ceilingClip[x] = middle }
 					else { self.ceilingClip[x] = yl - 1 }
 				}
 				else if markCeiling { self.ceilingClip[x] = yl - 1 }
@@ -145,7 +145,7 @@ extend class Renderer
 				{
 					middle = (pixLow + 4095) >> 12; pixLow = Fixed(pixLow + lowStep)
 					if middle <= self.ceilingClip[x] { middle = self.ceilingClip[x] + 1 }
-					if middle <= yh { self.wallColumn(lower, x, middle, yh, column, lowerHeight, scale, map, false); self.floorClip[x] = middle }
+					if middle <= yh { self.wallColumn(lower, x, middle, yh, column, lowerHeight, scale, map); self.floorClip[x] = middle }
 					else { self.floorClip[x] = yh + 1 }
 				}
 				else if markFloor { self.floorClip[x] = yh + 1 }
@@ -159,7 +159,7 @@ extend class Renderer
 		ret nil
 	}
 
-	fn wallColumn(texture:WallTexture, x:int64, top:int64, bottom:int64, column:int64, mid:int64, scale:int64, light:int64, masked:bool)
+	fn wallColumn(texture:WallTexture, x:int64, top:int64, bottom:int64, column:int64, mid:int64, scale:int64, light:int64)
 	{
 		// Sky passes -1: the original always uses map zero for sky columns.
 		if light < 0 { light = 0 } else { light = self.colourLight(light) }
@@ -170,12 +170,11 @@ extend class Renderer
 		column = column & texture.WidthMask; colours = self.resources.Colormap
 		for y = top; y <= bottom; y += 1
 		{
-			row = frac >> 16
-			if !masked { row = (row & 127) % texture.Height }
+			row = ((frac >> 16) & 127) % texture.Height
 			if row >= 0 and row < texture.Height
 			{
 				source = row * texture.Width + column
-				if !masked or texture.Mask[source] != 0 { self.Frame.Pixels[y * self.Frame.Width + x] = colours[light * 256 + int(texture.Pixels[source])]; self.Depth[y * self.Frame.Width + x] = scale }
+				self.Frame.Pixels[y * self.Frame.Width + x] = colours[light * 256 + int(texture.Pixels[source])]; self.Depth[y * self.Frame.Width + x] = scale
 			}
 			frac = Fixed(frac + step)
 		}
@@ -188,13 +187,8 @@ extend class Renderer
 			wall = self.masked[i]; scale = wall.Scale
 			for x = wall.Start; x <= wall.Stop; x += 1
 			{
-				topScreen = Fixed(self.centerY * FracUnit - FixedMul(wall.Mid, scale))
-				top = (topScreen + FracUnit - 1) >> 16
-				bottom = (topScreen + scale * wall.Texture.Height - 1) >> 16
-				if top <= wall.Top[x] { top = wall.Top[x] + 1 }
-				if bottom >= wall.Bottom[x] { bottom = wall.Bottom[x] - 1 }
 				light = self.Projection.ScaleLight[wall.Light * 48 + clamp(scale >> 12, 0, 47)]
-				self.wallColumn(wall.Texture, x, top, bottom, wall.Columns[x], wall.Mid, scale, light, true)
+				self.drawMaskedColumn(wall.Texture,wall.Columns[x],x,wall.Mid,scale,light,wall.Top[x],wall.Bottom[x])
 				scale = Fixed(scale + wall.Step)
 			}
 		}

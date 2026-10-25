@@ -11,6 +11,7 @@ class WallTexture
 	Patches:[]TexturePatch
 	Pixels:[]byte
 	Mask:[]byte
+	columnPatches:[]Patch; patchColumns:[]int64
 }
 
 // Resources owns cached patches, flats, wall composites, palettes and light maps.
@@ -121,9 +122,16 @@ class Resources
 		texture = self.Textures[index]
 		if len(texture.Pixels) != 0 { ret texture, nil }
 		pixels = bytes(texture.Width * texture.Height); mask = bytes(texture.Width * texture.Height)
+		columnPatches = new([]Patch); empty:Patch; for x = 0; x < texture.Width; x += 1 { append(columnPatches,empty) }
+		patchColumns = integers(texture.Width,0); columnUses = integers(texture.Width,0)
 		for part = texture.Patches
 		{
 			patch, e = self.Patch(part.Name); if e != nil { ret nil, e }
+			for px = 0; px < patch.Width; px += 1
+			{
+				dx = part.X + px; if dx < 0 or dx >= texture.Width { continue }; columnUses[dx] += 1
+				if columnUses[dx] == 1 { columnPatches[dx] = patch; patchColumns[dx] = px } else { columnPatches[dx] = nil }
+			}
 			for py = 0; py < patch.Height; py += 1
 			{
 				dy = part.Y + py; if dy < 0 or dy >= texture.Height { continue }
@@ -137,6 +145,7 @@ class Resources
 			}
 		}
 		texture.Pixels = pixels; texture.Mask = mask
+		texture.columnPatches = columnPatches; texture.patchColumns = patchColumns
 		ret texture, nil
 	}
 

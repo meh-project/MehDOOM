@@ -1,4 +1,4 @@
-@inc engine
+@testinc engine
 @inc binary
 @inc os
 @inc test
@@ -164,5 +164,42 @@ fn testResourceBounds(t:test.Tester)
 		if e != nil { t.fail(e.str()); continue }
 		resources, e = new engine.Resources(wad)
 		t.expect(e != nil, "reject invalid texture offsets, dimensions, patch count or PNAMES index")
+	}
+}
+
+fn testMaskedTextureColumns(t:test.Tester)
+{
+	for secondX = [0,1]
+	{
+		parts = resourcePayloads(); original = parts[3]; textureData = bytes(50)
+		for i = 0; i < len(original); i += 1 { textureData[i] = original[i] }
+		_ = binary.PutU16LE(textureData,20,4); _ = binary.PutU16LE(textureData,22,8); _ = binary.PutU16LE(textureData,28,2)
+		_ = binary.PutU16LE(textureData,30,65535); _ = binary.PutU16LE(textureData,32,3)
+		_ = binary.PutU16LE(textureData,40,secondX); _ = binary.PutU16LE(textureData,42,5); parts[3] = textureData
+		wad,e = engine.ParseWAD(testsupport.Archive(["PLAYPAL","COLORMAP","PNAMES","TEXTURE1","PATCH"],parts),"masked-columns.wad"); if e != nil { t.fail(e.str()); ret }
+		resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; texture,e = resources.Texture("WALL"); if e != nil { t.fail(e.str()); ret }
+		patch,e = resources.Patch("PATCH"); if e != nil { t.fail(e.str()); ret }
+		if secondX == 0
+		{
+			t.expect(texture.columnPatches[0] == nil and texture.columnPatches[1] == patch and texture.patchColumns[1] == 1,"overlapping patch widths select composite columns even where one post is transparent")
+			t.expect(texture.Mask[4 * 4] == 1 and texture.Pixels[4 * 4] == 30 and texture.Pixels[5 * 4] == 10 and texture.Pixels[6 * 4] == 20,"composites retain both vertical patch origins")
+		}
+		else
+		{
+			t.expect(texture.columnPatches[0] == patch and texture.patchColumns[0] == 1 and texture.columnPatches[1] == patch and texture.patchColumns[1] == 0,"single-covered columns retain source patches and horizontal origins")
+			t.expect(texture.columnPatches[2] == patch and texture.patchColumns[2] == 1 and texture.columnPatches[3] == nil,"patches may cover only part of the texture width")
+		}
+		level,roomResources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; renderer,e = new engine.Renderer(level,roomResources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+		renderer.centerY = 84; renderer.Frame.Clear(99)
+		if secondX == 1
+		{
+			renderer.drawMaskedColumn(texture,4,100,engine.FracUnit,engine.FracUnit,0,-1,168)
+			t.expect(renderer.Frame.Pixels[84 * 320 + 100] == 30 and renderer.Frame.Pixels[85 * 320 + 100] == 99 and renderer.Frame.Pixels[88 * 320 + 100] == 99,"raw masked columns wrap horizontally and ignore texture patch vertical origins as in R_GetColumn")
+		}
+		else
+		{
+			renderer.drawMaskedColumn(texture,0,100,0,engine.FracUnit,0,88,91)
+			t.expect(renderer.Frame.Pixels[88 * 320 + 100] == 99 and renderer.Frame.Pixels[89 * 320 + 100] == 30 and renderer.Frame.Pixels[90 * 320 + 100] == 10 and renderer.Frame.Pixels[91 * 320 + 100] == 99,"safe composite fallback retains fractional wall sampling and saved clip bounds")
+		}
 	}
 }

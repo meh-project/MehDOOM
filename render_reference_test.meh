@@ -69,7 +69,7 @@ fn testRenderReference(t:test.Tester)
 	{
 		for mid = [-47 * engine.FracUnit, 0, 87 * engine.FracUnit, 200 * engine.FracUnit]
 		{
-			renderer.wallColumn(texture, 160, 0, 199, 0, mid, scale, 0, false)
+			renderer.wallColumn(texture, 160, 0, 199, 0, mid, scale, 0)
 			for y = 0; y < 200; y += 1 { samples.Expect(t, int(renderer.Frame.Pixels[y * 320 + 160])) }
 		}
 	}

@@ -1,6 +1,7 @@
 // Observe original masked posts and their ordinary/fuzz pixel columns.
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 #include "../reference/chocolate-doom/src/m_fixed.c"
 #define SCREENWIDTH 320
 #define SCREENHEIGHT 200
@@ -15,6 +16,12 @@ static short floorclip[320],ceilingclip[320],*mfloorclip=floorclip,*mceilingclip
 static void (*colfunc)(void);
 #include "draw-post.inc"
 #include "masked-post.inc"
+static byte written[200];
+static void observe_column(void)
+{
+	for(int y=dc_yl;y<=dc_yh;y++) written[y]=1;
+	R_DrawColumn();
+}
 static byte patches[8][1024];
 static int add_post(byte *data,int at,int top,int length,int pattern)
 {
@@ -42,8 +49,9 @@ static void make_patch(int pattern)
 	data[at]=255;
 	printf("P %d ",pattern); for(int i=0;i<1024;i++) printf("%02x",data[i]); putchar('\n');
 }
-int main(void)
+int main(int argc,char **argv)
 {
+	int masked=argc>1 && strcmp(argv[1],"masked")==0;
 	for(int y=0;y<200;y++) ylookup[y]=frame+y*320;
 	for(int x=0;x<320;x++) columnofs[x]=x;
 	for(int i=0;i<34*256;i++) colormaps[i]=((i%256)*3+i/256*17)&255;
@@ -52,17 +60,20 @@ int main(void)
 	const fixed_t mids[]={-100*FRACUNIT,-1,0,32*FRACUNIT+123,80*FRACUNIT,128*FRACUNIT+19,256*FRACUNIT};
 	const int shifts[]={0,-50,50};
 	for(int n=0;n<4096;n++) {
-		int pattern=n/2%8,shadow=n%2,height=(n/108%2)?168:200,center=height/2+shifts[n/216%3];
+		int pattern=n/2%8,shadow=masked?0:n%2,height=(n/108%2)?168:200,center=height/2+shifts[n/216%3];
 		int tops[]={-1,0,20,80},bottoms[]={height,height-1,100,30};
 		int top=tops[n/17%4],bottom=bottoms[n/23%4],light=n/31%34,phase=n*7%50;
 		fixed_t scale=scales[n/12%9],mid=mids[n/648%7];
 		dc_x=n*11%320; for(int y=0;y<200;y++) frame[y*320+dc_x]=(y*13+dc_x*7+n)&255;
-		viewheight=height; centery=center; spryscale=scale; dc_iscale=FixedDiv(FRACUNIT,scale); dc_texturemid=mid;
+		viewheight=height; centery=center; spryscale=scale; dc_iscale=masked?0xffffffffu/(uint32_t)scale:FixedDiv(FRACUNIT,scale); dc_texturemid=mid;
 		sprtopscreen=center*FRACUNIT-FixedMul(mid,scale); floorclip[dc_x]=bottom; ceilingclip[dc_x]=top;
-		fuzzpos=phase; dc_colormap=colormaps+light*256; colfunc=shadow?R_DrawFuzzColumn:R_DrawColumn;
+		memset(written,0,sizeof written);
+		fuzzpos=phase; dc_colormap=colormaps+light*256; colfunc=shadow?R_DrawFuzzColumn:observe_column;
 		R_DrawMaskedColumn((column_t *)(patches[pattern]+12));
-		printf("C %d %d %d %d %d %d %d %d %d %d %d %d ",n,pattern,height,center,scale,mid,top,bottom,light,shadow,phase,fuzzpos);
-		for(int y=0;y<200;y++) printf("%02x",frame[y*320+dc_x]); putchar('\n');
+		printf("%c %d %d %d %d %d %d %d %d %d %d %d %d ",masked?'M':'C',n,pattern,height,center,scale,mid,top,bottom,light,shadow,phase,fuzzpos);
+		for(int y=0;y<200;y++) printf("%02x",frame[y*320+dc_x]);
+		if(masked) { putchar(' '); for(int y=0;y<200;y++) putchar('0'+written[y]); }
+		putchar('\n');
 	}
 	return 0;
 }

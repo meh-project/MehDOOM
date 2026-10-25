@@ -17,8 +17,15 @@ fn spritePostHex(text:string) []byte,error
 }
 
 fn testSpritePostReference(t:test.Tester)
+{ checkPostReference(t,false) }
+
+fn testMaskedWallPostReference(t:test.Tester)
+{ checkPostReference(t,true) }
+
+fn checkPostReference(t:test.Tester, masked:bool)
 {
-	path,ok = os.Getenv("MEHDOOM_SPRITE_POST_REFERENCE"); if !ok { t.skip("run bash tools/check-sprite-post-reference.sh"); ret }
+	key = "MEHDOOM_SPRITE_POST_REFERENCE"; if masked { key = "MEHDOOM_MASKED_POST_REFERENCE" }
+	path,ok = os.Getenv(key); if !ok { t.skip("run bash tools/check-sprite-post-reference.sh [sprite|masked]"); ret }
 	text,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(text),"\n"); if len(rows) != 4104 { t.fail("incomplete sprite post reference"); ret }
 	patches = new([]engine.Patch)
 	for i = 0; i < 8; i += 1
@@ -31,16 +38,24 @@ fn testSpritePostReference(t:test.Tester)
 	for i = 0; i < len(resources.Colormap); i += 1 { resources.Colormap[i] = byte(((i % 256) * 3 + (i / 256) * 17) & 255) }
 	for n = 0; n < 4096; n += 1
 	{
-		parts = strings.Split(rows[n + 8]," "); if len(parts) != 14 or parts[0] != "C" { t.fail("invalid post sample columns"); ret }; values = new([]int64)
+		parts = strings.Split(rows[n + 8]," "); columns:int64 = 14; tag = "C"; if masked { columns = 15; tag = "M" }
+		if len(parts) != columns or parts[0] != tag { t.fail("invalid post sample columns"); ret }; values = new([]int64)
 		for at = 1; at <= 12; at += 1 { value,valid = parseInt(parts[at]); if !valid { t.fail("invalid post reference value"); ret }; append(values,value) }
 		expected,e = spritePostHex(parts[13]); if e != nil or len(expected) != 200 { t.fail("invalid post reference pixels"); ret }
 		x = n * 11 % 320; e = r.SetViewHeight(values[2]); if e != nil { t.fail(e.str()); ret }; r.centerY = values[3]; r.fuzz = values[10]
-		for y = 0; y < 200; y += 1 { pixel = y * 320 + x; r.Frame.Pixels[pixel] = byte((y * 13 + x * 7 + n) & 255); r.Depth[pixel] = 0; if y <= values[6] or y >= values[7] { r.Depth[pixel] = values[4] } }
-		r.drawSpriteColumn(patches[values[1]],0,x,values[5],values[4],values[8],values[9] != 0)
+		for y = 0; y < 200; y += 1 { pixel = y * 320 + x; r.Frame.Pixels[pixel] = byte((y * 13 + x * 7 + n) & 255); r.Depth[pixel] = 0; if y <= values[6] or y >= values[7] { r.Depth[pixel] = values[4] }; if masked { r.Depth[pixel] = values[4] + 1 } }
+		if masked
+		{
+			if len(parts[14]) != 200 { t.fail("invalid masked post coverage"); ret }
+			texture = new engine.WallTexture; texture.Width = 1; texture.Height = 200; texture.columnPatches = [patches[values[1]]]; texture.patchColumns = [0]
+			r.drawMaskedColumn(texture,0,x,values[5],values[4],values[8],values[6],values[7])
+			for y = 0; y < 200; y += 1 { depth = values[4] + 1; if parts[14][y] == 49 { depth = values[4] }; if r.Depth[y * 320 + x] != depth { t.fail(format("C masked post sample {} row {}: depth coverage differs",n,y)); ret } }
+		}
+		else { r.drawSpriteColumn(patches[values[1]],0,x,values[5],values[4],values[8],values[9] != 0) }
 		for y = 0; y < 200; y += 1 { actual = r.Frame.Pixels[y * 320 + x]; if actual != expected[y] { t.fail(format("C sprite post sample {} row {}: expected {}, got {}",n,y,expected[y],actual)); ret } }
 		if r.fuzz != values[11] { t.fail("C sprite post fuzz phase differs in sample " + n.str()); ret }
 	}
-	t.expect(true,"4096 C masked columns match every pixel and fuzz phase across scales, posts, gaps, clipping, view heights and free-look centres")
+	t.expect(true,"4096 C post columns match pixels, clipping and fuzz phase across scales, gaps, view heights and free-look centres")
 }
 
 fn testProgrammaticSpritePosts(t:test.Tester)

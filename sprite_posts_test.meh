@@ -5,17 +5,6 @@
 @inc binary
 @inc test
 
-fn spritePostHex(text:string) []byte,error
-{
-	if len(text) % 2 != 0 { ret bytes(0),error("invalid post reference hex length") }; data = bytes(len(text) / 2)
-	for i = 0; i < len(data); i += 1
-	{
-		value:int64 = 0
-		for j = 0; j < 2; j += 1 { digit = int(text[i * 2 + j]); if digit >= 48 and digit <= 57 { digit -= 48 } else if digit >= 97 and digit <= 102 { digit -= 87 } else { ret bytes(0),error("invalid post reference hex digit") }; value = value * 16 + digit }
-		data[i] = byte(value)
-	}; ret data,nil
-}
-
 fn testSpritePostReference(t:test.Tester)
 { checkPostReference(t,false) }
 
@@ -30,7 +19,7 @@ fn checkPostReference(t:test.Tester, masked:bool)
 	patches = new([]engine.Patch)
 	for i = 0; i < 8; i += 1
 	{
-		parts = strings.Split(rows[i]," "); if len(parts) != 3 or parts[0] != "P" { t.fail("invalid reference patch"); ret }; data,e = spritePostHex(parts[2]); if e != nil { t.fail(e.str()); ret }; patch,e = engine.DecodePatch(data,"reference post patch"); if e != nil { t.fail(e.str()); ret }
+		parts = strings.Split(rows[i]," "); if len(parts) != 3 or parts[0] != "P" { t.fail("invalid reference patch"); ret }; data,e = testsupport.ReferenceHex(parts[2]); if e != nil { t.fail(e.str()); ret }; patch,e = engine.DecodePatch(data,"reference post patch"); if e != nil { t.fail(e.str()); ret }
 		// The decoder must own validated post storage, not alias the caller.
 		for at = 0; at < len(data); at += 1 { data[at] = 255 }; append(patches,patch)
 	}
@@ -41,9 +30,9 @@ fn checkPostReference(t:test.Tester, masked:bool)
 		parts = strings.Split(rows[n + 8]," "); columns:int64 = 14; tag = "C"; if masked { columns = 15; tag = "M" }
 		if len(parts) != columns or parts[0] != tag { t.fail("invalid post sample columns"); ret }; values = new([]int64)
 		for at = 1; at <= 12; at += 1 { value,valid = parseInt(parts[at]); if !valid { t.fail("invalid post reference value"); ret }; append(values,value) }
-		expected,e = spritePostHex(parts[13]); if e != nil or len(expected) != 200 { t.fail("invalid post reference pixels"); ret }
+		expected,e = testsupport.ReferenceHex(parts[13]); if e != nil or len(expected) != 200 { t.fail("invalid post reference pixels"); ret }
 		x = n * 11 % 320; e = r.SetViewHeight(values[2]); if e != nil { t.fail(e.str()); ret }; r.centerY = values[3]; r.fuzz = values[10]
-		for y = 0; y < 200; y += 1 { pixel = y * 320 + x; r.Frame.Pixels[pixel] = byte((y * 13 + x * 7 + n) & 255); r.Depth[pixel] = 0; if y <= values[6] or y >= values[7] { r.Depth[pixel] = values[4] }; if masked { r.Depth[pixel] = values[4] + 1 } }
+		for y = 0; y < 200; y += 1 { pixel = y * 320 + x; r.Frame.Pixels[pixel] = byte((y * 13 + x * 7 + n) & 255); r.Depth[pixel] = values[4] + 1 }
 		if masked
 		{
 			if len(parts[14]) != 200 { t.fail("invalid masked post coverage"); ret }
@@ -51,7 +40,12 @@ fn checkPostReference(t:test.Tester, masked:bool)
 			r.drawMaskedColumn(texture,0,x,values[5],values[4],values[8],values[6],values[7])
 			for y = 0; y < 200; y += 1 { depth = values[4] + 1; if parts[14][y] == 49 { depth = values[4] }; if r.Depth[y * 320 + x] != depth { t.fail(format("C masked post sample {} row {}: depth coverage differs",n,y)); ret } }
 		}
-		else { r.drawSpriteColumn(patches[values[1]],0,x,values[5],values[4],values[8],values[9] != 0) }
+		else
+		{
+			view = r.spritePostView(values[5],values[4],r.centerY,values[8],values[9] != 0); view.ClipTop = values[6]; view.ClipBottom = values[7]
+			r.drawSpriteColumnPosts(patches[values[1]],0,x,view)
+			for y = 0; y < 200; y += 1 { if r.Depth[y * 320 + x] != values[4] + 1 { t.fail("sprite post modified world depth"); ret } }
+		}
 		for y = 0; y < 200; y += 1 { actual = r.Frame.Pixels[y * 320 + x]; if actual != expected[y] { t.fail(format("C sprite post sample {} row {}: expected {}, got {}",n,y,expected[y],actual)); ret } }
 		if r.fuzz != values[11] { t.fail("C sprite post fuzz phase differs in sample " + n.str()); ret }
 	}
@@ -63,7 +57,7 @@ fn testProgrammaticSpritePosts(t:test.Tester)
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; e = r.SetViewHeight(168); if e != nil { t.fail(e.str()); ret }; r.centerY = 84; r.Frame.Clear(17)
 	patch = new engine.Patch; patch.Width = 2; patch.Height = 8; patch.Pixels = bytes(16); patch.Mask = bytes(16)
 	for row = [0,1,4,6,7] { patch.Mask[row * 2 + 1] = 1; patch.Pixels[row * 2 + 1] = byte(30 + row) }; patch.Pixels[1] = 0
-	r.drawSpriteColumn(patch,1,100,3 * engine.FracUnit,engine.FracUnit,0,false)
+	r.drawSpriteColumnAtCentre(patch,1,100,3 * engine.FracUnit,engine.FracUnit,r.centerY,0,false)
 	for y = 0; y < 200; y += 1
 	{
 		expected:byte = 17; row = y - 81; if row >= 0 and row < 8 and patch.Mask[row * 2 + 1] != 0 { expected = patch.Pixels[row * 2 + 1] }
@@ -79,6 +73,6 @@ fn testSpritePostBounds(t:test.Tester)
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; e = r.SetViewHeight(168); if e != nil { t.fail(e.str()); ret }; r.centerY = 84; r.Frame.Clear(17)
 	// At 1.5x, the first post-relative fraction is -2. The original &127
 	// sampler would read byte 127 beyond this one-pixel column's storage.
-	r.drawSpriteColumn(patch,0,100,-2 * engine.FracUnit,3 * engine.FracUnit / 2,0,false)
+	r.drawSpriteColumnAtCentre(patch,0,100,-2 * engine.FracUnit,3 * engine.FracUnit / 2,r.centerY,0,false)
 	t.expect(r.Frame.Pixels[87 * 320 + 100] == 17 and r.Frame.Pixels[88 * 320 + 100] == 55,"post sampling retains valid texels while safely skipping an original out-of-lump read")
 }

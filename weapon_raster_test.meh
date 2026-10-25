@@ -4,21 +4,11 @@
 @inc strings
 @inc test
 
-fn weaponRasterHex(hex:string) []byte,error
-{
-	if len(hex) % 2 != 0 { ret bytes(0),error("invalid weapon patch hex length") }; data = bytes(len(hex) / 2)
-	for i = 0; i < len(data); i += 1
-	{
-		value:int64 = 0
-		for j = 0; j < 2; j += 1 { digit = int(hex[i * 2 + j]); if digit >= 48 and digit <= 57 { digit -= 48 } else if digit >= 97 and digit <= 102 { digit -= 87 } else { ret bytes(0),error("invalid weapon patch hex digit") }; value = value * 16 + digit }; data[i] = byte(value)
-	}; ret data,nil
-}
-
 fn testWeaponRasterReference(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_WEAPON_RASTER_REFERENCE"); if !ok { t.skip("run bash tools/check-weapon-raster-reference.sh"); ret }
 	text,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(text),"\n"); if len(rows) != 1025 { t.fail("incomplete weapon raster reference"); ret }
-	parts = strings.Split(rows[0]," "); if len(parts) != 2 or parts[0] != "P" { t.fail("invalid weapon patch"); ret }; data,e = weaponRasterHex(parts[1]); if e != nil { t.fail(e.str()); ret }; patch,e = engine.DecodePatch(data,"weapon reference patch"); if e != nil { t.fail(e.str()); ret }
+	parts = strings.Split(rows[0]," "); if len(parts) != 2 or parts[0] != "P" { t.fail("invalid weapon patch"); ret }; data,e = testsupport.ReferenceHex(parts[1]); if e != nil { t.fail(e.str()); ret }; patch,e = engine.DecodePatch(data,"weapon reference patch"); if e != nil { t.fail(e.str()); ret }
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; sector = level.Sectors[0]; sector.Light = 128; level.Sectors[0] = sector
 	r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; r.view = engine.PlayerStartCamera(level)
 	for i = 0; i < len(resources.Colormap); i += 1 { resources.Colormap[i] = byte(((i % 256) * 3 + (i / 256) * 17) & 255) }

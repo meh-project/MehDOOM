@@ -1,0 +1,84 @@
+@mod engine
+
+// Saved wall silhouettes and masked ordering follow r_segs.c and R_DrawSprite.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class DrawSegment
+{
+	Segment:int64; Start:int64; Stop:int64; ScaleFirst:int64; ScaleLast:int64
+	Silhouette:int64; BottomHeight:int64; TopHeight:int64
+	TopSolid:bool; BottomSolid:bool
+	Top:[]int64; Bottom:[]int64; Masked:MaskedWall
+	fn init(width:int64) { self.Top = integers(width,-1); self.Bottom = integers(width,200) }
+}
+
+extend class Renderer
+{
+	fn beginDrawSegment(index:int64, start:int64, stop:int64, scale:int64, last:int64, sideIndex:int64, other:int64) DrawSegment
+	{
+		if self.drawSegmentCount == len(self.drawSegments) { append(self.drawSegments,new DrawSegment(self.Frame.Width)) }
+		entry = self.drawSegments[self.drawSegmentCount]; self.drawSegmentCount += 1
+		entry.Segment = index; entry.Start = start; entry.Stop = stop; entry.ScaleFirst = scale; entry.ScaleLast = last
+		entry.Silhouette = 0; entry.BottomHeight = 0; entry.TopHeight = 0; entry.TopSolid = false; entry.BottomSolid = false; entry.Masked = nil
+		if other < 0
+		{
+			entry.Silhouette = 3; entry.TopSolid = true; entry.BottomSolid = true; entry.BottomHeight = 2147483647; entry.TopHeight = -2147483648; ret entry
+		}
+		front = self.level.Sectors[self.level.Sides[sideIndex].Sector]; back = self.level.Sectors[self.level.Sides[other].Sector]
+		if front.Floor > back.Floor { entry.Silhouette = 1; entry.BottomHeight = front.Floor }
+		else if back.Floor > self.view.Z { entry.Silhouette = 1; entry.BottomHeight = 2147483647 }
+		if front.Ceiling < back.Ceiling { entry.Silhouette = entry.Silhouette | 2; entry.TopHeight = front.Ceiling }
+		else if back.Ceiling < self.view.Z { entry.Silhouette = entry.Silhouette | 2; entry.TopHeight = -2147483648 }
+		if back.Ceiling <= front.Floor { entry.BottomSolid = true; entry.BottomHeight = 2147483647; entry.Silhouette = entry.Silhouette | 1 }
+		if back.Floor >= front.Ceiling { entry.TopSolid = true; entry.TopHeight = -2147483648; entry.Silhouette = entry.Silhouette | 2 }
+		ret entry
+	}
+	fn saveDrawSegment(entry:DrawSegment)
+	{
+		for x = entry.Start; x <= entry.Stop; x += 1
+		{
+			entry.Top[x] = self.ceilingClip[x]; entry.Bottom[x] = self.floorClip[x]
+			if entry.TopSolid { entry.Top[x] = self.ViewHeight }; if entry.BottomSolid { entry.Bottom[x] = -1 }
+		}
+		if entry.Masked != nil
+		{
+			if (entry.Silhouette & 2) == 0 { entry.Silhouette = entry.Silhouette | 2; entry.TopHeight = -2147483648 }
+			if (entry.Silhouette & 1) == 0 { entry.Silhouette = entry.Silhouette | 1; entry.BottomHeight = 2147483647 }
+			for x = entry.Start; x <= entry.Stop; x += 1 { entry.Masked.Top[x] = entry.Top[x]; entry.Masked.Bottom[x] = entry.Bottom[x] }
+		}
+	}
+	fn spriteSegmentSide(x:int64, y:int64, index:int64) int64
+	{
+		seg = self.level.Segs[index]; a = self.level.Vertices[seg.V1]; b = self.level.Vertices[seg.V2]
+		partition = new Node; partition.X = a.X; partition.Y = a.Y; partition.DX = Fixed(b.X - a.X); partition.DY = Fixed(b.Y - a.Y)
+		ret PointOnSide(x,y,partition)
+	}
+	fn clipSprite(actor:Actor, patch:Patch, columns:SpriteColumns, scale:int64)
+	{
+		for x = columns.First; x <= columns.Last; x += 1 { self.spriteClipTop[x] = -2; self.spriteClipBottom[x] = -2 }
+		for i = self.drawSegmentCount - 1; i >= 0; i -= 1
+		{
+			entry = self.drawSegments[i]
+			if entry.Start > columns.Last or entry.Stop < columns.First or (entry.Silhouette == 0 and entry.Masked == nil) { continue }
+			first = clamp(entry.Start,columns.First,columns.Last); last = clamp(entry.Stop,columns.First,columns.Last)
+			high = entry.ScaleFirst; low = entry.ScaleLast; if low > high { swap = low; low = high; high = swap }
+			if high < scale or (low < scale and self.spriteSegmentSide(actor.X,actor.Y,entry.Segment) == 0)
+			{
+				if entry.Masked != nil { self.drawMaskedRange(entry.Masked,first,last) }; continue
+			}
+			silhouette = entry.Silhouette
+			if actor.Z >= entry.BottomHeight { silhouette = silhouette & ~1 }
+			if Fixed(actor.Z + patch.Top * FracUnit) <= entry.TopHeight { silhouette = silhouette & ~2 }
+			for x = first; x <= last; x += 1
+			{
+				if (silhouette & 1) != 0 and self.spriteClipBottom[x] == -2 { self.spriteClipBottom[x] = entry.Bottom[x] }
+				if (silhouette & 2) != 0 and self.spriteClipTop[x] == -2 { self.spriteClipTop[x] = entry.Top[x] }
+			}
+		}
+		for x = columns.First; x <= columns.Last; x += 1
+		{
+			if self.spriteClipBottom[x] == -2 { self.spriteClipBottom[x] = self.ViewHeight }
+			if self.spriteClipTop[x] == -2 { self.spriteClipTop[x] = -1 }
+		}
+	}
+}

@@ -7,16 +7,18 @@ struct SpritePostView
 {
 	Centre:int64; Mid:int64; Scale:int64; Step:int64; Top:int64; Light:int64
 	ClipTop:int64; ClipBottom:int64
-	Shadow:bool; DepthTest:bool; WriteDepth:bool
+	Shadow:bool; WriteDepth:bool
 }
 extend class Renderer
 {
-	fn drawSpriteColumn(patch:Patch, column:int64, x:int64, mid:int64, scale:int64, light:int64, shadow:bool)
-	{ self.drawSpriteColumnAtCentre(patch,column,x,mid,scale,self.centerY,light,shadow,true) }
-	fn drawSpriteColumnAtCentre(patch:Patch, column:int64, x:int64, mid:int64, scale:int64, centre:int64, light:int64, shadow:bool, depthTest:bool)
+	fn spritePostView(mid:int64, scale:int64, centre:int64, light:int64, shadow:bool) SpritePostView
 	{
-		view = new SpritePostView; view.Centre = centre; view.Mid = mid; view.Scale = scale; view.Step = FixedDiv(FracUnit,scale); view.Top = Fixed(centre * FracUnit - FixedMul(mid,scale)); view.Light = light; view.Shadow = shadow; view.DepthTest = depthTest
-		view.ClipTop = -1; view.ClipBottom = self.ViewHeight; self.drawSpriteColumnPosts(patch,column,x,view)
+		view = new SpritePostView; view.Centre = centre; view.Mid = mid; view.Scale = scale; view.Step = FixedDiv(FracUnit,scale); view.Top = Fixed(centre * FracUnit - FixedMul(mid,scale)); view.Light = light; view.Shadow = shadow
+		view.ClipTop = -1; view.ClipBottom = self.ViewHeight; ret view
+	}
+	fn drawSpriteColumnAtCentre(patch:Patch, column:int64, x:int64, mid:int64, scale:int64, centre:int64, light:int64, shadow:bool)
+	{
+		self.drawSpriteColumnPosts(patch,column,x,self.spritePostView(mid,scale,centre,light,shadow))
 	}
 	fn drawSpriteColumnPosts(patch:Patch, column:int64, x:int64, view:SpritePostView)
 	{
@@ -47,7 +49,6 @@ extend class Renderer
 		for y = first; y <= last; y += 1
 		{
 			row = (frac >> 16) & 127; frac = Fixed(frac + view.Step); pixel = y * self.Frame.Width + x
-			if view.DepthTest and self.Depth[pixel] >= view.Scale { continue }
 			if view.Shadow { self.drawFuzzPixel(x,y); continue }
 			index = source + row * stride
 			// Preserve original post-relative sampling without reading beyond a

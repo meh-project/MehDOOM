@@ -1,0 +1,13 @@
+@mod testsupport
+
+// ReferenceHex decodes the exact byte samples emitted by the C render oracles.
+fn ReferenceHex(text:string) []byte,error
+{
+	if len(text) % 2 != 0 { ret bytes(0),error("invalid reference hex length") }; data = bytes(len(text) / 2)
+	for i = 0; i < len(data); i += 1
+	{
+		value:int64 = 0
+		for j = 0; j < 2; j += 1 { digit = int(text[i * 2 + j]); if digit >= 48 and digit <= 57 { digit -= 48 } else if digit >= 97 and digit <= 102 { digit -= 87 } else { ret bytes(0),error("invalid reference hex digit") }; value = value * 16 + digit }
+		data[i] = byte(value)
+	}; ret data,nil
+}

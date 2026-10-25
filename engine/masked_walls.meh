@@ -5,6 +5,19 @@
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 extend class Renderer
 {
+	fn drawMaskedRange(wall:MaskedWall, start:int64, stop:int64)
+	{
+		scale = Fixed(wall.Scale + (start - wall.Start) * wall.Step)
+		for x = start; x <= stop; x += 1
+		{
+			if wall.Drawn[x] == 0
+			{
+				light = self.Projection.ScaleLight[wall.Light * 48 + clamp(scale >> 12,0,47)]
+				self.drawMaskedColumn(wall.Texture,wall.Columns[x],x,wall.Mid,scale,light,wall.Top[x],wall.Bottom[x]); wall.Drawn[x] = 1
+			}
+			scale = Fixed(scale + wall.Step)
+		}
+	}
 	fn drawMaskedColumn(texture:WallTexture, column:int64, x:int64, mid:int64, scale:int64, light:int64, clipTop:int64, clipBottom:int64)
 	{
 		column = column & texture.WidthMask; patch:Patch; sourceColumn = column

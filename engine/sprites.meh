@@ -62,7 +62,7 @@ extend class Renderer
 	}
 	fn renderActorLists(view:Camera, actors:[]Actor, catalog:ActorCatalog, links:SectorLinks) error
 	{
-		e = self.Render(view); if e != nil { ret e }
+		e = self.renderWorld(view); if e != nil { ret e }
 		count:int64 = 0
 		if links != nil
 		{
@@ -87,6 +87,7 @@ extend class Renderer
 			if entry.Index < 0 { continue }; actor = actors[entry.Index]
 			e = self.drawProjectedActor(actor,catalog.States[actor.State],entry.Scale,entry.Side,entry.Sector); if e != nil { ret e }
 		}
+		self.drawMasked()
 		ret nil
 	}
 	fn actorProjection(actor:Actor) int64,int64
@@ -114,11 +115,13 @@ extend class Renderer
 		sector = self.level.Sectors[sectorIndex]
 		light = self.Projection.ScaleLight[clamp((sector.Light >> 4) + self.ExtraLight,0,15) * 48 + clamp(scale >> 12,0,47)]
 		if (state.Frame & 32768) != 0 { light = 0 }; light = self.colourLight(light)
+		self.clipSprite(actor,patch,columns,scale)
+		postView = self.spritePostView(mid,scale,self.centerY,light,(actor.Flags & 0x40000) != 0)
 		frac = columns.Start
 		for x = columns.First; x <= columns.Last; x += 1
 		{
 			px = frac >> 16; frac = Fixed(frac + columns.Step); if px < 0 or px >= patch.Width { continue }
-			self.drawSpriteColumn(patch,px,x,mid,scale,light,(actor.Flags & 0x40000) != 0)
+			postView.ClipTop = self.spriteClipTop[x]; postView.ClipBottom = self.spriteClipBottom[x]; self.drawSpriteColumnPosts(patch,px,x,postView)
 		}
 		ret nil
 	}

@@ -23,12 +23,13 @@ extend class Renderer
 		hyp = tables.PointDistance(view.X, view.Y, v1.X, v1.Y)
 		distance = FixedMul(hyp, tables.Sin(Angle90 - offsetAngle))
 		scale = self.Projection.WallScale(view.Angle, view.Angle + self.Projection.XToAngle[start], normal, distance)
-		step:int64 = 0
+		step:int64 = 0; last = scale
 		if stop > start
 		{
 			last = self.Projection.WallScale(view.Angle, view.Angle + self.Projection.XToAngle[stop], normal, distance)
 			step = (last - scale) / (stop - start)
 		}
+		drawseg = self.beginDrawSegment(index,start,stop,scale,last,sideIndex,other)
 		worldTop = Fixed(front.Ceiling - view.Z); worldBottom = Fixed(front.Floor - view.Z)
 		worldHigh:int64 = 0; worldLow:int64 = 0
 		mid:WallTexture; upper:WallTexture; lower:WallTexture
@@ -70,6 +71,7 @@ extend class Renderer
 			{
 				if self.maskedCount == len(self.masked) { append(self.masked,new MaskedWall(self.Frame.Width)) }
 				masked = self.masked[self.maskedCount]; self.maskedCount += 1
+				for x = start; x <= stop; x += 1 { masked.Drawn[x] = 0 }
 				masked.Texture = cached.Middle; masked.Start = start; masked.Stop = stop; masked.Scale = scale; masked.Step = step
 				masked.Mid = clamp(front.Ceiling, -2147483648, back.Ceiling) - view.Z
 				if (line.Flags & 16) != 0
@@ -156,6 +158,7 @@ extend class Renderer
 			}
 			scale = Fixed(scale + step); topFrac = Fixed(topFrac + topStep); bottomFrac = Fixed(bottomFrac + bottomStep)
 		}
+		drawseg.Masked = masked; self.saveDrawSegment(drawseg)
 		ret nil
 	}
 
@@ -184,13 +187,7 @@ extend class Renderer
 	{
 		for i = self.maskedCount - 1; i >= 0; i -= 1
 		{
-			wall = self.masked[i]; scale = wall.Scale
-			for x = wall.Start; x <= wall.Stop; x += 1
-			{
-				light = self.Projection.ScaleLight[wall.Light * 48 + clamp(scale >> 12, 0, 47)]
-				self.drawMaskedColumn(wall.Texture,wall.Columns[x],x,wall.Mid,scale,light,wall.Top[x],wall.Bottom[x])
-				scale = Fixed(scale + wall.Step)
-			}
+			wall = self.masked[i]; self.drawMaskedRange(wall,wall.Start,wall.Stop)
 		}
 	}
 }

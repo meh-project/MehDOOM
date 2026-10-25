@@ -101,6 +101,32 @@ fn testEqualScaleSpriteOverdraw(t:test.Tester)
 	t.expect(!binary.Equal(red,blue) and binary.Equal(red,r.Frame.Pixels),"reversing equal-scale projection order changes the visible sprite as in the original painter")
 }
 
+fn testMaskedWallSpriteOrder(t:test.Tester)
+{
+	base,catalog,first,second = layeringRenderer(t); if base == nil { ret }; _ = second
+	level,unused,e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }; _ = unused; level.Sectors[1] = level.Sectors[0]
+	for i = 2; i <= 3; i += 1 { side = level.Sides[i]; side.YOffset = 0; level.Sides[i] = side }
+	r,e = new engine.Renderer(level,base.resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; e = r.SetViewHeight(168); if e != nil { t.fail(e.str()); ret }
+	fence,e = base.resources.Texture("WALL"); if e != nil { t.fail(e.str()); ret }; fence.columnPatches = nil
+	for y = 0; y < fence.Height; y += 1 { for x = 0; x < fence.Width; x += 1 { fence.Mask[y * fence.Width + x] = 0; if x % 16 < 8 { fence.Mask[y * fence.Width + x] = 1 } } }
+	view = engine.PlayerStartCamera(level); view.Angle = 0
+	near = new engine.Actor; near.State = first; near.X = -64 * engine.FracUnit; near.Flags = 0x40000
+	far = new engine.Actor; far.State = first; far.X = 64 * engine.FracUnit
+	e = r.Render(view); if e != nil { t.fail(e.str()); ret }; world = binary.Clone(r.Frame.Pixels)
+	r.fuzz = 0; e = r.renderWorld(view); if e == nil { e = r.drawActor(far,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }; r.drawMasked()
+	e = r.drawActor(near,catalog.States[first]); if e != nil { t.fail(e.str()); ret }; expected = binary.Clone(r.Frame.Pixels); phase = r.fuzz
+	t.expect(r.maskedCount > 0 and !binary.Equal(world,expected),"the fixture includes a transparent fence between a farther sprite and a nearer spectre")
+	r.fuzz = 0; e = r.Render(view); if e == nil { e = r.drawActor(far,catalog.States[first]) }; if e == nil { e = r.drawActor(near,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }
+	t.expect(!binary.Equal(expected,r.Frame.Pixels),"drawing every masked wall before sprites changes the visible overlap and fuzz background")
+	for actors = [[near,far],[far,near]]
+	{
+		r.fuzz = 0; e = r.RenderActors(view,actors,catalog); if e != nil { t.fail(e.str()); ret }
+		t.expect(binary.Equal(expected,r.Frame.Pixels) and r.fuzz == phase,"transparent walls paint between farther sprites and nearer spectres, independent of actor input order")
+	}
+	e = r.RenderActors(view,new([]engine.Actor),catalog)
+	t.expect(e == nil and binary.Equal(world,r.Frame.Pixels),"a new frame resets consumed masked columns and cached sprite clips")
+}
+
 fn testLiveSectorSpriteOrder(t:test.Tester)
 {
 	r,catalog,first,second = layeringRenderer(t); if r == nil { ret }; r.level.Name = "E1M1"; s = new engine.Session(r.level,r.Projection.Tables); s.Catalog = catalog

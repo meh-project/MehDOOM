@@ -45,7 +45,7 @@ extend class Renderer
 		for column = columns.First; column <= columns.Last; column += 1
 		{
 			sx = frac >> 16; frac = Fixed(frac + columns.Step); if sx < 0 or sx >= patch.Width { continue }
-			self.drawSpriteColumnAtCentre(patch,sx,column,mid,FracUnit,self.ViewHeight / 2,light,shadow,false)
+			self.drawSpriteColumnAtCentre(patch,sx,column,mid,FracUnit,self.ViewHeight / 2,light,shadow)
 		}
 		ret nil
 	}

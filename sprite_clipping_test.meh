@@ -1,0 +1,99 @@
+@testinc engine
+@inc testsupport
+@inc os
+@inc strings
+@inc test
+
+fn clippingValues(row:string, tag:string, count:int64) []int64,error
+{
+	parts = strings.Split(row," "); if len(parts) < count + 1 or parts[0] != tag { ret nil,error("invalid clipping reference columns") }; values = new([]int64)
+	for i = 1; i <= count; i += 1 { value,ok = parseInt(parts[i]); if !ok { ret nil,error("invalid clipping reference value") }; append(values,value) }; ret values,nil
+}
+
+fn testSpriteClippingReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SPRITE_CLIPPING_REFERENCE"); if !ok { t.skip("run bash tools/check-sprite-clipping-reference.sh"); ret }
+	text,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(text),"\n"); if len(rows) != 18433 { t.fail("incomplete sprite clipping reference"); ret }
+	parts = strings.Split(rows[0]," "); if len(parts) != 2 or parts[0] != "P" { t.fail("invalid clipping reference patch"); ret }; data,e = testsupport.ReferenceHex(parts[1]); if e != nil { t.fail(e.str()); ret }; patch,e = engine.DecodePatch(data,"clipping reference patch"); if e != nil { t.fail(e.str()); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < len(resources.Colormap); i += 1 { resources.Colormap[i] = byte(((i % 256) * 3 + (i / 256) * 17) & 255) }
+	level.Vertices = new([]engine.Vertex); level.Segs = new([]engine.Seg)
+	for j = 0; j < 8; j += 1
+	{
+		vertex = new engine.Vertex; append(level.Vertices,vertex); append(level.Vertices,vertex); seg = new engine.Seg; seg.V1 = j * 2; seg.V2 = j * 2 + 1; append(level.Segs,seg)
+		append(r.drawSegments,new engine.DrawSegment(320))
+	}
+	r.drawSegmentCount = 8
+	texture = new engine.WallTexture; texture.Width = 1; texture.Height = 200; texture.columnPatches = [patch]; texture.patchColumns = [0]
+	for n = 0; n < 1024; n += 1
+	{
+		at = 1 + n * 18; values,e = clippingValues(rows[at],"C",12); if e != nil { t.fail(e.str()); ret }
+		e = r.SetViewHeight(values[1]); if e != nil { t.fail(e.str()); ret }; r.centerY = values[2]; r.fuzz = values[11]
+		columns = new engine.SpriteColumns; columns.Visible = true; columns.First = values[3]; columns.Last = values[4]
+		actor = new engine.Actor; actor.X = values[6]; actor.Y = values[7]; actor.Z = values[8]
+		for y = 0; y < 200; y += 1 { for x = 0; x < 320; x += 1 { r.Frame.Pixels[y * 320 + x] = byte((y * 13 + x * 7 + n) & 255) } }
+		for j = 0; j < 8; j += 1
+		{
+			row = rows[at + 1 + j]; fields,e = clippingValues(row,"D",14); if e != nil { t.fail(e.str()); ret }; parts = strings.Split(row," "); if len(parts) != 17 { t.fail("invalid saved clip arrays"); ret }
+			top,e = testsupport.ReferenceHex(parts[15]); if e != nil { t.fail(e.str()); ret }; bottom,e = testsupport.ReferenceHex(parts[16]); if e != nil or len(top) != fields[1] - fields[0] + 1 or len(bottom) != len(top) { t.fail("invalid saved clip bounds"); ret }
+			entry = r.drawSegments[j]; entry.Segment = j; entry.Start = fields[0]; entry.Stop = fields[1]; entry.ScaleFirst = fields[2]; entry.ScaleLast = fields[3]; entry.Silhouette = fields[4]; entry.BottomHeight = fields[5]; entry.TopHeight = fields[6]; entry.Masked = nil
+			a = new engine.Vertex; a.X = fields[7]; a.Y = fields[8]; b = new engine.Vertex; b.X = fields[9]; b.Y = fields[10]; level.Vertices[j * 2] = a; level.Vertices[j * 2 + 1] = b
+			if fields[11] != 0
+			{
+				wall = new engine.MaskedWall(320); wall.Texture = texture; wall.Start = entry.Start; wall.Stop = entry.Stop; wall.Scale = entry.ScaleFirst; wall.Step = (entry.ScaleLast - entry.ScaleFirst) / (entry.Stop - entry.Start); wall.Mid = fields[12]
+				// Map every scale slot to this draw segment's distinct colour map.
+				wall.Light = j; for slot = 0; slot < 48; slot += 1 { r.Projection.ScaleLight[j * 48 + slot] = j }; entry.Masked = wall
+			}
+			for x = entry.Start; x <= entry.Stop; x += 1
+			{
+				topValue = int(top[x - entry.Start]); if topValue == 255 { topValue = -1 }; bottomValue = int(bottom[x - entry.Start]); entry.Top[x] = topValue; entry.Bottom[x] = bottomValue
+				if entry.Masked != nil { entry.Masked.Top[x] = topValue; entry.Masked.Bottom[x] = bottomValue }
+			}
+		}
+		r.clipSprite(actor,patch,columns,values[5])
+		parts = strings.Split(rows[at + 9]," "); if len(parts) != 5 or parts[0] != "R" { t.fail("invalid clipping result"); ret }
+		phase,ok = parseInt(parts[1]); if !ok { t.fail("invalid clipping fuzz phase"); ret }
+		top,e = testsupport.ReferenceHex(parts[2]); if e != nil { t.fail(e.str()); ret }; bottom,e = testsupport.ReferenceHex(parts[3]); if e != nil { t.fail(e.str()); ret }; expected,e = testsupport.ReferenceHex(parts[4]); if e != nil or len(top) != 32 or len(bottom) != 32 or len(expected) != 6400 { t.fail("invalid clipping result bytes"); ret }
+		postView = new engine.SpritePostView; postView.Centre = r.centerY; postView.Mid = values[9]; postView.Scale = values[5]; postView.Step = engine.FixedDiv(engine.FracUnit,values[5]); postView.Top = engine.Fixed(r.centerY * engine.FracUnit - engine.FixedMul(postView.Mid,postView.Scale)); postView.Light = 12; postView.Shadow = values[10] != 0
+		for x = columns.First; x <= columns.Last; x += 1
+		{
+			topValue = int(top[x - columns.First]); if topValue == 255 { topValue = -1 }
+			if r.spriteClipTop[x] != topValue or r.spriteClipBottom[x] != int(bottom[x - columns.First]) { t.fail(format("C sprite clipping sample {} column {}: clip bounds differ",n,x)); ret }
+			postView.ClipTop = r.spriteClipTop[x]; postView.ClipBottom = r.spriteClipBottom[x]; r.drawSpriteColumnPosts(patch,0,x,postView)
+		}
+		for y = 0; y < 200; y += 1 { for x = columns.First; x <= columns.Last; x += 1 { if r.Frame.Pixels[y * 320 + x] != expected[y * 32 + x - columns.First] { t.fail(format("C sprite clipping sample {} pixel {},{} differs",n,x,y)); ret } } }
+		if r.fuzz != phase { t.fail("C sprite clipping fuzz phase differs in sample " + n.str()); ret }
+		for j = 0; j < 8; j += 1
+		{
+			parts = strings.Split(rows[at + 10 + j]," "); entry = r.drawSegments[j]
+			if len(parts) != 2 or parts[0] != "W" or len(parts[1]) != entry.Stop - entry.Start + 1 { t.fail("invalid masked wall draw coverage"); ret }
+			for x = entry.Start; x <= entry.Stop; x += 1 { drawn = entry.Masked != nil and entry.Masked.Drawn[x] != 0; if drawn != (parts[1][x - entry.Start] == 49) { t.fail(format("C masked wall coverage differs in sample {} segment {} column {}",n,j,x)); ret } }
+		}
+	}
+	t.expect(true,"1024 original sprite clips match saved silhouettes, crossing segments, masked-wall ordering, every visible pixel and fuzz phase")
+}
+
+fn testWallSilhouetteCapture(t:test.Tester)
+{
+	level,resources,e = testsupport.PortalRoom(false); if e != nil { t.fail(e.str()); ret }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret }; r.view.Z = 41 * engine.FracUnit; r.ViewHeight = 168
+	// Front floor/ceiling, back floor/ceiling, expected silhouette and heights,
+	// forced top/bottom clip flags. Extreme heights are in fixed-point already.
+	for row = [[0,128,0,128,0,0,0,0,0], [32,128,0,128,1,32,0,0,0], [0,128,64,128,1,2147483647,0,0,0], [0,96,0,128,2,0,96,0,0], [0,128,0,32,2,0,-2147483648,0,0], [32,128,0,32,3,2147483647,-2147483648,0,1], [0,96,96,128,3,2147483647,-2147483648,1,0], [0,128,0,0,3,2147483647,-2147483648,0,1]]
+	{
+		front = level.Sectors[0]; front.Floor = row[0] * engine.FracUnit; front.Ceiling = row[1] * engine.FracUnit; level.Sectors[0] = front
+		back = level.Sectors[1]; back.Floor = row[2] * engine.FracUnit; back.Ceiling = row[3] * engine.FracUnit; level.Sectors[1] = back
+		r.drawSegmentCount = 0; entry = r.beginDrawSegment(3,100,110,engine.FracUnit,engine.FracUnit + 7,3,2)
+		bottomHeight = row[5]; if bottomHeight != 2147483647 { bottomHeight *= engine.FracUnit }; topHeight = row[6]; if topHeight != -2147483648 { topHeight *= engine.FracUnit }
+		t.expect(entry.Silhouette == row[4] and entry.BottomHeight == bottomHeight and entry.TopHeight == topHeight and entry.TopSolid == (row[7] != 0) and entry.BottomSolid == (row[8] != 0),"capture original height-dependent wall silhouette")
+		for x = 100; x <= 110; x += 1 { r.ceilingClip[x] = 12; r.floorClip[x] = 140 }; r.saveDrawSegment(entry)
+		top:int64 = 12; bottom:int64 = 140; if entry.TopSolid { top = 168 }; if entry.BottomSolid { bottom = -1 }
+		t.expect(entry.Top[100] == top and entry.Bottom[110] == bottom and entry.ScaleFirst == engine.FracUnit and entry.ScaleLast == engine.FracUnit + 7,"save final column clips and unrounded endpoint scales")
+		if entry.Silhouette == 0
+		{
+			entry.Masked = new engine.MaskedWall(320); r.saveDrawSegment(entry)
+			t.expect(entry.Silhouette == 3 and entry.TopHeight == -2147483648 and entry.BottomHeight == 2147483647 and entry.Masked.Top[100] == 12 and entry.Masked.Bottom[110] == 140,"masked open portals force both silhouette tests and retain their saved opening")
+		}
+	}
+	r.drawSegmentCount = 0; entry = r.beginDrawSegment(0,100,110,engine.FracUnit,engine.FracUnit,0,-1); r.saveDrawSegment(entry)
+	t.expect(entry.Silhouette == 3 and entry.Top[100] == 168 and entry.Bottom[110] == -1,"one-sided walls completely clip sprites behind them")
+}

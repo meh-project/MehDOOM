@@ -1,4 +1,4 @@
-@inc engine
+@testinc engine
 @inc testsupport
 @inc binary
 @inc os
@@ -121,6 +121,8 @@ fn testPortalRender(t:test.Tester)
 	t.expect(renderer.VisitedSubsectors == 1, "closed portal occludes the rear BSP leaf")
 	level, resources, e = testsupport.PortalRoom(true); if e != nil { t.fail(e.str()); ret }
 	texture, e = resources.Texture("WALL"); if e != nil { t.fail(e.str()); ret }
+	// This fixture edits the composite mask, rather than encoded patch posts.
+	texture.columnPatches = nil
 	for y = 0; y < 128; y += 1
 	{
 		for x = 0; x < 128; x += 1

@@ -543,11 +543,17 @@ It reports simulation rate, presentation rate, effect starts and maximum event
 processing time, and requires simulation
 to keep pace with 35 Hz. This checks the selected map and scripted route;
 it does not establish complete campaign or widescreen performance.
+The same test file includes an opt-in native quit check. It opens the quit
+dialog, confirms it, sends the farewell through live audio, waits through normal
+display-link events and requests native shutdown. Both supplied IWADs completed
+in 1.508 seconds, with one farewell start, 208 frame events, no gameplay ticks
+and no retained pointer capture on the current Mac.
 
 ```sh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 mehc test native_runtime_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 MEHDOOM_NATIVE_SECONDS=120 mehc test native_runtime_test.meh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh --run testNativeQuit
 ```
 
 Initial ten-second results on the current Mac with `mehc` 0.74.0 (25 October

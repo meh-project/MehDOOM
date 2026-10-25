@@ -77,3 +77,48 @@ fn testNativeRuntimeRate(t:test.Tester)
 	t.expect(result.Seconds >= seconds and gap >= -3.0 and gap <= 2.0,"native display-link timing sustains 35 simulation ticks per second over the requested measured interval")
 	t.expect(result.Frames > 0 and result.Effects > 0,"the measured run includes actual Metal presentation, palette conversion, sound effects and music")
 }
+
+fn profileNativeQuit(resources:engine.Resources, game:engine.Game) NativeRuntimeResult,error
+{
+	name = "E1M1"; if game.Commercial { name = "MAP01" }; level,e = resources.LoadLevel(name); if e != nil { ret nil,e }
+	preview,e = new app.Preview(level,resources,game); if e != nil { ret nil,e }; preview.Settings.SoundVolume = 1; preview.Settings.MusicVolume = 1; preview.Menu.Screen = app.MenuQuit
+	changed,e = preview.redraw(); if e != nil { ret nil,e }; _ = changed
+	application,e = new Application("MehDOOM native quit check",960,720,true); if e != nil { ret nil,e }
+	output,e = new audio.Output(resources,false); if e != nil { closeNativeRuntime(application,nil,nil); ret nil,e }
+	canvas,e = application.Canvas(); texture:Texture
+	if e == nil { texture,e = canvas.UploadPixels(320,200,preview.Frame.RGBA) }; if e == nil { e = preview.Draw(canvas,texture) }; if e == nil { e = application.StartFrames() }
+	if e != nil { closeNativeRuntime(application,output,texture); ret nil,e }
+	result = new NativeRuntimeResult; warmup = MonotonicTime(); start:float64; confirming = false
+	for
+	{
+		event,e = application.NextFor(0.25); if e != nil { break }; now = MonotonicTime()
+		if event.Kind == WindowClosed { e = error("native quit check was closed before its deadline"); break }
+		if now - warmup > 6.0 { e = error("native quit check exceeded its deadline; an active desktop with display-link frames is required"); break }
+		if event.Kind != Frame { continue }
+		changed,e = preview.Handle(event); if e != nil { break }
+		if !confirming and now - warmup >= 0.25
+		{
+			key = new Event; key.Kind = KeyDown; key.Code = 16; changed,e = preview.Handle(key); if e != nil { break }; confirming = true; start = MonotonicTime()
+		}
+		sounds = preview.TakeAudioEvents(); if confirming { for sound = sounds { if !sound.Stop { result.Effects += 1 } }; result.Frames += 1 }
+		if preview.AudioReset { output.Stop(); preview.AudioReset = false }
+		e = output.Music(preview.MusicTrack(),1,preview.AudioActive()); if e == nil { e = output.Play(sounds,preview.Listener(),1) }; if e == nil { e = output.Update(preview.AudioActors(),preview.Listener(),1) }
+		if e == nil and changed { e = preview.Draw(canvas,texture) }; if e != nil { break }
+		quit = preview.QuitRequested; platformChanged,platformError = preview.SyncPlatform(application); _ = platformChanged; if platformError != nil { e = platformError; break }
+		if quit
+		{
+			result.Seconds = MonotonicTime() - start; result.Ticks = preview.session.Time
+			if application.MouseCaptured() { e = error("native quit retained mouse capture") }; break
+		}
+	}
+	closeNativeRuntime(application,output,texture); if e != nil { ret nil,e }; ret result,nil
+}
+
+fn testNativeQuit(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_NATIVE_IWAD"); if !ok { t.skip("set MEHDOOM_NATIVE_IWAD for native farewell and shutdown checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	result,e = profileNativeQuit(resources,game); if e != nil { t.fail(e.str()); ret }
+	println("native quit {}: {:.3f} s, {} frame events, {} farewell starts, {} gameplay ticks; Metal, live audio at 10% volume and native shutdown",game.Title,result.Seconds,result.Frames,result.Effects,result.Ticks)
+	t.expect(result.Seconds >= 1.45 and result.Seconds <= 2.5 and result.Frames > 1 and result.Effects == 1 and result.Ticks == 0,"native quit plays one farewell, waits for normal frame events and closes without advancing gameplay")
+}

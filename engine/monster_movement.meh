@@ -7,7 +7,11 @@ extend class Session
 {
 	fn tryActorMove(actor:Actor, x:int64, y:int64) MoveCheck
 	{
-		check = self.ordinaryActorPosition(actor,x,y,true)
+		// Pain-elemental souls can run A_Chase while still charging. All their
+		// movement must resolve charge impacts, including these walking steps.
+		check:MoveCheck
+		if (actor.Flags & 0x1000000) != 0 { check = self.checkMissileMove(actor,x,y) }
+		else { check = self.ordinaryActorPosition(actor,x,y,true) }
 		if !check.Fits { ret check }
 		if (actor.Flags & (0x400 | 0x4000)) == 0 and check.Floor - check.Dropoff > 24 * FracUnit { check.Fits = false; ret check }
 		oldx = actor.X; oldy = actor.Y; actor.X = x; actor.Y = y; actor.Floor = check.Floor; actor.Ceiling = check.Ceiling

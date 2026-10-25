@@ -90,6 +90,20 @@ fn testNightmareSpawnReference(t:test.Tester)
 	t.expect(respawned > 0 and blocked > 0 and lowCeilings > 0 and ghosts > 0,"reference cases exercise accepted/occupied respawns, low ceilings and restoration of crushed bodies")
 }
 
+fn testChargingSoulWalkContact(t:test.Tester)
+{
+	level = spawnRoom(t); if level == nil { ret }; s = new engine.Session(level,new engine.Tables)
+	s.Player.X = 160 * engine.FracUnit; s.Player.Y = 96 * engine.FracUnit
+	skullType = s.Catalog.TypeNames["MT_SKULL"]
+	skull = s.spawnActor(skullType,-64 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit)
+	victim = s.spawnActor(skullType,-26 * engine.FracUnit,32 * engine.FracUnit,32 * engine.FracUnit)
+	skull.Target = victim.ID; s.chargeSkull(skull); skull.MoveDirection = 0
+	// Spawned souls can reach A_Chase before their charge has finished.
+	_ = s.walkActor(skull)
+	t.expect(victim.Health < 100,"a charging soul's walking action applies impact damage on contact")
+	t.expect((skull.Flags & 0x1000000) == 0 and skull.MomX == 0 and skull.MomY == 0 and skull.MomZ == 0,"the impact ends the soul's charge")
+}
+
 fn testPainDeathBurstSaveContinuation(t:test.Tester)
 {
 	level = spawnRoom(t); if level == nil { ret }; s = new engine.Session(level,new engine.Tables); s.Commercial = true; s.Gear.Invulnerable = 10000; s.Gear.Invisible = 1000

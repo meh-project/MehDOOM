@@ -276,6 +276,21 @@ E3M4 progression failure. No engine change was made to reproduce that side
 effect; exact historical demo synchronisation remains deferred. Temporary
 diagnostics and the external-trace experiment were removed.
 
+DOOM II route checks identified a separate charge collision bug in MAP09.
+Pain-elemental souls retain their spawn animation during flight, so they can
+enter a walking action while still charging. That path used ordinary blocking
+checks and omitted impact damage. Walking steps now resolve charge contacts.
+A focused two-soul fixture failed both damage and charge-stop assertions before
+the fix and passes afterwards; the existing death-burst save continuation also
+passes. Optional C spawn-reference checks require their separate fixtures and
+were not run in this invocation.
+
+In the MAP09 recording, the impact victim's health and momentum now match C at
+the first divergence. The recording still diverges: nested state actions in C
+overwrite the outer movement's shared collision results, affecting the attacking
+soul's later movement and random draws. Those shared scratch-variable effects
+are not reproduced. This recording is not evidence of completed MAP09 play.
+
 ## Engine and application observations
 
 ### Resources and rendering

@@ -34,7 +34,14 @@ extend class Preview
 		else
 		{
 			path,pathError = self.Store.path(self.Menu.Slot)
-			if pathError == nil and !os.Exists(path)
+			missing = false
+			if pathError == nil
+			{
+				// Meh currently exposes Unix errno through its public error text.
+				// ENOENT (2) is empty; access and other failures must reach Load.
+				_,statError = os.Stat(path); missing = statError != nil and statError.str() == "errno 2"
+			}
+			if missing
 			{
 				self.Menu.Slots = self.Store.Labels(); self.Menu.Status = "EMPTY SLOT"; ret self.redraw()
 			}

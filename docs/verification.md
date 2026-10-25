@@ -49,10 +49,11 @@ These checks drive the application state directly and render in memory. They
 prove the listed presentation flows, rather than map navigation, native audio
 output or complete campaign playthroughs. No new test harness was added.
 
-The current Ultimate DOOM save-menu integration check also passes all seventeen
+The current Ultimate DOOM save-menu integration check also passes all eighteen
 assertions: inventory and automap restoration, loading from the title, gameplay
-flag retention, empty-slot feedback, direct startup loading, saved pitch respecting
-free look, failed-write preservation and recovery from a malformed save.
+flag retention, empty-slot and access-error feedback, direct startup loading,
+saved pitch respecting free look, failed-write preservation and recovery from a
+malformed save.
 It uses temporary slots and leaves Application Support saves untouched.
 
 ## Engine and application observations

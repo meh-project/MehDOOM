@@ -34,8 +34,14 @@ extend class Session
 		// G_InitNew rebirths the player with both buttons latched. P_PlayerThink
 		// releases use on an empty command; the weapon-ready action releases fire.
 		if previous == nil { self.Player.UseDown = true; self.attackHeld = true }
-		play:int64 = 0; misc:int64 = 0; if previous != nil { play,misc = previous.random.State(); self.NoMonsters = previous.NoMonsters }
-		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5); _ = self.random.Restore(play,misc); self.spawnThings(); self.initSpecials()
+		play:int64 = 0; misc:int64 = 0
+		if previous != nil { play,misc = previous.random.State(); self.SetGameplayFlags(previous.NoMonsters,previous.FastMonsters,previous.RespawnMonsters) }
+		self.Skill = skill; self.Commercial = commercial; self.Catalog.SetFast(skill == 5 or self.FastMonsters); _ = self.random.Restore(play,misc); self.spawnThings(); self.initSpecials()
+	}
+	// SetGameplayFlags applies launch preferences without replacing saved actors.
+	fn SetGameplayFlags(noMonsters:bool, fast:bool, respawn:bool)
+	{
+		self.NoMonsters = noMonsters; self.FastMonsters = fast; self.RespawnMonsters = respawn; self.Catalog.SetFast(self.Skill == 5 or fast)
 	}
 	fn spawnIndices() []int64
 	{
@@ -107,7 +113,7 @@ extend class Session
 			actor.Tics -= 1
 			if actor.Tics == 0 { self.setActorState(actor,self.Catalog.States[actor.State].Next); dirty = true }
 		}
-		else if actor.Tics == -1 and self.Skill == 5 and (actor.Flags & 0x400000) != 0
+		else if actor.Tics == -1 and (self.Skill == 5 or self.RespawnMonsters) and (actor.Flags & 0x400000) != 0
 		{
 			actor.MoveCount += 1
 			if actor.MoveCount >= 12 * 35 and (self.Time & 31) == 0 and self.random.Play() <= 4 { dirty = self.nightmareRespawn(actor) or dirty }

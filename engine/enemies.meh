@@ -52,9 +52,9 @@ extend class Session
 			if self.lookForPlayer(actor,true) { actor.Alert = true; ret }
 			actor.Alert = false; self.setActorState(actor,kind.Spawn); ret
 		}
-		if (actor.Flags & 128) != 0 { actor.Flags = actor.Flags & ~128; if self.Skill != 5 { self.newChaseDirection(actor) }; ret }
+		if (actor.Flags & 128) != 0 { actor.Flags = actor.Flags & ~128; if self.Skill != 5 and !self.FastMonsters { self.newChaseDirection(actor) }; ret }
 		if kind.Melee != 0 and self.meleeRange(actor) { self.actorSound(actor,kind.AttackSound); self.setActorState(actor,kind.Melee); ret }
-		if kind.Missile != 0 and (self.Skill == 5 or actor.MoveCount == 0) and self.missileRange(actor)
+		if kind.Missile != 0 and (self.Skill == 5 or self.FastMonsters or actor.MoveCount == 0) and self.missileRange(actor)
 		{
 			self.setActorState(actor,kind.Missile); actor.Flags = actor.Flags | 128; ret
 		}

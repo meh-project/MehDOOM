@@ -3,22 +3,22 @@
 
 fn testOptions(t:test.Tester)
 {
-	for args = [new([]string), ["-iwad"], ["-iwad", "x", "-skill", "0"], ["-iwad", "x", "-skill", "6"], ["-iwad", "x", "-skill", "0xff"], ["-iwad", "x", "-warp", "-1"], ["-iwad", "x", "-sound"], ["-iwad", "x", "--check", "--check"]]
+	for args = [new([]string), ["--iwad"], ["--iwad", "x", "--skill", "0"], ["--iwad", "x", "--skill", "6"], ["--iwad", "x", "--skill", "0xff"], ["--iwad", "x", "--warp", "-1"], ["--iwad", "x", "--sound"], ["--iwad="], ["--iwad","x","--nomonsters=false"]]
 	{
 		options, e = engine.ParseOptions(args); t.expect(e != nil, "reject unsupported or incomplete arguments")
 	}
 	options, e = engine.ParseOptions(["--help"]); t.expect(e == nil and options.Help, "help needs no WAD")
-	options, e = engine.ParseOptions(["-iwad", "path with spaces/DOOM.WAD", "-skill", "5", "-warp", "4", "9", "--check"])
+	options, e = engine.ParseOptions(["--iwad", "path with spaces/DOOM.WAD", "--skill", "5", "--warp", "4", "9", "--check"])
 	t.expect(e == nil and options.IWAD == "path with spaces/DOOM.WAD" and options.Skill == 5 and options.Check, "supported options retain values")
 	game = new engine.Game; game.Episodes = 4
 	name, e = engine.StartMap(options, game); t.expect(e == nil and name == "E4M9", "Ultimate DOOM warp")
 	game.Episodes = 3; name, e = engine.StartMap(options, game); t.expect(e != nil, "unavailable episode")
 	game.Commercial = true; name, e = engine.StartMap(options, game); t.expect(e != nil, "DOOM II rejects episode and map")
-	options, e = engine.ParseOptions(["-iwad", "doom2.wad", "-warp", "1"])
+	options, e = engine.ParseOptions(["--iwad", "doom2.wad", "--warp", "1"])
 	name, e = engine.StartMap(options, game); t.expect(e == nil and name == "MAP01", "zero-padded DOOM II warp")
 	options.Warp = [32]; name, e = engine.StartMap(options, game); t.expect(e == nil and name == "MAP32", "DOOM II secret map")
 	options.Warp = [33]; name, e = engine.StartMap(options, game); t.expect(e != nil, "classic campaign bounds")
-	options,e = engine.ParseOptions(["-nomonsters","-iwad","doom2.wad","-warp","1"])
+	options,e = engine.ParseOptions(["--nomonsters","--iwad","doom2.wad","--warp","1"])
 	t.expect(e == nil and options.NoMonsters and options.Warp[0] == 1,"no-monsters switch takes no value and combines with map selection")
-	options,e = engine.ParseOptions(["-iwad","doom2.wad","-nomonsters","-nomonsters"]); t.expect(e != nil,"reject repeated no-monsters switch")
+	options,e = engine.ParseOptions(["-i","doom2.wad","-s4","--warp=1","--fast","--respawn"]); t.expect(e == nil and options.IWAD == "doom2.wad" and options.Skill == 4 and options.FastMonsters and options.RespawnMonsters,"Meh args accepts short options, attached values and long gameplay flags")
 }

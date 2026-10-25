@@ -1,5 +1,6 @@
 @inc inspector
 @inc window
+@inc args
 @link darwin framework AppKit
 @impl objc windowOpen "window/window.m"
 @impl objc doomAudioOpen "audio/audio.m"
@@ -7,12 +8,10 @@
 
 fn main()
 {
-	path = ""
-	if len(argv) > 0
-	{
-		if len(argv) == 1 and (argv[0] == "--help" or argv[0] == "-h") { println("Usage: wadinspect [-iwad FILE]"); ret }
-		if len(argv) != 2 or argv[0] != "-iwad" { eprintln("Usage: wadinspect [-iwad FILE]"); exit(2) }; path = argv[1]
-	}
+	parser = new args.ArgParser("wadinspect","Browse WAD resources with graphical previews")
+	parser.addStr("i","iwad","Open this WAD; omit to choose a file in the browser","")
+	argumentError = parser.parse(argv); if argumentError != nil { eprintln("wadinspect: " + argumentError.str()); exit(2) }
+	if parser.wantHelp() { println(parser.help()); ret }; path = parser.getStr("iwad")
 	application,e = new window.Application("WAD Inspector",1100,760,true); if e != nil { eprintln(e.str()); exit(1) }; inspector.SetMinimum()
 	canvas,e = application.Canvas(); if e != nil { eprintln(e.str()); application.Close(); exit(1) }
 	browser,e = new inspector.Browser(canvas); if e != nil { eprintln(e.str()); application.Close(); exit(1) }

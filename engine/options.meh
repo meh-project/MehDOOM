@@ -1,4 +1,5 @@
 @mod engine
+@inc args
 
 // Options holds the deliberately small supported single-player command line.
 struct Options
@@ -8,46 +9,46 @@ struct Options
 	Warp:[]int64
 	Check:bool
 	Help:bool
-	NoMonsters:bool
+	NoMonsters:bool; FastMonsters:bool; RespawnMonsters:bool
 }
 
-// ParseOptions rejects unsupported or ambiguous command-line arguments.
-fn ParseOptions(args:[]string) Options, error
+// OptionsParser declares the command line and generates matching help.
+fn OptionsParser() args.ArgParser
+{
+	parser = new args.ArgParser("mehdoom", "Play DOOM and DOOM II in Meh")
+	parser.addStr("i","iwad","Path to a DOOM or DOOM II IWAD",""); parser.required("iwad")
+	parser.addInt("s","skill","Skill level, 1..5",3)
+	parser.addStr("w","warp","Start at EPISODE MAP (DOOM) or MAP (DOOM II)","")
+	parser.addPos("[MAP]","Second warp number for DOOM; omit for DOOM II",false)
+	parser.addFlag("","nomonsters","Omit map-spawned monsters")
+	parser.addFlag("","fast","Use fast monster attacks and fireballs")
+	parser.addFlag("","respawn","Allow dead monsters to respawn")
+	parser.addFlag("","check","Validate the selected map without opening a window")
+	ret parser
+}
+
+// ParseOptions delegates option syntax to Meh's args and validates game values.
+fn ParseOptions(commandLine:[]string) Options, error
 {
 	out = new Options; out.Skill = 3; out.Warp = new([]int64)
-	seen = new(map[string]bool)
-	for i = 0; i < len(args); i += 1
+	parser = OptionsParser(); e = parser.parse(commandLine); if e != nil { ret out,e }
+	out.Help = parser.wantHelp(); if out.Help { ret out,nil }
+	out.IWAD = parser.getStr("iwad")
+	if out.IWAD == "" or out.IWAD[0] == 45 { ret out,error("--iwad requires a file path") }
+	skill,e = parser.getInt("skill"); if e != nil { ret out,e }
+	if skill < 1 or skill > 5 { ret out,error("--skill must be between 1 and 5") }; out.Skill = skill
+	out.Check = parser.getBool("check"); out.NoMonsters = parser.getBool("nomonsters")
+	out.FastMonsters = parser.getBool("fast"); out.RespawnMonsters = parser.getBool("respawn")
+	if parser.wasSet("warp")
 	{
-		arg = args[i]
-		if arg == "-h" or arg == "--help" { out.Help = true; continue }
-		if arg != "-iwad" and arg != "-skill" and arg != "-warp" and arg != "--check" and arg != "-nomonsters"
-		{ ret out, error("unsupported option: " + arg) }
-		if seen[arg] { ret out, error("repeated option: " + arg) }; seen[arg] = true
-		if arg == "--check" { out.Check = true; continue }
-		if arg == "-nomonsters" { out.NoMonsters = true; continue }
-		if i + 1 >= len(args) { ret out, error("missing value for " + arg) }
-		i += 1
-		if arg == "-iwad"
-		{
-			if args[i] == "" or args[i][0] == 45 { ret out, error("-iwad requires a file path") }
-			out.IWAD = args[i]; continue
-		}
-		value, ok = decimalOption(args[i])
-		if !ok { ret out, error(arg + " requires a positive decimal number") }
-		if arg == "-skill"
-		{
-			if value > 5 { ret out, error("-skill must be between 1 and 5") }
-			out.Skill = value; continue
-		}
-		append(out.Warp, value)
-		if i + 1 < len(args)
-		{
-			second, ok = decimalOption(args[i + 1])
-			if ok { append(out.Warp, second); i += 1 }
-		}
+		value,ok = decimalOption(parser.getStr("warp")); if !ok { ret out,error("--warp requires positive decimal map numbers") }; append(out.Warp,value)
 	}
-	if out.IWAD == "" and !out.Help { ret out, error("specify -iwad /path/to/DOOM.WAD or DOOM2.WAD") }
-	ret out, nil
+	second = parser.getPosStr("[MAP]")
+	if second != ""
+	{
+		value,ok = decimalOption(second); if !ok or len(out.Warp) == 0 { ret out,error("a second map number requires --warp EPISODE MAP") }; append(out.Warp,value)
+	}
+	ret out,nil
 }
 
 fn decimalOption(text:string) int64, bool
@@ -68,13 +69,13 @@ fn StartMap(options:Options, game:Game) string, error
 	if game.Commercial
 	{
 		if len(options.Warp) == 0 { ret "MAP01", nil }
-		if len(options.Warp) != 1 or options.Warp[0] > 32 { ret "", error("DOOM II -warp requires one map number from 1 to 32") }
+		if len(options.Warp) != 1 or options.Warp[0] > 32 { ret "", error("DOOM II --warp requires one map number from 1 to 32") }
 		mapNumber = options.Warp[0]
 		if mapNumber < 10 { ret "MAP0" + mapNumber.str(), nil }
 		ret "MAP" + mapNumber.str(), nil
 	}
 	if len(options.Warp) == 0 { ret "E1M1", nil }
 	if len(options.Warp) != 2 or options.Warp[0] > game.Episodes or options.Warp[1] > 9
-	{ ret "", error(format("DOOM -warp requires an episode (1–{}) and map (1–9)", game.Episodes)) }
+	{ ret "", error(format("DOOM --warp requires an episode (1–{}) and map (1–9)", game.Episodes)) }
 	ret format("E{}M{}", options.Warp[0], options.Warp[1]), nil
 }

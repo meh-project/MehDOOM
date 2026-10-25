@@ -28,6 +28,7 @@ class Session
 	Skill:int64
 	Commercial:bool
 	NoMonsters:bool // Launch preference, as in the original; not saved world state.
+	FastMonsters:bool; RespawnMonsters:bool
 	totalKills:int64; totalItems:int64; totalSecrets:int64
 	WeaponState:int64; WeaponTics:int64; WeaponX:int64; WeaponY:int64
 	FlashState:int64; FlashTics:int64

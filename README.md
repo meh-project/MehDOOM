@@ -450,7 +450,7 @@ Requires Apple Silicon, macOS 26, a Metal 4 GPU and SDK, and Meh v0.74.0.
 
 ```sh
 mehc build
-./mehdoom -iwad "/path/to/DOOM.WAD" --check
+./mehdoom --iwad "/path/to/DOOM.WAD" --check
 ```
 
 `--check` validates the selected map and its textures headlessly. Without it,
@@ -459,10 +459,17 @@ using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
 to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
 Select New Game, choose an episode (DOOM) and a skill level to start a campaign.
 Nightmare asks for confirmation. Cancelling these choices keeps the current game.
-An explicit `-warp` launches the requested map directly, using `-skill` when supplied.
-Add `-nomonsters` to explore without map-spawned monsters, including lost souls.
+An explicit `--warp` launches the requested map directly, using `--skill` when supplied.
+Both tools use Meh’s `args` and accept `--iwad` or `-i`. MehDOOM also accepts
+`--skill`/`-s` and `--warp`/`-w`. Run either executable with `--help` for its
+generated option list.
+Add `--nomonsters` to explore without map-spawned monsters, including lost souls.
 Items, keys, barrels and decorations remain. The launch preference applies to new
 games, level changes and restarts; loading a save retains the actors it contains.
+`--fast` speeds up monster attacks and the original three fireballs without
+changing the skill level. `--respawn` enables the original corpse respawn rules
+on any skill. These launch flags remain in force across restarts, level changes
+and save loads; they are independent of Nightmare’s other rules.
 Use WASD to walk
 and strafe, the mouse to look around, Left/Right to turn, Shift to run, and E to
 use doors and door switches. Up/Down also walk forwards/backwards. Vertical
@@ -614,8 +621,8 @@ from saved thinker order at the restored coordinates.
 Marks use the IWAD's original `AMMNUM0`–`AMMNUM9` patches. Placement, patch
 offsets and the original 5×6 edge bounds match 1,024 C drawing scenes at classic
 and widescreen widths, also checked with both supplied games' digit artwork.
-Options include `-skill 1..5`, `-warp EPISODE MAP`
-for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
+Options include `--skill 1..5`, `--warp EPISODE MAP`
+for DOOM and `--warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
 
 ## WAD Inspector
@@ -624,7 +631,7 @@ No game data is distributed. Keep Steam IWADs outside this repository.
 
 ```sh
 ./wadinspect
-./wadinspect -iwad "/path/to/DOOM.WAD"
+./wadinspect --iwad "/path/to/DOOM.WAD"
 ```
 
 Use Open or paste a path and press Return. Search the directory by lump name;

@@ -39,6 +39,19 @@ fn testNightmareSpeed(t:test.Tester)
 	s.ConfigureGame(3,false); t.expect(s.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 2 and s.Catalog.Types[s.Catalog.TypeNames["MT_BRUISERSHOT"]].Speed == 15 * engine.FracUnit and s.Actors[0].Reaction == 8,"leaving Nightmare restores ordinary timings and reaction delay")
 }
 
+fn testLaunchMonsterFlags(t:test.Tester)
+{
+	s = nightmareRoom(t); if s == nil { ret }; s.SetGameplayFlags(false,true,false); s.ConfigureGame(3,false)
+	t.expect(s.Skill == 3 and s.Actors[0].Reaction == 8 and s.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 1 and s.Catalog.Types[s.Catalog.TypeNames["MT_TROOPSHOT"]].Speed == 20 * engine.FracUnit,"fast monsters use accelerated timings and fireballs without Nightmare's zero reaction delay")
+	_ = s.Gear.GiveAmmo(0,10,s.Skill); t.expect(s.Gear.Ammo[0] == 60,"fast mode retains normal ammunition pickups on skill three")
+	corpse = restingCorpse(s); corpse.MoveCount = 420; s.Time = 64; _ = s.random.Restore(respawnRandomIndex(),0); _ = s.tickActor(corpse)
+	t.expect(!corpse.Removed and corpse.MoveCount == 420,"fast mode alone does not respawn corpses")
+	s.SetGameplayFlags(false,false,true); _ = s.tickActor(corpse)
+	t.expect(corpse.Removed and s.Actors[len(s.Actors) - 1].Reaction == 18 and s.Catalog.States[s.Catalog.StateNames["S_SARG_RUN1"]].Tics == 2,"respawn mode works on skill three with normal monster speed and the original respawn delay")
+	continuing = new engine.Session(s.level.CopyWorld(),new engine.Tables); continuing.ConfigureGameFrom(3,false,s)
+	t.expect(continuing.RespawnMonsters and !continuing.FastMonsters,"independent launch flags carry to the next level")
+}
+
 fn testNightmareRespawnOccupancy(t:test.Tester)
 {
 	s = nightmareRoom(t); if s == nil { ret }; corpse = restingCorpse(s); corpse.X = -128 * engine.FracUnit; corpse.Y = 128 * engine.FracUnit

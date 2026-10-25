@@ -281,6 +281,13 @@ lighting before intermission/finale presentation. Health, armour, ammunition,
 weapons and completed-level statistics remain intact. Cleanup matches 512 pinned
 C `G_PlayerFinishLevel` cases; next-map setup resets the per-level counters and
 pending weapon change separately.
+IWAD switch-exit checks activate all 24 Ultimate Doom exit switches (four secret)
+and all 20 DOOM II exit switches (one secret) through front-side use rays and
+simulation ticks, then decode each destination. Fixtures place a standing player
+near each switch and use damage/death updates where guards obstruct the exit;
+MAP32 includes killing its four Keens to open the exit door. These checks cover
+switches across 21 Ultimate Doom maps and 15 DOOM II maps. They do not prove
+navigation from map starts, walk-over/boss exits or complete playthroughs.
 Intermissions and finales continue behind the main menu, Options, Help and
 confirmation screens, following the original game-state dispatch. Checks at
 30, 60 and 144 display frames per second retain count/sound order and global
@@ -582,6 +589,8 @@ MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test campaign_runtime_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test campaign_exits_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test campaign_exits_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_timing_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test menu_timing_test.meh

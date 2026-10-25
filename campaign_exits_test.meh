@@ -1,0 +1,95 @@
+@testinc engine
+@inc test
+@inc os
+
+// Place the fixture in a standing position on the switch's front side. This
+// exercises the actual use ray and tick; it does not navigate the level.
+fn exitSwitchPosition(session:engine.Session, index:int64) bool,string
+{
+	level = session.level; line = level.Lines[index]; a = level.Vertices[line.V1]; b = level.Vertices[line.V2]
+	normal = engine.Angle(session.tables.PointAngle(a.X,a.Y,b.X,b.Y) - engine.Angle90)
+	notes = ""
+	for fraction = [2,1,3]
+	{
+		mx = a.X + (b.X - a.X) * fraction / 4; my = a.Y + (b.Y - a.Y) * fraction / 4
+		for distance = [32,24,48,56,16]
+		{
+			for lateral = [0,-24,24,-48,48]
+			{
+				tangent = engine.Angle(normal + engine.Angle90)
+				x = mx + engine.FixedMul(distance * engine.FracUnit,session.tables.Cos(normal)) + engine.FixedMul(lateral * engine.FracUnit,session.tables.Cos(tangent)); y = my + engine.FixedMul(distance * engine.FracUnit,session.tables.Sin(normal)) + engine.FixedMul(lateral * engine.FracUnit,session.tables.Sin(tangent))
+				sector = level.SubsectorSector(level.SubsectorAt(x,y)); world = level.Sectors[sector]; check = session.collision.Check(x,y,world.Floor)
+				angle = session.tables.PointAngle(x,y,mx,my); side = session.collision.LineSide(index,x,y); target = session.collision.UseTarget(x,y,angle,session.tables)
+				geometry = session.collision.CheckGeometry(x,y,world.Floor,engine.PlayerRadius,engine.PlayerHeight,0,false)
+				if len(notes) < 4000 { notes += format(" [fraction {}/4 distance {}/{} sector {} fits {}/{} height {} side {} target {}]",fraction,distance,lateral,sector,check.Fits,geometry.Fits,(check.Ceiling - check.Floor) / engine.FracUnit,side,target) }
+				if !check.Fits or check.Ceiling - check.Floor < engine.PlayerHeight or side != 0 or target != index { continue }
+				p = session.Player; p.X = x; p.Y = y; p.Z = check.Floor; p.Floor = check.Floor; p.Ceiling = check.Ceiling; p.ViewZ = p.Z + p.ViewHeight; p.Angle = angle
+				session.collision.blocks.Link(-1,x,y,0); ret true,""
+			}
+		}
+	}
+	ret false,notes
+}
+
+// Some exit rooms contain guards. Use the engine's damage/death path to clear
+// nearby shootable bodies without bypassing collision or deleting decorations.
+fn advanceExitDeaths(session:engine.Session)
+{
+	for tick = 0; tick < 128; tick += 1 { _ = session.Tick(new engine.TicInput); if session.Exit != 0 { break } }
+}
+
+fn clearExitGuards(session:engine.Session, index:int64) int64
+{
+	line = session.level.Lines[index]; a = session.level.Vertices[line.V1]; b = session.level.Vertices[line.V2]; x = (a.X + b.X) / 2; y = (a.Y + b.Y) / 2; count:int64 = 0
+	for actor = session.Actors
+	{
+		if actor.Removed or actor.Health <= 0 or (actor.Flags & 6) != 6 { continue }
+		if engine.absolute(actor.X - x) > 128 * engine.FracUnit + actor.Radius or engine.absolute(actor.Y - y) > 128 * engine.FracUnit + actor.Radius { continue }
+		session.damageActor(actor,10000,-1); count += 1
+	}
+	if count > 0 { advanceExitDeaths(session) }; ret count
+}
+
+fn clearExitKeens(session:engine.Session) int64
+{
+	count:int64 = 0
+	for actor = session.Actors
+	{
+		if actor.Removed or actor.Health <= 0 or session.Catalog.Types[actor.Type].Name != "MT_KEEN" { continue }
+		session.damageActor(actor,10000,-1); count += 1
+	}
+	// MAP32's exit door opens through the ordinary A_KeenDie death callbacks.
+	if count > 0 { advanceExitDeaths(session) }; ret count
+}
+
+fn testIWADExitSwitches(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD to exercise each campaign exit switch"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	maps = new([]string); if game.Commercial { for n = 1; n <= 32; n += 1 { options = new engine.Options; options.Warp = [n]; name,e = engine.StartMap(options,game); if e != nil { t.fail(e.str()); ret }; append(maps,name) } }
+	else { for episode = 1; episode <= game.Episodes; episode += 1 { for n = 1; n <= 9; n += 1 { append(maps,format("E{}M{}",episode,n)) } } }
+	tables = new engine.Tables; switches:int64 = 0; secret:int64 = 0; covered:int64 = 0; guards:int64 = 0; keens:int64 = 0
+	for name = maps
+	{
+		base,e = resources.LoadLevel(name); if e != nil { t.fail(e.str()); ret }; count:int64 = 0
+		for index = 0; index < len(base.Lines); index += 1
+		{
+			special = base.Lines[index].Special; if special != 11 and special != 51 { continue }
+			session = new engine.Session(base.CopyWorld(),tables); session.ConfigureGame(3,game.Commercial); session.Player.Cheats = engine.CheatGod
+			keens += clearExitKeens(session)
+			positioned,notes = exitSwitchPosition(session,index)
+			for round = 0; round < 4 and !positioned; round += 1
+			{
+				cleared = clearExitGuards(session,index); guards += cleared; if cleared == 0 or session.Exit != 0 { break }; positioned,notes = exitSwitchPosition(session,index)
+			}
+			if !positioned or session.Exit != 0 { t.fail(format("{} exit line {}: no standing front-side fixture reaches the switch before exit{}",name,index,notes)); ret }
+			input = new engine.TicInput; input.Use = true; _ = session.Tick(input); expected:int64 = 1; if special == 51 { expected = 2; secret += 1 }
+			if session.Exit != expected or session.level.Lines[index].Special != 0 { t.fail(format("{} exit line {} special {}: expected exit {}, got {}",name,index,special,expected,session.Exit)); ret }
+			next,e = engine.NextMap(game,name,expected == 2); if e != nil { t.fail(e.str()); ret }; if next != "" { target,e = resources.LoadLevel(next); if e != nil { t.fail(name + " exit destination: " + e.str()); ret }; _ = target }
+			count += 1; switches += 1
+		}
+		if count > 0 { covered += 1 }
+	}
+	println("campaign exit switches: {} switches ({} secret) across {} of {} maps; {} nearby guards and {} Keen prerequisites cleared using damage/death ticks; front-side use rays, tick activation and destination decoding",switches,secret,covered,len(maps),guards,keens)
+	t.expect(switches > 0 and secret > 0,"campaign switch exits activate through use commands and route to valid maps")
+}

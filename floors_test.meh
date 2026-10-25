@@ -138,7 +138,7 @@ fn testPerpetualPlatform(t:test.Tester)
 {
 	level, resources, session = liftRoom(t,53); if session == nil { ret }
 	_ = session.activate(6,true); play,misc = session.random.State()
-	t.expect(play == 2 and misc == 0 and session.floors[0].Direction == -1,"perpetual platform chooses its initial direction from the gameplay stream after the player spawn draw")
+	t.expect(play == 2 and misc == 1 and session.floors[0].Direction == -1,"perpetual platform uses gameplay randomness for direction and one cosmetic draw for its start sound")
 	for tick = 0; tick < 80; tick += 1 { _ = session.Tick(new engine.TicInput) }
 	line = level.Lines[6]; line.Special = 89; level.Lines[6] = line; _ = session.activate(6,true)
 	height = level.Sectors[1].Floor; timer = session.floors[0].Timer

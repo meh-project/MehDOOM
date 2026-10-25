@@ -122,3 +122,55 @@ fn testNativeQuit(t:test.Tester)
 	println("native quit {}: {:.3f} s, {} frame events, {} farewell starts, {} gameplay ticks; Metal, live audio at 10% volume and native shutdown",game.Title,result.Seconds,result.Frames,result.Effects,result.Ticks)
 	t.expect(result.Seconds >= 1.45 and result.Seconds <= 2.5 and result.Frames > 1 and result.Effects == 1 and result.Ticks == 0,"native quit plays one farewell, waits for normal frame events and closes without advancing gameplay")
 }
+
+fn profileNativeAttract(resources:engine.Resources, game:engine.Game) NativeRuntimeResult,error
+{
+	name = "E1M1"; if game.Commercial { name = "MAP01" }; level,e = resources.LoadLevel(name); if e != nil { ret nil,e }
+	preview,e = new app.Preview(level,resources,game); if e != nil { ret nil,e }; settings = new app.Settings; settings.SoundVolume = 1; settings.MusicVolume = 1; settings.Widescreen = true; settings.FieldOfView = 105; preview.Configure(settings)
+	e = preview.StartTitle(); if e != nil { ret nil,e }; application,e = new Application("MehDOOM native attract check",960,540,true); if e != nil { ret nil,e }
+	output,e = new audio.Output(resources,false); if e != nil { closeNativeRuntime(application,nil,nil); ret nil,e }
+	canvas,e = application.Canvas(); texture:Texture; changed:bool
+	if e == nil { changed,e = preview.SyncViewport(canvas) }; if e == nil { texture,e = canvas.UploadPixels(preview.Frame.Width,200,preview.Frame.RGBA) }; if e == nil { e = preview.Draw(canvas,texture) }; if e == nil { e = application.StartFrames() }
+	if e != nil { closeNativeRuntime(application,output,texture); ret nil,e }
+	result = new NativeRuntimeResult; start = MonotonicTime(); openedMenu = false; receivedFrames:int64 = 0
+	for
+	{
+		event,e = application.NextFor(0.25); if e != nil { break }; now = MonotonicTime()
+		if event.Kind == WindowClosed { e = error("native attract check was closed"); break }
+		if now - start > 35.0
+		{
+			demoTime:int64 = -1; if preview.attract.Session != nil { demoTime = preview.attract.Session.Time }
+			e = error(format("native attract deadline: stage {}, global tic {}, demo tic {}, {} presentations, {} effects, menu {}, wipe {}",preview.attract.Stage,preview.session.GameTic,demoTime,result.Frames,result.Effects,preview.Menu.Screen,preview.TransitionActive())); break
+		}
+		if event.Kind != Frame
+		{
+			if receivedFrames == 0 and now - start > 5.0 { e = error("native display link produced no frames within five seconds; run with an awake display in an active macOS desktop session"); break }; continue
+		}
+		receivedFrames += 1
+		changed,e = preview.Handle(event); if e != nil { break }; events = preview.TakeAudioEvents(); for sound = events { if !sound.Stop { result.Effects += 1 } }
+		if preview.attract.Demo != nil and preview.attract.Session.Time >= 15 and !openedMenu
+		{
+			key = new Event; key.Kind = KeyDown; key.Code = 53; changed,e = preview.Handle(key); if e != nil { break }; openedMenu = true; for sound = preview.TakeAudioEvents() { append(events,sound) }
+		}
+		if preview.AudioReset { output.Stop(); preview.AudioReset = false }
+		e = output.Music(preview.MusicTrack(),1,preview.AudioActive()); if e == nil { e = output.Play(events,preview.Listener(),1) }; if e == nil { e = output.Update(preview.AudioActors(),preview.Listener(),1) }; if e != nil { break }
+		viewportChanged,viewportError = preview.SyncViewport(canvas); if viewportError != nil { e = viewportError; break }; changed = changed or viewportChanged
+		platformChanged,platformError = preview.SyncPlatform(application); if platformError != nil { e = platformError; break }; changed = changed or platformChanged
+		if changed { e = preview.Draw(canvas,texture); if e != nil { break }; result.Frames += 1 }
+		if preview.attract.Demo != nil and preview.attract.Session.Time >= 35 and result.Effects > 0 and openedMenu
+		{
+			result.Seconds = MonotonicTime() - start; result.Ticks = preview.attract.Session.Time
+			if application.MouseCaptured() or preview.Menu.HasGame or preview.session.Time != 0 or preview.Frame.Width != 426 or preview.attract.World.Projection.FieldOfView != 105 or preview.Menu.Screen != app.MenuMain { e = error("native attract playback escaped its menu/world/viewport boundaries") }; break
+		}
+	}
+	closeNativeRuntime(application,output,texture); if e != nil { ret nil,e }; ret result,nil
+}
+
+fn testNativeAttract(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_NATIVE_IWAD"); if !ok { t.skip("set MEHDOOM_NATIVE_IWAD for native title-to-demo playback checks"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	result,e = profileNativeAttract(resources,game); if e != nil { t.fail(e.str()); ret }
+	println("native attract {}: {:.3f} s, {} recorded gameplay ticks, {} presentations, {} recorded effects; 426x200, FoV 105, menu overlay, Metal and live audio at 10% volume",game.Title,result.Seconds,result.Ticks,result.Frames,result.Effects)
+	t.expect(result.Ticks >= 35 and result.Frames > 0 and result.Effects > 0,"native title playback reaches a recorded world with effects/music and keeps running behind menus at widescreen/FoV settings")
+}

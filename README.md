@@ -32,11 +32,14 @@ The title/credit/demo cycle is connected: normal launch starts on the title
 without an open menu, then plays the supplied recordings with their original
 music, sound effects and HUD. Sequence entries and page deadlines match 120
 pinned C cases across shareware, registered, Ultimate and DOOM II variants.
-Both supplied games complete and repeat their full cycles, including classic
+Headless checks complete and repeat both supplied games' full cycles, including classic
 and widescreen demo frames. Menus leave recordings running; focus loss suspends
 them. Recordings have separate worlds, cannot be controlled or saved, and are
 discarded when starting or loading a real game. These checks do not establish
 exact DOS demo synchronisation.
+Native verification of the new title-to-demo cycle remains outstanding: the
+display link produced no usable frame events in the current session, and the
+previously passing native quit control also timed out.
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Dead player bodies retain the original quarter height and can be flattened by
 closing ceilings. Corpse clipping, step-edge friction and signed movement
@@ -585,6 +588,7 @@ MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 mehc test native_runtime_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 MEHDOOM_NATIVE_SECONDS=120 mehc test native_runtime_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh --run testNativeQuit
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh --run testNativeAttract
 ```
 
 Initial ten-second results on the current Mac with `mehc` 0.74.0 (25 October

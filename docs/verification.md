@@ -18,6 +18,13 @@ The temporary download was removed after comparison. No IWAD files are tracked.
 
 ## Current desktop checks
 
+User playtesting confirms fullscreen return and E1M1 secrets. Later repeated
+switching and a move to E1M2 lost music and effects without a terminal error;
+relaunching restored them. A stopped-engine reproduction now recovers before
+playback. The existing audio transition check performs three stop/resume cycles
+per track across INTRO, E1M1, E1M2 and E1M1, then verifies non-silent rendered
+output. Real-play confirmation of that recovery remains outstanding.
+
 On 25 October 2026, the current build passed these existing checks with normal
 desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not
 reproduce with that access.
@@ -63,6 +70,12 @@ This pass uses synthetic fixtures. IWAD-dependent cases skip without their
 environment variables; real-WAD and desktop results are recorded separately.
 
 ## Current campaign presentation checks
+
+Rerelease HELP1 is 560 × 200, with classic instructions in its central 320
+pixels. Help now draws that content at native size instead of shrinking the
+surrounding widescreen scenery into 320 pixels. The real-WAD menu check compares
+the displayed instructions pixel-for-pixel; it passes for Ultimate DOOM and
+DOOM II.
 
 After the fullscreen and weapon-input changes on 25 October 2026, the existing
 IWAD transition and finale checks passed with both supplied games:

@@ -22,7 +22,16 @@ extend class Session
 		}
 		if actor.MoveCount < 0 { actor.MoveCount = 0 }; target = targets[actor.MoveCount % len(targets)]; actor.MoveCount = (actor.MoveCount + 1) % len(targets)
 		cube = self.aimedMissile(actor,target.ID,"MT_SPAWNSHOT"); if cube == nil { ret }; cube.Target = target.ID
-		cube.Reaction = (Fixed(target.Y - actor.Y) / cube.MomY) / self.Catalog.States[cube.State].Tics; self.sound("BOSPIT",0,0,0)
+		stateTics = self.Catalog.States[cube.State].Tics; cube.Reaction = 0
+		if cube.MomY != 0 { cube.Reaction = (Fixed(target.Y - actor.Y) / cube.MomY) / stateTics }
+		// The original Y-only timer becomes zero for horizontal/nearby targets.
+		// Keep ordinary timings, but give otherwise immortal cubes a finite trip.
+		if cube.Reaction <= 0
+		{
+			travel = approxDistance(Fixed(target.X - actor.X),Fixed(target.Y - actor.Y)) / self.Catalog.Types[cube.Type].Speed
+			cube.Reaction = travel / stateTics; if cube.Reaction < 1 { cube.Reaction = 1 }
+		}
+		self.sound("BOSPIT",0,0,0)
 	}
 	fn spawnFly(cube:Actor)
 	{

@@ -125,3 +125,14 @@ fn testIWADAdvancedMonsterAssets(t:test.Tester)
 	}
 	t.expect(found,"arch-vile attacks use valid hellfire sprite and sound assets")
 }
+
+fn testBrainAlignedDestination(t:test.Tester)
+{
+	s = monsterRoom(t); if s == nil { ret }
+	brain = s.spawnActor(s.Catalog.TypeNames["MT_BOSSSPIT"],0,160 * engine.FracUnit,0)
+	target = s.spawnActor(s.Catalog.TypeNames["MT_BOSSTARGET"],128 * engine.FracUnit,160 * engine.FracUnit,0)
+	s.brainSpit(brain); cube = s.Actors[len(s.Actors) - 1]
+	t.expect(cube.Target == target.ID and cube.Reaction > 0,"a horizontally aligned boss target receives a finite positive cube countdown")
+	for i = 0; i < 40 and !cube.Removed; i += 1 { s.spawnFly(cube) }
+	t.expect(cube.Removed,"the aligned cube reaches its destination and releases its entity")
+}

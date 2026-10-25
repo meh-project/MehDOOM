@@ -26,6 +26,17 @@ fn testRoomRender(t:test.Tester)
 	t.expect(renderer.Frame == frame and binary.Equal(expected, frame.Pixels), "reuse storage and produce deterministic frames after turning")
 }
 
+fn testUntexturedSolidWall(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	side = level.Sides[0]; side.Middle = "-"; level.Sides[0] = side
+	for i = 0; i < len(level.Lines); i += 1 { line = level.Lines[i]; line.Flags = line.Flags | 16; level.Lines[i] = line }
+	r,e = new engine.Renderer(level,resources,"SKY1"); if e == nil { e = r.Render(engine.PlayerStartCamera(level)) }
+	if e != nil { t.fail(e.str()); ret }
+	t.expect(r.Frame.Pixels[160] == 20 and r.Frame.Pixels[199 * 320 + 160] == 10 and r.Frame.Pixels[100 * 320 + 160] == 0,"an explicitly untextured solid wall preserves its floor and ceiling without drawing a middle texture")
+	t.expect(r.drawSegmentCount > 0 and r.drawSegments[0].Silhouette == 3 and r.drawSegments[0].TopSolid and r.drawSegments[0].BottomSolid,"the untextured wall still occludes sprites as a solid boundary")
+}
+
 fn testCampaignRender(t:test.Tester)
 {
 	path, ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for campaign rendering"); ret }

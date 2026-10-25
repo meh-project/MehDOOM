@@ -250,6 +250,15 @@ These are complete individual-map routes, including the boss ending and secret
 map. They do not prove continuous whole-campaign play, native input/audio or the
 remaining episodes and DOOM II routes.
 
+Further route checks exposed a rendering abort in E4M8: one-sided segment 1812
+has an explicitly absent middle texture. The renderer now follows the reference
+by leaving that middle undrawn while retaining floor/ceiling coverage and solid
+sprite occlusion. A focused room fixture failed before the change and passes
+afterwards, including bottom-unpegged walls. The existing renderer file passes.
+The [E4M8 completion recording](https://dsdarchive.com/files/demos/doom/38523/u4m8-156.zip)
+then reaches its exit in 4,082 ticks with 117 sampled views; E4M9 also completes.
+Root and independent game builds pass with the fix.
+
 ## Engine and application observations
 
 ### Resources and rendering

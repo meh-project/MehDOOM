@@ -39,9 +39,10 @@ extend class Renderer
 		if other < 0
 		{
 			mid = cached.Middle
-			if mid == nil { ret error(format("{}: one-sided seg {} has no middle texture", self.level.Name, index)) }
+			// A '-' middle is legal even on a solid boundary (used in E4M8).
+			// Keep its planes and sprite silhouette, without drawing wall texels.
 			midHeight = worldTop
-			if (line.Flags & 16) != 0 { midHeight = Fixed(front.Floor + mid.Height * FracUnit - view.Z) }
+			if mid != nil and (line.Flags & 16) != 0 { midHeight = Fixed(front.Floor + mid.Height * FracUnit - view.Z) }
 			midHeight = Fixed(midHeight + side.YOffset)
 		}
 		else

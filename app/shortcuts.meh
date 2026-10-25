@@ -1,5 +1,6 @@
 @mod app
 @inc window
+@inc engine
 
 extend class Preview
 {
@@ -44,7 +45,7 @@ extend class Preview
 			self.menuSound("SWTCHN")
 			self.Menu.Screen = MenuSettings; self.Menu.Selected = 6; self.Menu.Scroll = 0; self.Menu.Status = ""; self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
-		if key == 109 { self.menuSound("SWTCHN"); self.Menu.Screen = MenuQuit; self.releaseInput(); changed,e = self.redraw(); ret true,changed,e }
+		if key == 109 { self.menuSound("SWTCHN"); self.Menu.OpenQuit(engine.QuitMessage(self.game,self.session.GameTic)); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e }
 		if key == 98
 		{
 			self.menuSound("SWTCHN")

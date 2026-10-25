@@ -51,10 +51,58 @@ fn testQuitWaitInputAndPause(t:test.Tester)
 	t.expect(e == nil and preview.quitting and preview.quitRemaining == 1.5,"muted sound retains the original quit delay")
 }
 
+fn testQuitMessagesReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_QUIT_MESSAGES_REFERENCE"); if !ok { t.skip("run bash tools/check-quit-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 256 { t.fail("incomplete quit message reference"); ret }; game = new engine.Game
+	for row = rows
+	{
+		fields = strings.Split(row,"\t"); if len(fields) != 3 { t.fail("invalid quit message columns"); ret }; tic,valid = parseInt(fields[1]); if !valid { t.fail("invalid quit message clock"); ret }
+		game.Commercial = fields[0] == "1"; expected = ""; lines = strings.Split(fields[2],"|")
+		for i = 0; i < len(lines); i += 1 { if i > 0 { expected += "\n" }; expected += lines[i] }
+		if engine.QuitMessage(game,tic) != expected { t.fail("quit text differs from C at " + fields[0] + ":" + fields[1]); ret }
+	}
+	t.expect(true,"256 C selections match both games' eight messages, whitespace and original DOS footer in HUD font case")
+}
+
+fn testQuitMessageMenuIntegration(t:test.Tester)
+{
+	for commercial = [false,true]
+	{
+		for fromKey = [false,true]
+		{
+			preview = quitPreview(t); if preview == nil { ret }; preview.game.Commercial = commercial; preview.Menu.Commercial = commercial; preview.session.GameTic = 6; changed:bool; e:error
+			if fromKey { changed,e = preview.Handle(quitKey(109)) } else { preview.Menu.Open(); preview.Menu.Selected = 2; changed,e = preview.Handle(quitKey(36)) }
+			if e != nil { t.fail(e.str()); ret }
+			t.expect(preview.Menu.Screen == app.MenuQuit and preview.Menu.QuitText == engine.QuitMessage(preview.game,6) and len(preview.Menu.confirmationChoices) == 6,"F10 and the main menu select the original quit message at opening time")
+			text = preview.Menu.QuitText; changed,e = preview.Handle(quitFrame(0.2)); t.expect(e == nil and preview.Menu.QuitText == text,"a displayed quit message remains stable as global time advances")
+			bounds = preview.Menu.confirmationChoices; click = new Event; click.Kind = MouseDown; click.Code = 0; click.X = float64(bounds[0]) / 320.0; click.Y = float64(bounds[4]) / 320.0; changed,e = preview.Handle(click)
+			t.expect(e == nil and preview.quitting and !preview.QuitRequested,"clicking the Y in the original quit footer starts the farewell wait")
+		}
+	}
+	for button = [0,1]
+	{
+		preview = quitPreview(t); if preview == nil { ret }; changed,e = preview.Handle(quitKey(109)); if e != nil { t.fail(e.str()); ret }
+		click = new Event; click.Kind = MouseDown; click.Code = uint64(button); changed,e = preview.Handle(click)
+		t.expect(e == nil and !preview.quitting and preview.Menu.Screen == app.MenuMain,"clicking away from quit confirmation or using the secondary button cancels")
+	}
+}
+
 fn testIWADQuitSounds(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for farewell samples"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	for slot = 0; slot < 8; slot += 1 { name = engine.QuitSound(game,slot * 4); sample,e = resources.Sound(name); if e != nil { t.fail(e.str()); ret }; if len(sample.Samples) == 0 { t.fail("empty farewell sample " + name); ret } }
 	t.expect(true,"all eight farewell samples decode from the supplied game")
+	frame = new engine.Framebuffer
+	for slot = 0; slot < 8; slot += 1
+	{
+		for width = [320,426]
+		{
+			_ = frame.Resize(width); frame.OriginX = (width - 320) / 2; frame.Clear(0); text = engine.QuitMessage(game,slot)
+			bounds,e = app.DrawConfirmation(frame,resources,text); if e != nil { t.fail(e.str()); ret }
+			if len(bounds) != 6 or bounds[0] < 0 or bounds[1] > 320 or bounds[4] < 0 or bounds[5] > 200 { t.fail("quit prompt is outside its classic canvas"); ret }
+		}
+	}
+	t.expect(true,"all eight original quit messages render with the supplied HUD font at classic and widescreen widths")
 }

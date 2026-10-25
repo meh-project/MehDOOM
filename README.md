@@ -484,6 +484,10 @@ Confirming Quit plays the original game-specific farewell sound, selected by
 the global tick counter, then waits 1.5 seconds before closing. Gameplay and menu
 input stop during the wait; the pointer is released immediately. The response
 matches 512 pinned C cases, and all eight samples decode from each supplied IWAD.
+Quit dialogs select the original eight messages for each game at opening time,
+including their line breaks and DOS footer. All 256 tested selections match C;
+all messages render with both supplied games' HUD fonts at classic and widescreen
+widths. Click the footer's Y to confirm, or click elsewhere/right-click to cancel.
 Saves live in the `saves/` folder beside the IWAD's settings and use a versioned MehDOOM format,
 separate from Chocolate Doom saves. They include inventory, monsters and stable
 entity relationships, both random streams, moving sectors, switches, explored
@@ -558,9 +562,9 @@ to keep pace with 35 Hz. This checks the selected map and scripted route;
 it does not establish complete campaign or widescreen performance.
 The same test file includes an opt-in native quit check. It opens the quit
 dialog, confirms it, sends the farewell through live audio, waits through normal
-display-link events and requests native shutdown. Both supplied IWADs completed
-in 1.508 seconds, with one farewell start, 208 frame events, no gameplay ticks
-and no retained pointer capture on the current Mac.
+display-link events and requests native shutdown. Ultimate DOOM completed in
+1.515 seconds and DOOM II in 1.512 seconds, each with one farewell start, 208
+frame events, no gameplay ticks and no retained pointer capture on the current Mac.
 
 ```sh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh

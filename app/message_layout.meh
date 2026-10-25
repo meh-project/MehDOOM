@@ -49,14 +49,18 @@ fn drawMessageLines(frame:engine.Framebuffer, resources:engine.Resources, lines:
 	}; ret nil
 }
 
-// DrawConfirmation returns the Y/N glyph bounds for pointer activation. All
+// DrawConfirmation returns the available Y/N glyph bounds for pointer activation. All
 // coordinates use the same classic canvas as the keyboard-driven message.
 fn DrawConfirmation(frame:engine.Framebuffer, resources:engine.Resources, text:string) []int64,error
 {
 	lines,e = LayoutMessage(resources,text); if e != nil { ret nil,e }
-	if len(lines) == 0 or lines[len(lines) - 1].Text != "(PRESS Y OR N.)" { ret nil,error("confirmation is missing its Y/N prompt") }
+	if len(lines) == 0 { ret nil,error("confirmation is missing its prompt") }
+	footer = lines[len(lines) - 1].Text; if footer != "(PRESS Y OR N.)" and footer != "(PRESS Y TO QUIT TO DOS.)" { ret nil,error("confirmation is missing its prompt") }
 	e = drawMessageLines(frame,resources,lines); if e != nil { ret nil,e }; last = lines[len(lines) - 1]
-	yes,e = messageLineWidth(resources,"(PRESS "); if e != nil { ret nil,e }; no,e = messageLineWidth(resources,"(PRESS Y OR "); if e != nil { ret nil,e }
-	yesPatch,e = resources.Patch("STCFN089"); if e != nil { ret nil,e }; noPatch,e = resources.Patch("STCFN078"); if e != nil { ret nil,e }; font,e = resources.Patch("STCFN033"); if e != nil { ret nil,e }
-	ret [last.X + yes,last.X + yes + yesPatch.Width,last.X + no,last.X + no + noPatch.Width,last.Y,last.Y + font.Height],nil
+	yes,e = messageLineWidth(resources,"(PRESS "); if e != nil { ret nil,e }; yesPatch,e = resources.Patch("STCFN089"); if e != nil { ret nil,e }; font,e = resources.Patch("STCFN033"); if e != nil { ret nil,e }
+	bounds = [last.X + yes,last.X + yes + yesPatch.Width,0,0,last.Y,last.Y + font.Height]
+	if footer == "(PRESS Y OR N.)"
+	{
+		no,e = messageLineWidth(resources,"(PRESS Y OR "); if e != nil { ret nil,e }; noPatch,e = resources.Patch("STCFN078"); if e != nil { ret nil,e }; bounds[2] = last.X + no; bounds[3] = bounds[2] + noPatch.Width
+	}; ret bounds,nil
 }

@@ -81,7 +81,7 @@ fn testNativeRuntimeRate(t:test.Tester)
 fn profileNativeQuit(resources:engine.Resources, game:engine.Game) NativeRuntimeResult,error
 {
 	name = "E1M1"; if game.Commercial { name = "MAP01" }; level,e = resources.LoadLevel(name); if e != nil { ret nil,e }
-	preview,e = new app.Preview(level,resources,game); if e != nil { ret nil,e }; preview.Settings.SoundVolume = 1; preview.Settings.MusicVolume = 1; preview.Menu.Screen = app.MenuQuit
+	preview,e = new app.Preview(level,resources,game); if e != nil { ret nil,e }; preview.Settings.SoundVolume = 1; preview.Settings.MusicVolume = 1; preview.Menu.OpenQuit(engine.QuitMessage(game,preview.session.GameTic))
 	changed,e = preview.redraw(); if e != nil { ret nil,e }; _ = changed
 	application,e = new Application("MehDOOM native quit check",960,720,true); if e != nil { ret nil,e }
 	output,e = new audio.Output(resources,false); if e != nil { closeNativeRuntime(application,nil,nil); ret nil,e }

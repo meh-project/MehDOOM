@@ -121,6 +121,7 @@ class Preview
 			previous = self.Menu.Screen; editing = self.Menu.EditingSave
 			action, changed = self.Menu.Handle(self.menuEvent(event))
 			if !changed { ret false, nil }
+			if self.Menu.Screen == MenuQuit and previous != MenuQuit { self.Menu.OpenQuit(engine.QuitMessage(self.game,self.session.GameTic)) }
 			// M_QuitResponse exits before M_Responder can play its dismissal cue.
 			if action != ActionQuit { sound = self.Menu.ResponseSound(event,previous,editing); if sound != "" { self.menuSound(sound) } }; ret self.menuAction(action)
 		}

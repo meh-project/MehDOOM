@@ -1,8 +1,17 @@
 @mod engine
+@inc sort
 
 // Sprite projection uses the original fixed-point view transform and patches.
 // Adapted from Chocolate Doom 3.1.1 r_things.c. GPL-2.0-or-later; see LICENSE.
 struct SpriteFrame { Name:string; Flip:bool }
+struct ProjectedActor { Index:int64; Scale:int64; Side:int64 }
+
+// R_SortVisSprites selects the smallest scale first, retaining projection order
+// for ties. Including the original index makes the in-place heap sort stable.
+fn sortProjectedActors(order:[]ProjectedActor)
+{
+	sort.HeapSort(order,fn (a:ProjectedActor,b:ProjectedActor) bool { if a.Scale != b.Scale { ret a.Scale < b.Scale }; ret a.Index < b.Index })
+}
 
 extend class Resources
 {
@@ -30,25 +39,45 @@ extend class Renderer
 	fn RenderActors(view:Camera, actors:[]Actor, catalog:ActorCatalog) error
 	{
 		e = self.Render(view); if e != nil { ret e }
-		for actor = actors
+		count:int64 = 0
+		for index = 0; index < len(actors); index += 1
 		{
+			actor = actors[index]
 			if actor.Removed or actor.State == 0 or (actor.Flags & 8) != 0 { continue }
-			e = self.drawActor(actor,catalog.States[actor.State]); if e != nil { ret e }
+			scale,side = self.actorProjection(actor); if scale == 0 { continue }; entry = new ProjectedActor; entry.Index = index; entry.Scale = scale; entry.Side = side
+			if count == len(self.spriteOrder) { append(self.spriteOrder,entry) } else { self.spriteOrder[count] = entry }; count += 1
+		}
+		// Reuse the high-water storage without retaining stale actor references.
+		for index = count; index < len(self.spriteOrder); index += 1 { entry = new ProjectedActor; entry.Index = -1; self.spriteOrder[index] = entry }
+		sortProjectedActors(self.spriteOrder)
+		for entry = self.spriteOrder
+		{
+			if entry.Index < 0 { continue }; actor = actors[entry.Index]
+			e = self.drawProjectedActor(actor,catalog.States[actor.State],entry.Scale,entry.Side); if e != nil { ret e }
 		}
 		ret nil
 	}
-	fn drawActor(actor:Actor, state:ActorState) error
+	fn actorProjection(actor:Actor) int64,int64
 	{
 		view = self.view; tables = self.Projection.Tables
 		dx = actor.X - view.X; dy = actor.Y - view.Y
-		forward = FixedMul(dx,tables.Cos(view.Angle)) + FixedMul(dy,tables.Sin(view.Angle)); if forward < 4 * FracUnit { ret nil }
+		forward = FixedMul(dx,tables.Cos(view.Angle)) + FixedMul(dy,tables.Sin(view.Angle)); if forward < 4 * FracUnit { ret 0,0 }
 		side = FixedMul(dx,tables.Sin(view.Angle)) - FixedMul(dy,tables.Cos(view.Angle))
-		if absolute(side) > forward * (self.Frame.Width * FracUnit / self.Projection.FocalLength + 2) { ret nil }
+		if absolute(side) > forward * (self.Frame.Width * FracUnit / self.Projection.FocalLength + 2) { ret 0,0 }
+		ret FixedDiv(self.Projection.FocalLength,forward),side
+	}
+	fn drawActor(actor:Actor, state:ActorState) error
+	{
+		scale,side = self.actorProjection(actor); if scale == 0 { ret nil }; ret self.drawProjectedActor(actor,state,scale,side)
+	}
+	fn drawProjectedActor(actor:Actor, state:ActorState, scale:int64, side:int64) error
+	{
+		view = self.view; tables = self.Projection.Tables
 		angle = tables.PointAngle(view.X,view.Y,actor.X,actor.Y)
 		rotation = (Angle(angle - actor.Angle + 9 * (Angle90 / 4)) >> 29) + 1
 		frame,e = self.resources.Sprite(state.Sprite,state.Frame,rotation); if e != nil { ret e }
 		patch,e = self.resources.Patch(frame.Name); if e != nil { ret e }
-		scale = FixedDiv(self.Projection.FocalLength,forward); left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - patch.Left * scale
+		left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - patch.Left * scale
 		if frame.Flip { left = self.Frame.Width / 2 * FracUnit + FixedMul(side,scale) - (patch.Width - patch.Left) * scale }
 		top = self.centerY * FracUnit - FixedMul(actor.Z + patch.Top * FracUnit - view.Z,scale)
 		x1 = clamp((left + FracUnit - 1) >> 16,0,self.Frame.Width); x2 = clamp((left + patch.Width * scale - 1) >> 16,-1,self.Frame.Width - 1)
@@ -68,7 +97,7 @@ extend class Renderer
 				{
 					self.drawFuzzPixel(x,y)
 				}
-				else { self.Frame.Pixels[pixel] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }; self.Depth[pixel] = scale
+				else { self.Frame.Pixels[pixel] = self.resources.Colormap[light * 256 + int(patch.Pixels[source])] }
 			}
 		}
 		ret nil

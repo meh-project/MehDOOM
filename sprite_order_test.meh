@@ -1,0 +1,71 @@
+@testinc engine
+@inc testsupport
+@inc binary
+@inc os
+@inc strings
+@inc test
+
+fn testSpriteOrderReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_SPRITE_ORDER_REFERENCE"); if !ok { t.skip("run bash tools/check-sprite-order-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 320 { t.fail("incomplete sprite ordering reference"); ret }
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) < 2 { t.fail("invalid sprite order columns"); ret }; count,ok = parseInt(parts[1]); if !ok or count < 0 or count > 512 or len(parts) != 2 + count * 2 { t.fail("invalid sprite order count"); ret }
+		order = new([]engine.ProjectedActor)
+		for i = 0; i < count; i += 1 { scale,ok = parseInt(parts[i + 2]); if !ok { t.fail("invalid reference scale"); ret }; entry = new engine.ProjectedActor; entry.Index = i; entry.Scale = scale; append(order,entry) }
+		engine.sortProjectedActors(order)
+		for i = 0; i < count; i += 1 { expected,ok = parseInt(parts[2 + count + i]); if !ok or order[i].Index != expected { t.fail("C sprite order differs in sample " + parts[0]); ret } }
+	}
+	t.expect(true,"320 C sorts match far-to-near scale order and equal-scale stability for up to 512 sprites")
+}
+
+fn layeringRenderer(t:test.Tester) engine.Renderer,engine.ActorCatalog,int64,int64
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil,nil,0,0 }; r,e = new engine.Renderer(level,resources,"SKY1"); if e != nil { t.fail(e.str()); ret nil,nil,0,0 }
+	for colour = 0; colour < 256; colour += 1 { resources.Colormap[6 * 256 + colour] = byte((colour + 73) & 255) }
+	catalog = new engine.ActorCatalog; first = catalog.StateNames["S_PISTOL"]; second = catalog.StateNames["S_PISTOL1"]
+	for pair = [[first,55],[second,66]]
+	{
+		state = catalog.States[pair[0]]; state.Sprite = "TEST"; state.Frame = pair[0] - first; catalog.States[pair[0]] = state
+		letter = engine.charstr(65 + state.Frame); name = "TEST" + letter + "0"
+		patch = new engine.Patch; patch.Width = 32; patch.Height = 64; patch.Left = 16; patch.Top = 64; patch.Pixels = bytes(32 * 64); patch.Mask = bytes(32 * 64)
+		for i = 0; i < len(patch.Pixels); i += 1 { patch.Pixels[i] = byte(pair[1]); patch.Mask[i] = 1 }; resources.patches[name] = patch
+		sprite = new engine.SpriteFrame; sprite.Name = name; for rotation = 1; rotation <= 8; rotation += 1 { resources.spriteFrames["TEST" + letter + rotation.str()] = sprite }
+	}
+	e = r.SetViewHeight(168); if e != nil { t.fail(e.str()); ret nil,nil,0,0 }; ret r,catalog,first,second
+}
+
+fn testSpectreBackgroundOrder(t:test.Tester)
+{
+	r,catalog,first,second = layeringRenderer(t); if r == nil { ret }; _ = second
+	view = engine.PlayerStartCamera(r.level); view.X = -80 * engine.FracUnit; view.Angle = 0
+	near = new engine.Actor; near.State = first; near.Flags = 0x40000
+	far = new engine.Actor; far.State = first; far.X = 32 * engine.FracUnit
+	e = r.Render(view); if e != nil { t.fail(e.str()); ret }; world = binary.Clone(r.Frame.Pixels)
+	e = r.drawActor(far,catalog.States[first]); if e == nil { e = r.drawActor(near,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }
+	expected = binary.Clone(r.Frame.Pixels); phase = r.fuzz
+	t.expect(!binary.Equal(world,expected),"the overlap fixture includes visible sprites and fuzz")
+	r.fuzz = 0; e = r.Render(view); if e == nil { e = r.drawActor(near,catalog.States[first]) }; if e == nil { e = r.drawActor(far,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }
+	t.expect(!binary.Equal(expected,r.Frame.Pixels),"painting the spectre before its background changes the fixture's visible pixels")
+	for actors = [[near,far],[far,near]]
+	{
+		r.fuzz = 0; e = r.RenderActors(view,actors,catalog); if e != nil { t.fail(e.str()); ret }
+		t.expect(binary.Equal(expected,r.Frame.Pixels) and r.fuzz == phase,"spectres sample the already-painted farther sprite regardless of actor input order")
+	}
+	near.Removed = true; far.Flags = 8; r.fuzz = 0; e = r.RenderActors(view,[near,far],catalog)
+	t.expect(e == nil and binary.Equal(world,r.Frame.Pixels) and r.fuzz == 0,"reused sorting storage cannot draw removed or non-sector actors from a previous frame")
+}
+
+fn testEqualScaleSpriteOverdraw(t:test.Tester)
+{
+	r,catalog,first,second = layeringRenderer(t); if r == nil { ret }; view = engine.PlayerStartCamera(r.level); view.X = -80 * engine.FracUnit; view.Angle = 0
+	a = new engine.Actor; a.State = first; b = new engine.Actor; b.State = second
+	e = r.Render(view); if e != nil { t.fail(e.str()); ret }; world = binary.Clone(r.Frame.Pixels)
+	e = r.drawActor(b,catalog.States[second]); if e != nil { t.fail(e.str()); ret }; blue = binary.Clone(r.Frame.Pixels)
+	e = r.RenderActors(view,[a,b],catalog); if e != nil { t.fail(e.str()); ret }
+	t.expect(!binary.Equal(world,blue) and binary.Equal(blue,r.Frame.Pixels),"later equal-scale sprites paint over earlier ones, retaining source tie order")
+	e = r.Render(view); if e == nil { e = r.drawActor(a,catalog.States[first]) }; if e != nil { t.fail(e.str()); ret }; red = binary.Clone(r.Frame.Pixels)
+	e = r.RenderActors(view,[b,a],catalog); if e != nil { t.fail(e.str()); ret }
+	t.expect(!binary.Equal(red,blue) and binary.Equal(red,r.Frame.Pixels),"reversing equal-scale projection order changes the visible sprite as in the original painter")
+}

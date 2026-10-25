@@ -22,6 +22,12 @@ the weapon shares the original 16-pixel upward offset. Walls, planes, sprites,
 masked textures and fuzz clip above the HUD. View setup and weapon clipping
 match 368 projection rows and 42 column cases from the pinned C routines, with
 additional classic/widescreen, free-look and expanded-FoV scene checks.
+World sprites paint from far to near, preserving incoming order for equal scales.
+The sort matches 320 pinned C cases with up to 512 sprites. Pixel checks cover
+spectres sampling farther sprites, equal-scale overdraw and clearing stale draw
+entries. Sorting reuses its projection storage and leaves world depth unchanged
+so earlier sprites cannot block later ones. Equal-scale collection still uses the
+actor list; matching the original BSP/sector collection order remains outstanding.
 Campaign checks render all 68 supplied classic maps at eight view angles.
 Every map also runs a 350-tick movement/use/fire script on skills three and five,
 with actor, weapon and HUD rendering plus encountered sound and map-music checks.
@@ -725,6 +731,7 @@ bash tools/check-reference.sh
 bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-view-height-reference.sh
+bash tools/check-sprite-order-reference.sh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
 bash tools/check-movement-reference.sh
 bash tools/check-demo-reference.sh

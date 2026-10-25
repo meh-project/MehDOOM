@@ -296,6 +296,9 @@ fn testIWADNewGameSelection(t:test.Tester)
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
 	resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }; name = "E1M1"; if game.Commercial { name = "MAP01" }
 	level,e = engine.LoadMap(wad,name); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	pointer = new Event; pointer.Kind = MouseDown; pointer.Code = 0; pointer.X = 110.0 / 320.0; pointer.Y = 136.0 / 320.0
+	changed,e = preview.Handle(pointer); t.expect(e == nil and preview.Menu.Screen == app.MenuHelp and !preview.WantsCapture(),"the real-WAD title menu's Read This pointer target opens valid help artwork")
+	changed,e = preview.Handle(menuKey(53)); preview.Menu.Selected = 0
 	changed,e = preview.Handle(menuKey(36)); expected = "MAP01"
 	if !game.Commercial
 	{

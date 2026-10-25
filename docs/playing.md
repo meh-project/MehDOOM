@@ -131,6 +131,12 @@ Chocolate Doom save files are not interchangeable.
 Loading retains your current settings. Saved vertical look is restored when free
 look is enabled; otherwise the view returns to the horizon.
 
+Start directly from a saved slot with `./doom --iwad FILE --loadgame 1` (or
+`-l 1`). Slots are numbered 1–6, matching the menu. Loading uses that IWAD's
+Application Support saves and reports failures before opening a window.
+Combine it with gameplay flags, but omit `--warp`, `--skill` and `--check`:
+the saved game supplies its own map and skill.
+
 ## Cheats
 
 Type cheats during gameplay. Player and music cheats are disabled on Nightmare;

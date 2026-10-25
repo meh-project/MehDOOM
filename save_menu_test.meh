@@ -75,6 +75,10 @@ fn testIWADSaveMenu(t:test.Tester)
 	changed,e = fresh.Handle(saveKey(99)); changed,e = fresh.Handle(saveKey(36)); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
 	t.expect(fresh.Menu.HasGame and fresh.attract == nil and fresh.session.Gear.Ammo[1] == 19 and fresh.WantsCapture(),"loading from an active attract recording discards it and restores the saved game")
 	t.expect(fresh.session.NoMonsters and fresh.session.FastMonsters and fresh.session.RespawnMonsters and fresh.session.Catalog.Types[fresh.session.Catalog.TypeNames["MT_TROOPSHOT"]].Speed == 20 * engine.FracUnit,"loading reapplies the process's gameplay flags and fast catalogue without respawning the saved world")
+	launch,e = new app.Preview(level,resources,game); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }
+	e = launch.StartSaved(0); t.expect(e != nil,"startup loading reports an unavailable save directory")
+	launch.Store = preview.Store; launch.Settings.FreeLook = false; e = launch.StartSaved(0)
+	t.expect(e == nil and launch.Menu.HasGame and launch.Menu.Screen == app.MenuClosed and launch.WantsCapture() and launch.AudioReset and launch.session.Gear.Ammo[1] == 19 and launch.session.Player.Pitch == 0,"startup loading enters the checked saved world with current preferences and fresh platform state")
 	path,e = preview.Store.path(0); before,e = os.ReadfileBytes(path); changed,e = preview.Handle(saveKey(120)); changed,e = preview.Handle(saveKey(36))
 	for len(preview.Menu.SaveText) > 0 { changed,e = preview.Handle(saveKey(51)) }
 	permissionError = os.Chmod(directory,0o500); if permissionError != nil { cleanSaves(preview.Store); t.fail(permissionError.str()); ret }; e = enterSaveName(preview,[45,14,13]); _ = os.Chmod(directory,0o700); after,readError = os.ReadfileBytes(path)

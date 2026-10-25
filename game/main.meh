@@ -43,7 +43,8 @@ fn main()
 		if settingsError != nil { eprintln("doom: " + settingsError.str()) }; preview.Configure(settings)
 		preview.Store = new app.SaveStore(wad,os.PathJoin(os.Dir(settingsPath),"saves"))
 	}
-	if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { eprintln("doom: " + e.str()); exit(1) }
+	if options.LoadSlot > 0 { e = preview.StartSaved(options.LoadSlot - 1) }
+	else if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	sound, soundError = new audio.Output(resources,false)

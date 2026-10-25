@@ -3,6 +3,13 @@
 
 extend class Preview
 {
+	// StartSaved reports startup errors before a native window is opened.
+	fn StartSaved(slot:int64) error
+	{
+		if self.Store == nil { ret error("save directory is unavailable") }
+		e = self.loadSlot(slot); if e != nil { ret e }
+		self.AudioReset = true; changed,e = self.menuAction(ActionResume); _ = changed; ret e
+	}
 	// M_SaveGame refuses non-games, then ignores saves outside GS_LEVEL.
 	fn openSaveMenu() bool,error
 	{

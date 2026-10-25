@@ -41,6 +41,7 @@ Both applications use Meh’s `args` parser, with generated `--help` output.
 | `--iwad`, `-i` | Path to the game WAD |
 | `--skill`, `-s` | Skill 1–5; default 3 |
 | `--warp`, `-w` | Episode and map for DOOM; map number for DOOM II |
+| `--loadgame`, `-l` | Start from local save slot 1–6 |
 | `--nomonsters` | Omit map-spawned monsters |
 | `--fast` | Faster monster attacks and fireballs |
 | `--respawn` | Enable corpse respawns on any skill |

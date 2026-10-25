@@ -9,6 +9,7 @@ struct Options
 	Warp:[]int64
 	Check:bool
 	Help:bool
+	LoadSlot:int64 // Visible slot 1..6; zero means no startup load.
 	NoMonsters:bool; FastMonsters:bool; RespawnMonsters:bool
 }
 
@@ -18,6 +19,7 @@ fn OptionsParser() args.ArgParser
 	parser = new args.ArgParser("doom", "Play DOOM and DOOM II in Meh")
 	parser.addStr("i","iwad","Path to a DOOM or DOOM II IWAD",""); parser.required("iwad")
 	parser.addInt("s","skill","Skill level, 1..5",3)
+	parser.addStr("l","loadgame","Start from a local save slot, 1..6","")
 	parser.addStr("w","warp","Start at EPISODE MAP (DOOM) or MAP (DOOM II)","")
 	parser.addPos("[MAP]","Second warp number for DOOM; omit for DOOM II",false)
 	parser.addFlag("","nomonsters","Omit map-spawned monsters")
@@ -47,6 +49,13 @@ fn ParseOptions(commandLine:[]string) Options, error
 	if second != ""
 	{
 		value,ok = decimalOption(second); if !ok or len(out.Warp) == 0 { ret out,error("a second map number requires --warp EPISODE MAP") }; append(out.Warp,value)
+	}
+	if parser.wasSet("loadgame")
+	{
+		slot,valid = decimalOption(parser.getStr("loadgame"))
+		if !valid or slot > 6 { ret out,error("--loadgame must be between 1 and 6") }
+		if len(out.Warp) > 0 or out.Check or parser.wasSet("skill") { ret out,error("--loadgame cannot be combined with --warp, --skill or --check") }
+		out.LoadSlot = slot
 	}
 	ret out,nil
 }

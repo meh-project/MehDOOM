@@ -22,3 +22,17 @@ fn testOptions(t:test.Tester)
 	t.expect(e == nil and options.NoMonsters and options.Warp[0] == 1,"no-monsters switch takes no value and combines with map selection")
 	options,e = engine.ParseOptions(["-i","doom2.wad","-s4","--warp=1","--fast","--respawn"]); t.expect(e == nil and options.IWAD == "doom2.wad" and options.Skill == 4 and options.FastMonsters and options.RespawnMonsters,"Meh args accepts short options, attached values and long gameplay flags")
 }
+
+fn testLoadGameOptions(t:test.Tester)
+{
+	for slot = ["1","6"]
+	{
+		options,e = engine.ParseOptions(["-i","doom.wad","-l",slot,"--fast"])
+		expected,_ = parseInt(slot); t.expect(e == nil and options.LoadSlot == expected and options.FastMonsters,"load visible save slots with gameplay preferences")
+	}
+	for extra = [["--loadgame","0"],["--loadgame","7"],["--loadgame","x"],["--loadgame","1","--warp","1"],["--loadgame","1","--skill","3"],["--loadgame","1","--check"]]
+	{
+		commandLine = ["--iwad","doom.wad"]; for value = extra { append(commandLine,value) }
+		options,e = engine.ParseOptions(commandLine); t.expect(e != nil,"reject invalid or conflicting startup-load options")
+	}
+}

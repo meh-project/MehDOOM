@@ -70,6 +70,9 @@ double MonotonicTime(void) { return CACurrentMediaTime(); }
 static void mehResetFrames(MehWindowState *state)
 {
 	state->pendingFrame = NO;
+	// AppKit may consume a queued wake during fullscreen/Space transitions.
+	// The next display callback must be able to post a fresh one on resume.
+	state->wakeQueued = NO;
 	state->hasBaseline = NO;
 	state->timestamp = state->targetTimestamp = state->deliveredTimestamp = 0;
 }
@@ -187,6 +190,20 @@ static void mehNotifyViewport(MehCanvasView *canvas) { if (mehWindowState && meh
 }
 
 - (void)windowDidBecomeKey:(NSNotification *)notification { (void)notification; mehPostWindowEvent(_state,13,1); }
+- (void)applicationDidBecomeActive:(NSNotification *)notification
+{
+	(void)notification;
+	mehResetFrames(_state); mehRefreshFrames(_state);
+	// A fullscreen window can remain key across Command-Tab, so window-key
+	// notifications alone do not reliably restore the game's active state.
+	mehPostWindowEvent(_state,13,1);
+}
+- (void)applicationDidResignActive:(NSNotification *)notification
+{
+	(void)notification;
+	mehReleaseMouse(_state); mehResetFrames(_state); mehRefreshFrames(_state);
+	mehPostWindowEvent(_state,13,0);
+}
 - (void)windowWillStartLiveResize:(NSNotification *)notification
 {
 	(void)notification;

@@ -20,6 +20,12 @@ reproduce with that access.
 | Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
 | DOOM II quit | Farewell audio and clean native shutdown in 1.514 seconds, with no retained mouse capture |
 | Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
+| Fullscreen application switch | A focused native reproduction switches to Finder and back, then advances 67 game ticks with audio eligibility restored; pointer capture waits for a click |
+
+Application activation now restores gameplay independently of window-key events,
+and focus changes clear stale frame wakes. Existing pointer lifecycle and frame
+scheduling checks pass. The fullscreen reproduction checks audio eligibility;
+it does not measure sound output.
 
 These are smoke checks, not complete campaign playthroughs or all-map/input
 acceptance. The earlier detailed native profiles remain below as historical

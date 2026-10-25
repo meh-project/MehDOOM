@@ -64,6 +64,11 @@ char *NativePointerChecks(void)
 		CHECK(!windowMouseCaptured(h) && connected && CGPointEqualToPoint(lastWarp,original),"focus loss reconnects and restores the pointer");
 		int released=associationCalls; [state->delegate windowDidResignKey:nil];
 		CHECK(associationCalls==released,"repeated focus loss releases only once");
+		CHECK(mehCaptureMouse(state)==NULL,"capture before application deactivation");
+		state->wakeQueued=YES; [state->delegate applicationDidResignActive:nil];
+		CHECK(!state->mouseCaptured && connected && !state->wakeQueued,"application deactivation releases capture and stale frame wakes even if the window stays key");
+		[state->delegate applicationDidBecomeActive:nil];
+		CHECK([[state->notifications lastObject] unsignedLongLongValue]==(13|(1<<8)) && !state->mouseCaptured,"application reactivation delivers focus return without recapturing the pointer");
 		failWarp=YES; CHECK(mehCaptureMouse(state)!=NULL && !state->mouseCaptured,"failed warp leaves capture disabled"); failWarp=NO;
 		failAssociation=YES; CHECK(mehCaptureMouse(state)!=NULL && !state->mouseCaptured,"failed disconnection leaves capture disabled"); failAssociation=NO;
 		CHECK(mehCaptureMouse(state)==NULL,"recapture after focus return");

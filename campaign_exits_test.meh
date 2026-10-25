@@ -164,6 +164,9 @@ fn testIWADCampaignExitMechanisms(t:test.Tester)
 		{
 			special = base.Lines[index].Special; crossed = special == 52 or special == 124; if special != 11 and special != 51 and !crossed { continue }
 			session = new engine.Session(base.CopyWorld(),tables); session.ConfigureGame(3,game.Commercial); session.Player.Cheats = engine.CheatGod
+			// Reborn players latch use until a released command is sampled.
+			// Establish that release before placing the fixture at its exit.
+			_ = session.Tick(new engine.TicInput)
 			keens += clearExitKeens(session)
 			if crossed { controllers += prepareExitOpening(session,index) }
 			positioned = false; notes = ""; if crossed { positioned,notes = exitCrossingPosition(session,index) } else { positioned,notes = exitSwitchPosition(session,index) }

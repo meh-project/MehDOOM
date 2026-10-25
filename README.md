@@ -7,9 +7,12 @@ macOS playback.
 
 The target is technically correct DOOM single-player: complete campaigns, combat,
 map mechanics, presentation, menus, save/load and audio. Chocolate Doom supplies
-the reference rules and assets' interpretation. Historical crashes, memory bugs,
-arbitrary engine limits and compatibility quirks are not requirements. Fixes and
-practical improvements to controls, windowing and usability are welcome. Exact
+the reference rules and assets' interpretation. Map compatibility takes priority
+when technical correctness conflicts with a historical quirk: preserve behaviour
+that maps rely on for geometry, triggers, monsters and progression. Historical
+crashes, memory bugs and arbitrary engine limits need not be reproduced. Fixes
+and practical improvements to controls, windowing and usability must keep maps
+working. Exact
 DOS demo synchronisation and external save-file compatibility remain outside the
 current scope. Validation should focus on real behaviour and reported bugs,
 reusing existing checks rather than expanding reference harnesses by default.

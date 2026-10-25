@@ -248,7 +248,7 @@ a manifest of local LMP paths; see the development guide for its command.
 
 These are complete individual-map routes, including the boss ending and secret
 map. They do not prove continuous whole-campaign play, native input/audio or the
-remaining episodes and DOOM II routes.
+DOOM II routes. Further episode coverage appears below.
 
 Further route checks exposed a rendering abort in E4M8: one-sided segment 1812
 has an explicitly absent middle texture. The renderer now follows the reference
@@ -258,6 +258,23 @@ afterwards, including bottom-unpegged walls. The existing renderer file passes.
 The [E4M8 completion recording](https://dsdarchive.com/files/demos/doom/38523/u4m8-156.zip)
 then reaches its exit in 4,082 ticks with 117 sampled views; E4M9 also completes.
 Root and independent game builds pass with the fix.
+
+The same check also completes all nine episode-two and all nine episode-four
+recordings, plus eight of episode three's nine maps, using the classic IWAD.
+Together with episode one, 35 of 36 individual maps reach their exits from normal
+starts with sampled rendering. These checks do not establish continuous campaign
+completion or the remaining rerelease map variants.
+
+The [E3M4 recording by Xit Vono](https://dsdarchive.com/files/demos/doom/81638/e3m4-328.zip)
+completes in the pinned C reference but diverges in Meh. Temporary diagnostics
+locate the first difference at tic 1,934: a moving sector's height check in C
+runs projectile contacts against an already overlapping pickup, cancelling a
+Lost Soul's newly started charge. Its subsequent chase consumes three extra
+gameplay random draws. Meh's height check does not run projectile contacts.
+This identifies a replay compatibility limitation, rather than establishing an
+E3M4 progression failure. No engine change was made to reproduce that side
+effect; exact historical demo synchronisation remains deferred. Temporary
+diagnostics and the external-trace experiment were removed.
 
 ## Engine and application observations
 

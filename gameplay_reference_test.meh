@@ -125,6 +125,20 @@ fn sectorChainTraceFingerprint(s:engine.Session) []int64
 	}; ret [fingerprint.Hash,fingerprint.Check]
 }
 
+fn blockChainTraceFingerprint(s:engine.Session) []int64
+{
+	fingerprint = new GameplayFingerprint
+	for cell = 0; cell < len(s.collision.blocks.cells); cell += 1
+	{
+		fingerprint.Add([cell])
+		for id = s.collision.blocks.cells[cell]
+		{
+			if id == -1 { p = s.Player; fingerprint.Add([0,p.X,p.Y,p.Z,p.Angle,p.State,p.Tics]) }
+			else { a = s.Actors[id - 1]; fingerprint.Add([a.Type,a.X,a.Y,a.Z,a.Angle,a.State,a.Tics]) }
+		}
+	}; ret [fingerprint.Hash,fingerprint.Check]
+}
+
 fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
 {
 	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
@@ -138,6 +152,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 	for i = 0; i < 4; i += 1 { append(labels,"max ammo " + i.str()) }
 	for label = ["backpack","weapon state","weapon tics","weapon x","weapon y","flash state","flash tics","player body state","player body tics","player reaction"] { append(labels,label) }
 	append(labels,"sector chain hash"); append(labels,"sector chain check")
+	append(labels,"block chain hash"); append(labels,"block chain check")
 	for tick = 0; tick < len(rows); tick += 1
 	{
 		command,ok = demo.Next(); if !ok { t.fail("recording ended before its C trace"); ret }; if (command.Buttons & 128) != 0 { t.fail("special demo command needs explicit ticker dispatch"); ret }
@@ -148,6 +163,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 		for value = worldTraceFingerprints(s,resources) { append(actual,value) }
 		for value = playerExtraTraceValues(s) { append(actual,value) }
 		for value = sectorChainTraceFingerprint(s) { append(actual,value) }
+		for value = blockChainTraceFingerprint(s) { append(actual,value) }
 		parts = strings.Split(rows[tick]," "); if len(parts) != len(labels) { t.fail("invalid full-engine trace columns"); ret }
 		for field = 0; field < len(labels); field += 1
 		{

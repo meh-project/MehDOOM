@@ -63,6 +63,8 @@ line specials, tags, flags, wall textures and scrolling offsets. Texture names a
 normalised to the original resource indices before comparison.
 Paired fingerprints over each sector's live actor chain also match at every tick,
 including ordering and cached membership during movement and projectile actions.
+The collision block lists match paired fingerprints at every tick too, including
+the player's membership, per-cell order and the linked objects' live state.
 Actor relationships, rendering, cosmetic randomness and audio equivalence require
 their separate checks; matching fingerprints do not prove complete world equivalence.
 The title/credit/demo cycle is connected: normal launch starts on the title

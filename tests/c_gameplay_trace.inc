@@ -120,6 +120,23 @@
                 }
             }
             fprintf(trace, " %u %u", sector_hash, sector_check);
+            uint32_t block_hash = 2166136261u, block_check = 5381u;
+            for (int cell = 0; cell < bmapwidth * bmapheight; cell++)
+            {
+                block_hash = (block_hash ^ (uint32_t)cell) * 16777619u;
+                block_check = block_check * 33u + (uint32_t)cell;
+                for (mobj_t *a = blocklinks[cell]; a != NULL; a = a->bnext)
+                {
+                    const int64_t words[] = {a->type, a->x, a->y, a->z, a->angle, a->state - states, a->tics};
+                    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+                    {
+                        uint32_t word = (uint32_t)words[i];
+                        block_hash = (block_hash ^ word) * 16777619u;
+                        block_check = block_check * 33u + word;
+                    }
+                }
+            }
+            fprintf(trace, " %u %u", block_hash, block_check);
             fputc('\n', trace);
         }
     }

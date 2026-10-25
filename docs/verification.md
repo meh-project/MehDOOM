@@ -261,11 +261,15 @@ The [E4M8 completion recording](https://dsdarchive.com/files/demos/doom/38523/u4
 then reaches its exit in 4,082 ticks with 117 sampled views; E4M9 also completes.
 Root and independent game builds pass with the fix.
 
-The same check also completes all nine episode-two and all nine episode-four
-recordings, plus eight of episode three's nine maps, using the classic IWAD.
-Together with episode one, 35 of 36 individual maps reach their exits from normal
-starts with sampled rendering. These checks do not establish continuous campaign
-completion or the remaining rerelease map variants.
+The same check also completes all nine maps in each of episodes two, three and
+four, using the classic IWAD. Together with episode one, all 36 individual maps
+reach their exits from normal starts with sampled rendering. These checks do not
+establish continuous campaign completion or all rerelease map variants.
+
+[E3M4's completing route by Radek Pecka](https://dsdarchive.com/files/demos/doom/36980/e3m4-416.zip)
+takes 8,979 ticks with 257 sampled views, finishing at 100 health with 140/140
+kills and 4/4 secrets. Earlier recordings diverge as described below; no engine
+change was needed to complete this route.
 
 The [E3M4 recording by Xit Vono](https://dsdarchive.com/files/demos/doom/81638/e3m4-328.zip)
 completes in the pinned C reference but diverges in Meh. Temporary diagnostics
@@ -273,8 +277,8 @@ locate the first difference at tic 1,934: a moving sector's height check in C
 runs projectile contacts against an already overlapping pickup, cancelling a
 Lost Soul's newly started charge. Its subsequent chase consumes three extra
 gameplay random draws. Meh's height check does not run projectile contacts.
-This identifies a replay compatibility limitation, rather than establishing an
-E3M4 progression failure. No engine change was made to reproduce that side
+This identifies a replay compatibility limitation; the alternate route above
+verifies E3M4 progression. No engine change was made to reproduce that side
 effect; exact historical demo synchronisation remains deferred. Temporary
 diagnostics and the external-trace experiment were removed.
 
@@ -322,10 +326,20 @@ The remaining original recordings were compared against the pinned C engine:
   the next divergence, at tic 2,351, is the nested charge/movement result seen in
   MAP09. The original reference copy remains unmodified.
 
-Alternate recordings for E3M4, MAP09 and MAP20 also fail to finish in Meh; their
-first differences have not been traced. Those maps' normal-start completion
-therefore remains unverified. Temporary comparison code and engine diagnostics
-were removed; no additional permanent harness was added.
+Further MAP09 and MAP20 recordings also fail to finish in Meh; their first
+differences have not been traced. Shorter UV Speed routes subsequently complete
+both maps with monsters enabled:
+
+| Map | Recording author and download | Gameplay ticks | Health | Kills | Sampled views |
+| --- | --- | --- | --- | --- | --- |
+| MAP09 | [Vaclav Kunes](https://dsdarchive.com/files/demos/doom2/31215/lv09-101.zip) | 2,153 | 87 | 25/205 | 62 |
+| MAP20 | [Ian Sabourin](https://dsdarchive.com/files/demos/doom2/32829/lv20-034.zip) | 1,220 | 44 | 6/71 | 35 |
+
+Combined with the 30 UV Max completions above, these establish normal-start
+individual-map completion for all 32 classic DOOM II maps: 170,423 gameplay ticks
+and 4,883 sampled views. They do not prove complete exploration, every intended
+route or continuous campaign play. Temporary comparison code and engine
+diagnostics were removed; no additional permanent harness was added.
 
 ## Engine and application observations
 

@@ -77,11 +77,11 @@ Existing checks cover all 68 maps' exit mechanisms, representative menus and
 stories, save continuation, and native 35 Hz play at both classic and wide
 full-height sizes. They leave two acceptance gaps:
 
-- Complete normal campaign playthroughs. Recorded routes complete 35/36 classic
-  Ultimate DOOM maps and 30/32 classic DOOM II maps from normal starts. E3M4,
-  MAP09 and MAP20 still lack a completed route; some recordings diverge at
-  historical collision side effects. Individual map runs do not establish
-  continuous whole-campaign playthroughs or all rerelease variants.
+- Complete normal campaign playthroughs. Recorded routes complete all 36 classic
+  Ultimate DOOM maps and all 32 classic DOOM II maps from normal starts. These
+  individual map runs do not establish continuous whole-campaign playthroughs,
+  every route through each map or all rerelease variants. Some longer recordings
+  diverge at historical collision side effects.
 - Extended physical keyboard/mouse play. User playtesting confirms fullscreen
   return, E1M1 secrets and corrected audio compared against videos. A controlled
   native check also confirms measured music/effects and gameplay after five

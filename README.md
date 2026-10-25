@@ -481,6 +481,9 @@ Format 20 retains the next automap mark slot. Marks cycle through numbers 0–9,
 replacing one mark at a time; clearing marks restarts at zero. Placement and
 clearing match 512 operations from the pinned C routines. Earlier saves infer
 the next unused slot, or restart at zero when all ten slots are occupied.
+Marks use the IWAD's original `AMMNUM0`–`AMMNUM9` patches. Placement, patch
+offsets and the original 5×6 edge bounds match 1,024 C drawing scenes at classic
+and widescreen widths, also checked with both supplied games' digit artwork.
 Options include `-skill 1..5`, `-warp EPISODE MAP`
 for DOOM and `-warp MAP` for DOOM II. Unsupported options fail explicitly.
 No game data is distributed. Keep Steam IWADs outside this repository.
@@ -652,6 +655,7 @@ bash tools/check-damage-reference.sh
 bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh
 bash tools/check-automap-reference.sh
+bash tools/check-automap-marks-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh

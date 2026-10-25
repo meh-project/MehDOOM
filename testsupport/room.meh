@@ -64,6 +64,7 @@ fn Room() engine.Map, engine.Resources, error
 	for name = ["CREDIT","HELP","HELP1","HELP2","M_PAUSE"] { append(lumpNames,name); append(payloads,menuPatch) }
 	for name = ["WIMAP0","INTERPIC","WIF","WIENTER","WIOSTK","WIOSTI","WISCRT2","WITIME","WIPAR","WIPCNT","WICOLON","WISUCKS","WISPLAT","WIURH0"] { append(lumpNames,name); append(payloads,menuPatch) }
 	for i = 0; i < 10; i += 1 { append(lumpNames,"WINUM" + i.str()); append(payloads,menuPatch) }
+	for i = 0; i < 10; i += 1 { append(lumpNames,"AMMNUM" + i.str()); append(payloads,menuPatch) }
 	for i = 0; i < 9; i += 1 { append(lumpNames,"WILV0" + i.str()); append(payloads,menuPatch) }
 	for i = 0; i < 10; i += 1 { for j = 0; j < 3; j += 1 { append(lumpNames,"WIA00" + i.str() + "0" + j.str()); append(payloads,menuPatch) } }
 	for code = 33; code <= 95; code += 1 { append(lumpNames, "STCFN0" + code.str()); append(payloads, menuPatch) }

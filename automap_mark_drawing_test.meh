@@ -1,0 +1,55 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn compareAutomapMarkDrawing(t:test.Tester, resources:engine.Resources)
+{
+	path,ok = os.Getenv("MEHDOOM_AUTOMAP_DRAWING_REFERENCE"); if !ok { t.skip("run bash tools/check-automap-marks-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 1024 { t.fail("incomplete mark drawing reference"); ret }
+	level,unused,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = unused
+	map = new engine.Automap(level,new engine.Tables); map.X = 0; map.Y = 0; map.Scale = engine.FracUnit
+	actual = new engine.Framebuffer; expected = new engine.Framebuffer
+	for step = 0; step < 1024; step += 1
+	{
+		parts = strings.Split(rows[step]," "); if len(parts) != 32 { t.fail("invalid mark drawing columns"); ret }; fields = new([]int64)
+		for part = parts { value,valid = parseInt(part); if !valid { t.fail("invalid mark drawing integer"); ret }; append(fields,value) }
+		width = fields[1]; _ = actual.Resize(width); _ = expected.Resize(width); actual.OriginX = (width - 320) / 2; expected.OriginX = actual.OriginX
+		actual.Clear(13); expected.Clear(13); map.width = width; map.Marks = new([]engine.Vertex)
+		for i = 0; i < step % 11; i += 1
+		{
+			x = fields[2 + i * 3]; y = fields[3 + i * 3]; point = new engine.Vertex
+			point.X = (x - width / 2) * engine.FracUnit; point.Y = (84 - y) * engine.FracUnit; append(map.Marks,point)
+			if fields[4 + i * 3] != 0
+			{
+				patch,e = resources.Patch("AMMNUM" + i.str()); if e != nil { t.fail(e.str()); ret }; expected.DrawPatch(patch,x - expected.OriginX,y)
+			}
+		}
+		e = map.DrawMarks(actual,resources); if e != nil { t.fail(e.str()); ret }
+		if !binary.Equal(actual.Pixels,expected.Pixels) { t.fail("mark artwork differs from C drawing calls in case " + step.str()); ret }
+	}
+	t.expect(true,"1024 C mark drawing scenes match original digits, offsets, ordering and 5x6 clipping at four viewport widths")
+}
+
+fn testAutomapMarkArtwork(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = level
+	for i = 0; i < 10; i += 1
+	{
+		patch = new engine.Patch; patch.Width = 7; patch.Height = 9; patch.Left = i % 3 - 1; patch.Top = i % 4 - 2
+		patch.Pixels = bytes(63); patch.Mask = bytes(63)
+		for pixel = 0; pixel < 63; pixel += 1 { patch.Pixels[pixel] = byte(201 + i); if (pixel + i) % 3 != 0 { patch.Mask[pixel] = 1 } }
+		resources.patches["AMMNUM" + i.str()] = patch
+	}
+	compareAutomapMarkDrawing(t,resources)
+}
+
+fn testIWADAutomapMarkArtwork(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for original automap artwork"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	compareAutomapMarkDrawing(t,resources)
+}

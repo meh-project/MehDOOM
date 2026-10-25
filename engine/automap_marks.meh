@@ -1,0 +1,21 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 AM_drawMarks in src/doom/am_map.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+extend class Automap
+{
+	fn DrawMarks(frame:Framebuffer, resources:Resources) error
+	{
+		for i = 0; i < len(self.Marks); i += 1
+		{
+			mark = self.Marks[i]; x,y = self.Point(mark.X,mark.Y)
+			// The original deliberately uses 5×6 bounds rather than patch dimensions.
+			if x >= 0 and x <= frame.Width - 5 and y >= 0 and y <= 168 - 6
+			{
+				patch,e = resources.Patch("AMMNUM" + i.str()); if e != nil { ret e }
+				frame.DrawPatch(patch,x - frame.OriginX,y)
+			}
+		}; ret nil
+	}
+}

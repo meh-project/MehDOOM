@@ -29,8 +29,12 @@ simulation for 16,415 ticks, including fire/use commands and ordered audio event
 and continue identically after midpoint reloads. Command decoding matches 4,096
 pinned C cases; another 4,096 cases verify recorded movement and turning.
 The complete pinned C engine also runs headlessly for deeper gameplay comparison.
-All seven supplied recordings match 34 player/view/inventory/combat/random-state
-fields at every one of their 16,415 ticks: 558,110 field samples. This exposed
+All seven supplied recordings match 69 player/view/inventory/combat/random-state
+and animation fields at every one of their 16,415 ticks: 1,132,635 direct field
+samples. These include power-up timers, keys, owned weapons, ammunition capacities,
+backpack state, weapon/flash states and timers, weapon position, body animation and
+teleport reaction time. Inactive weapon/flash timers are normalised to zero.
+This comparison exposed
 and corrected fresh-game button latches, slide-trace rounding, dead-player command
 handling and pickup height clipping during lift movement. Sliding uses the original
 path traversal; corpse friction retains movement commands; height clipping checks

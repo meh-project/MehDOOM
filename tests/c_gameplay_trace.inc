@@ -87,6 +87,21 @@
                 }
                 fprintf(trace, " %u %u", hash, check);
             }
+            for (int i = 0; i < NUMPOWERS; i++) fprintf(trace, " %d", p->powers[i]);
+            for (int i = 0; i < NUMCARDS; i++) fprintf(trace, " %d", p->cards[i]);
+            for (int i = 0; i < NUMWEAPONS; i++) fprintf(trace, " %d", p->weaponowned[i]);
+            for (int i = 0; i < NUMAMMO; i++) fprintf(trace, " %d", p->maxammo[i]);
+            const int64_t player_words[] = {
+                p->backpack,
+                p->psprites[ps_weapon].state ? p->psprites[ps_weapon].state - states : 0,
+                p->psprites[ps_weapon].state ? p->psprites[ps_weapon].tics : 0,
+                p->psprites[ps_weapon].sx, p->psprites[ps_weapon].sy,
+                p->psprites[ps_flash].state ? p->psprites[ps_flash].state - states : 0,
+                p->psprites[ps_flash].state ? p->psprites[ps_flash].tics : 0,
+                p->mo->state - states, p->mo->tics, p->mo->reactiontime
+            };
+            for (size_t i = 0; i < sizeof(player_words) / sizeof(player_words[0]); i++)
+                fprintf(trace, " %lld", (long long)player_words[i]);
             fputc('\n', trace);
         }
     }

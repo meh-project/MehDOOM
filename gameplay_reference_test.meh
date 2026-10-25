@@ -100,6 +100,18 @@ fn worldTraceFingerprints(s:engine.Session, resources:engine.Resources) []int64
 	ret [sectors.Hash,sectors.Check,lines.Hash,lines.Check,sides.Hash,sides.Check]
 }
 
+fn playerExtraTraceValues(s:engine.Session) []int64
+{
+	g = s.Gear; map:int64 = 0; if g.Map { map = 1 }; backpack:int64 = 0; if g.Backpack { backpack = 1 }
+	values = [g.Invulnerable,g.Strength,g.Invisible,g.Suit,map,g.Infrared]
+	for key = g.Keys { append(values,int64(key)) }
+	for weapon = 1; weapon <= 9; weapon += 1 { append(values,int64(g.Weapons[weapon])) }
+	for ammo = g.MaxAmmo { append(values,ammo) }; append(values,backpack)
+	weaponTics = s.WeaponTics; if s.WeaponState == 0 { weaponTics = 0 }; flashTics = s.FlashTics; if s.FlashState == 0 { flashTics = 0 }
+	for value = [s.WeaponState,weaponTics,s.WeaponX,s.WeaponY,s.FlashState,flashTics,s.Player.State,s.Player.Tics,s.Player.Reaction] { append(values,value) }
+	ret values
+}
+
 fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
 {
 	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
@@ -107,6 +119,11 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 	s = new engine.Session(level,new engine.Tables); s.SoundVolume = 0; s.ConfigureGame(demo.Skill,game.Commercial)
 	labels = ["time","x","y","z","angle","momentum x","momentum y","momentum z","floor","ceiling","view z","view height","view delta","bob","health","armour","armour type","weapon","pending weapon","bullets","shells","cells","rockets","play random cursor","player state","kills","items","secrets","bonus","damage","refire","attack held","use held","extra light","actor count","actor word hash","actor word check"]
 	for label = ["sector word hash","sector word check","line word hash","line word check","side word hash","side word check"] { append(labels,label) }
+	for i = 0; i < 6; i += 1 { append(labels,"power " + i.str()) }
+	for i = 0; i < 6; i += 1 { append(labels,"key " + i.str()) }
+	for i = 1; i <= 9; i += 1 { append(labels,"owned weapon " + i.str()) }
+	for i = 0; i < 4; i += 1 { append(labels,"max ammo " + i.str()) }
+	for label = ["backpack","weapon state","weapon tics","weapon x","weapon y","flash state","flash tics","player body state","player body tics","player reaction"] { append(labels,label) }
 	for tick = 0; tick < len(rows); tick += 1
 	{
 		command,ok = demo.Next(); if !ok { t.fail("recording ended before its C trace"); ret }; if (command.Buttons & 128) != 0 { t.fail("special demo command needs explicit ticker dispatch"); ret }
@@ -115,6 +132,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 		actual = [s.Time,p.X,p.Y,p.Z,p.Angle,p.MomX,p.MomY,p.MomZ,p.Floor,p.Ceiling,p.ViewZ,p.ViewHeight,p.ViewDelta,p.Bob,g.Health,g.Armor,g.ArmorType,g.Weapon,g.PendingWeapon,g.Ammo[0],g.Ammo[1],g.Ammo[2],g.Ammo[3],play,dead,g.Kills,g.Items,g.Secrets,g.Bonus,g.Damage,s.refire,attack,use,s.ExtraLight]
 		count,hash,check = actorTraceFingerprint(s); append(actual,count); append(actual,hash); append(actual,check)
 		for value = worldTraceFingerprints(s,resources) { append(actual,value) }
+		for value = playerExtraTraceValues(s) { append(actual,value) }
 		parts = strings.Split(rows[tick]," "); if len(parts) != len(labels) { t.fail("invalid full-engine trace columns"); ret }
 		for field = 0; field < len(labels); field += 1
 		{
@@ -136,7 +154,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 			}
 		}
 	}
-	t.expect(true,format("{} {}: {} complete C gameplay tics match player state, gameplay randomness and ordered actor/map fingerprints",name,demo.Map,demo.Ticks))
+	t.expect(true,format("{} {}: {} complete C gameplay tics match player/weapon state, gameplay randomness and ordered actor/map fingerprints",name,demo.Map,demo.Ticks))
 	println("gameplay C reference {} {}: {} ticks, {} fields per tick",name,demo.Map,demo.Ticks,len(labels))
 }
 

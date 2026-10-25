@@ -38,6 +38,25 @@ fn testAutomapControlMessages(t:test.Tester)
 	t.expect(preview.session.Message == "","automap notices expire through the shared HUD timer")
 }
 
+fn testAutomapLevelTitlePlacement(t:test.Tester)
+{
+	preview = shortcutRoom(t); if preview == nil { ret }; changed,e = preview.Handle(shortcutKey(48)); if e != nil { t.fail(e.str()); ret }
+	for commercial = [false,true]
+	{
+		preview.game.Commercial = commercial; preview.current = "E1M1"; title = "E1M1: HANGAR"
+		if commercial { preview.current = "MAP01"; title = "LEVEL 1: ENTRYWAY" }
+		for width = [320,426]
+		{
+			preview.viewportWidth = width; e = preview.world.SetWidth(width); if e != nil { t.fail(e.str()); ret }; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
+			expected = new engine.Framebuffer; _ = expected.Resize(width); expected.OriginX = (width - 320) / 2
+			font,e = preview.resources.Patch("STCFN033"); if e != nil { t.fail(e.str()); ret }; e = app.DrawText(expected,preview.resources,title,0,167 - font.Height); if e != nil { t.fail(e.str()); ret }
+			// The synthetic room has no walls in the title rows and no marks.
+			for y = 167 - font.Height; y < 168; y += 1 { for x = 0; x < width; x += 1 { if preview.Frame.Pixels[y * width + x] != expected.Pixels[y * width + x] { t.fail("automap title differs at width " + width.str() + " for " + preview.current); ret } } }
+		}
+	}
+	t.expect(true,"both games draw full level names at the original font-height baseline and centred classic origin")
+}
+
 fn testExplicitPause(t:test.Tester)
 {
 	preview = shortcutRoom(t); if preview == nil { ret }

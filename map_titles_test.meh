@@ -1,0 +1,24 @@
+@testinc engine
+@inc test
+@inc os
+@inc strings
+
+fn testOriginalMapTitles(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MAP_TITLES_REFERENCE"); if !ok { t.skip("run bash tools/check-map-titles-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n")
+	if len(rows) != 68 { t.fail("incomplete original map title reference"); ret }; game = new engine.Game
+	for row = rows
+	{
+		parts = strings.Split(row,"|"); if len(parts) != 2 { t.fail("invalid map title reference"); ret }
+		game.Commercial = len(parts[0]) == 5
+		if engine.MapTitle(game,parts[0]) != parts[1] { t.fail("incorrect original automap title for " + parts[0]); ret }
+	}
+	t.expect(true,"all 68 original level titles match the pinned source in HUD font case")
+	for name = ["MAP00","MAP33","E0M1","E5M1","E1M0","E1M10","TESTROOM",""]
+	{
+		for commercial = [false,true] { game.Commercial = commercial; t.expect(engine.MapTitle(game,name) == name,"unknown maps retain their identifiers") }
+	}
+	game.Commercial = true; t.expect(engine.MapTitle(game,"E1M1") == "E1M1","DOOM II does not borrow episode titles")
+	game.Commercial = false; t.expect(engine.MapTitle(game,"MAP01") == "MAP01","DOOM does not borrow sequel titles")
+}

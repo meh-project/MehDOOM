@@ -370,7 +370,7 @@ class Preview
 			{
 				self.automap.DrawActors(base,self.session.Player.Camera(),gear.Map,self.session.Actors)
 				e = self.automap.DrawMarks(base,self.resources); if e != nil { ret false,e }
-				e = DrawText(base,self.resources,self.current,0,158); if e != nil { ret false,e }
+				e = DrawAutomapTitle(base,self.resources,self.game,self.current); if e != nil { ret false,e }
 			}
 			e = drawHUD(base,self.resources,self.session.Gear,self.session.Face); if e != nil { ret false,e }
 			message = self.HUDMessage()

@@ -1,0 +1,84 @@
+@mod engine
+
+// Translated from Chocolate Doom 3.1.1 hu_stuff.c and d_englsh.h.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+
+// MapTitle supplies the original automap names in HUD font case.
+fn MapTitle(game:Game, name:string) string
+{
+	if game.Commercial
+	{
+		if name == "MAP01" { ret "LEVEL 1: ENTRYWAY" }
+		if name == "MAP02" { ret "LEVEL 2: UNDERHALLS" }
+		if name == "MAP03" { ret "LEVEL 3: THE GANTLET" }
+		if name == "MAP04" { ret "LEVEL 4: THE FOCUS" }
+		if name == "MAP05" { ret "LEVEL 5: THE WASTE TUNNELS" }
+		if name == "MAP06" { ret "LEVEL 6: THE CRUSHER" }
+		if name == "MAP07" { ret "LEVEL 7: DEAD SIMPLE" }
+		if name == "MAP08" { ret "LEVEL 8: TRICKS AND TRAPS" }
+		if name == "MAP09" { ret "LEVEL 9: THE PIT" }
+		if name == "MAP10" { ret "LEVEL 10: REFUELING BASE" }
+		if name == "MAP11" { ret "LEVEL 11: 'O' OF DESTRUCTION!" }
+		if name == "MAP12" { ret "LEVEL 12: THE FACTORY" }
+		if name == "MAP13" { ret "LEVEL 13: DOWNTOWN" }
+		if name == "MAP14" { ret "LEVEL 14: THE INMOST DENS" }
+		if name == "MAP15" { ret "LEVEL 15: INDUSTRIAL ZONE" }
+		if name == "MAP16" { ret "LEVEL 16: SUBURBS" }
+		if name == "MAP17" { ret "LEVEL 17: TENEMENTS" }
+		if name == "MAP18" { ret "LEVEL 18: THE COURTYARD" }
+		if name == "MAP19" { ret "LEVEL 19: THE CITADEL" }
+		if name == "MAP20" { ret "LEVEL 20: GOTCHA!" }
+		if name == "MAP21" { ret "LEVEL 21: NIRVANA" }
+		if name == "MAP22" { ret "LEVEL 22: THE CATACOMBS" }
+		if name == "MAP23" { ret "LEVEL 23: BARRELS O' FUN" }
+		if name == "MAP24" { ret "LEVEL 24: THE CHASM" }
+		if name == "MAP25" { ret "LEVEL 25: BLOODFALLS" }
+		if name == "MAP26" { ret "LEVEL 26: THE ABANDONED MINES" }
+		if name == "MAP27" { ret "LEVEL 27: MONSTER CONDO" }
+		if name == "MAP28" { ret "LEVEL 28: THE SPIRIT WORLD" }
+		if name == "MAP29" { ret "LEVEL 29: THE LIVING END" }
+		if name == "MAP30" { ret "LEVEL 30: ICON OF SIN" }
+		if name == "MAP31" { ret "LEVEL 31: WOLFENSTEIN" }
+		if name == "MAP32" { ret "LEVEL 32: GROSSE" }
+	}
+	else
+	{
+		if name == "E1M1" { ret "E1M1: HANGAR" }
+		if name == "E1M2" { ret "E1M2: NUCLEAR PLANT" }
+		if name == "E1M3" { ret "E1M3: TOXIN REFINERY" }
+		if name == "E1M4" { ret "E1M4: COMMAND CONTROL" }
+		if name == "E1M5" { ret "E1M5: PHOBOS LAB" }
+		if name == "E1M6" { ret "E1M6: CENTRAL PROCESSING" }
+		if name == "E1M7" { ret "E1M7: COMPUTER STATION" }
+		if name == "E1M8" { ret "E1M8: PHOBOS ANOMALY" }
+		if name == "E1M9" { ret "E1M9: MILITARY BASE" }
+		if name == "E2M1" { ret "E2M1: DEIMOS ANOMALY" }
+		if name == "E2M2" { ret "E2M2: CONTAINMENT AREA" }
+		if name == "E2M3" { ret "E2M3: REFINERY" }
+		if name == "E2M4" { ret "E2M4: DEIMOS LAB" }
+		if name == "E2M5" { ret "E2M5: COMMAND CENTER" }
+		if name == "E2M6" { ret "E2M6: HALLS OF THE DAMNED" }
+		if name == "E2M7" { ret "E2M7: SPAWNING VATS" }
+		if name == "E2M8" { ret "E2M8: TOWER OF BABEL" }
+		if name == "E2M9" { ret "E2M9: FORTRESS OF MYSTERY" }
+		if name == "E3M1" { ret "E3M1: HELL KEEP" }
+		if name == "E3M2" { ret "E3M2: SLOUGH OF DESPAIR" }
+		if name == "E3M3" { ret "E3M3: PANDEMONIUM" }
+		if name == "E3M4" { ret "E3M4: HOUSE OF PAIN" }
+		if name == "E3M5" { ret "E3M5: UNHOLY CATHEDRAL" }
+		if name == "E3M6" { ret "E3M6: MT. EREBUS" }
+		if name == "E3M7" { ret "E3M7: LIMBO" }
+		if name == "E3M8" { ret "E3M8: DIS" }
+		if name == "E3M9" { ret "E3M9: WARRENS" }
+		if name == "E4M1" { ret "E4M1: HELL BENEATH" }
+		if name == "E4M2" { ret "E4M2: PERFECT HATRED" }
+		if name == "E4M3" { ret "E4M3: SEVER THE WICKED" }
+		if name == "E4M4" { ret "E4M4: UNRULY EVIL" }
+		if name == "E4M5" { ret "E4M5: THEY WILL REPENT" }
+		if name == "E4M6" { ret "E4M6: AGAINST THEE WICKEDLY" }
+		if name == "E4M7" { ret "E4M7: AND HELL FOLLOWED" }
+		if name == "E4M8" { ret "E4M8: UNTO THE CRUEL" }
+		if name == "E4M9" { ret "E4M9: FEAR" }
+	}; ret name
+}

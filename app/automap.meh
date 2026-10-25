@@ -2,6 +2,12 @@
 @inc engine
 @inc window
 
+fn DrawAutomapTitle(frame:engine.Framebuffer, resources:engine.Resources, game:engine.Game, name:string) error
+{
+	font,e = resources.Patch("STCFN033"); if e != nil { ret e }
+	ret DrawText(frame,resources,engine.MapTitle(game,name),0,167 - font.Height)
+}
+
 class MapControls
 {
 	keys:[]byte

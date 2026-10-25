@@ -422,6 +422,8 @@ G for grid, 0 for the complete map, M to mark and C to clear marks. WASD still m
 the player; Escape pauses and opens the menu.
 Follow, grid, mark and clear controls show the original four-second HUD messages,
 including the mark number before placement. They respect the messages setting.
+The automap also shows the original full level title, positioned using the HUD
+font height. All 68 DOOM/Ultimate DOOM and DOOM II titles match the pinned source.
 During gameplay, type `iddqd` for god mode, `idfa` for armour and ammunition,
 or `idkfa` to include keys. Noclip uses `idspispopd` in DOOM and `idclip` in
 DOOM II; it skips pickups and crossing triggers as in the original.
@@ -656,6 +658,7 @@ bash tools/check-monster-damage-reference.sh
 bash tools/check-cheat-reference.sh
 bash tools/check-automap-reference.sh
 bash tools/check-automap-marks-reference.sh
+bash tools/check-map-titles-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh

@@ -286,6 +286,12 @@ The changed rerelease maps E2M4 and E4M7 also complete their classic recordings,
 with the same exit statistics as the classic IWAD. E4M1's classic recording does
 not complete on the rerelease in either engine; it cannot validate that variant.
 
+The existing campaign runtime check subsequently passes all 36 rerelease maps
+on skills three and five: 25,200 scripted ticks, 72 save/load continuations and
+42 encountered sound resources. Its 73 assertions cover simulation, sampled
+world/weapon/HUD rendering, music decoding and deterministic reloads. This uses
+an invulnerable scripted player; it does not establish normal route completion.
+
 ### DOOM II
 
 DOOM II route checks identified a separate charge collision bug in MAP09.
@@ -340,6 +346,41 @@ individual-map completion for all 32 classic DOOM II maps: 170,423 gameplay tick
 and 4,883 sampled views. They do not prove complete exploration, every intended
 route or continuous campaign play. Temporary comparison code and engine
 diagnostics were removed; no additional permanent harness was added.
+
+## Continuous campaign checks
+
+Temporary playback code drives the existing session, campaign, intermission and
+finale classes through whole recordings, retaining inventory and random streams
+between maps. Views are sampled once per game second, with no prepared keys,
+cleared monsters or repositioned players. This is accelerated headless execution,
+not a native real-time input or audio check.
+
+| Campaign | Recording | Completed maps | Commands through finale entry | Sampled views | Final health |
+| --- | --- | --- | --- | --- | --- |
+| Episode 1 | [Vile](https://dsdarchive.com/files/demos/doom/38713/ep1-1818.zip) | 9 | 42,572 | 1,217 | 5 |
+| Episode 2 | [Radek Pecka](https://dsdarchive.com/files/demos/doom/43738/ep2-2911.zip) | 9 | 65,493 | 1,872 | 144 |
+| Episode 3 | [Versharp](https://dsdarchive.com/files/demos/doom/43827/ep3-0348.zip) | 8 main maps | 9,604 | 275 | 45 |
+| Episode 4 | [Tatsurd-cacocaco](https://dsdarchive.com/files/demos/doom/43897/ep4-2058.zip) | 9 | 50,720 | 1,450 | 160 |
+
+Episode one's initial adapter advanced intermission counters on the same tick
+that it initialised them, loading E1M2 one command too early. Correcting the
+temporary adapter's input phase fixes that failure; no production change was
+needed. All nine level-start command positions then match the pinned C engine.
+Episode three's longer UV Max movie stalls in E3M4; the completing speed route
+above verifies its main campaign, with E3M9 covered separately.
+
+The [continuous DOOM II recording by Radek Pecka](https://dsdarchive.com/files/demos/doom2/26849/30uv2609.zip)
+found a real crash on completing MAP08. `parseInt` uses base-zero rules, so `08`
+and `09` fail and the par table receives index −1. Par lookup and intermission
+artwork selection now use Meh's decimal `int` conversion for canonical map names.
+The extended existing count-up check reproduced the abort before the fix.
+Afterwards its twelve assertions pass, as do six real-IWAD intermissions,
+including MAP08 and MAP09. Root and independent game builds pass.
+
+The corrected continuous DOOM II run completes 23 maps, including MAP31, before
+stalling in MAP23. That failure remains to be diagnosed; its cause is not inferred
+from other recordings' divergences. This does not invalidate the separate
+32-map completion routes. Temporary playback code is kept outside the repository.
 
 ## Engine and application observations
 

@@ -71,10 +71,11 @@ geometry, triggers, monsters and progression. Historical crashes, memory bugs
 and arbitrary engine limits need not be reproduced.
 
 Campaign mechanics, combat, rendering, menus, automap, saves, intermissions,
-finales, sound and music are implemented. Current native gameplay, display and
-shutdown smoke checks pass. Full delivery is still unproven: complete campaign
-playthroughs and broader desktop/input acceptance remain outstanding. Short
-native runs and headless scripts do not establish those.
+finales, sound and music are implemented. Programmatic routes complete all 68
+classic maps, and continuous runs complete all four Ultimate DOOM episodes.
+Native gameplay, display, audio and shutdown checks pass. The continuous DOOM II
+replay still stalls in MAP23 and requires investigation. Full manual campaign
+playthroughs are not an acceptance requirement.
 
 Current data targets are the supplied classic DOOM/Ultimate DOOM and DOOM II
 IWADs. Multiplayer, controllers, PWAD/DeHackEd game support, other Doom-engine

@@ -59,7 +59,7 @@ class Intermission
 	}
 	fn levelPatch(name:string) string
 	{
-		if self.game.Commercial { number,_ = parseInt(name[3:5]); number -= 1; prefix = "CWILV"; if number < 10 { prefix += "0" }; ret prefix + number.str() }
+		if self.game.Commercial { number = int(name[3:5]) - 1; prefix = "CWILV"; if number < 10 { prefix += "0" }; ret prefix + number.str() }
 		ret "WILV" + (int(name[1]) - 49).str() + (int(name[3]) - 49).str()
 	}
 	fn patch(resources:engine.Resources, name:string, x:int64, y:int64) error

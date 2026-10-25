@@ -71,21 +71,23 @@ The current native gameplay, widescreen/full-height view, quit and title-to-demo
 checks pass with normal desktop access. Earlier sandboxed Cocoa failures did not
 reproduce under those permissions.
 
-## Acceptance still outstanding
+## Programmatic acceptance
 
 Existing checks cover all 68 maps' exit mechanisms, representative menus and
 stories, save continuation, and native 35 Hz play at both classic and wide
-full-height sizes. They leave two acceptance gaps:
+full-height sizes. Normal-start recordings complete all 68 classic maps, and
+continuous runs complete all four Ultimate DOOM episodes with carried inventory.
 
-- Complete normal campaign playthroughs. Recorded routes complete all 36 classic
-  Ultimate DOOM maps and all 32 classic DOOM II maps from normal starts. These
-  individual map runs do not establish continuous whole-campaign playthroughs,
-  every route through each map or all rerelease variants. Some longer recordings
-  diverge at historical collision side effects.
-- Extended physical keyboard/mouse play. User playtesting confirms fullscreen
-  return, E1M1 secrets and corrected audio compared against videos. A controlled
-  native check also confirms measured music/effects and gameplay after five
-  fullscreen app switches and an E1M2 transition; longer play remains unverified.
+The continuous DOOM II replay still stalls in MAP23 and requires diagnosis.
+Some recordings diverge at historical collision side effects; exact demo
+synchronisation is outside the delivery scope. Passing individual routes does
+not establish every route through each map or all rerelease variants.
+
+Full manual playthroughs are not required: the user explicitly requested
+programmatic evidence of map viability. User playtesting covers E1M1–E1M5,
+fullscreen return, secrets and corrected audio. Existing native checks separately
+verify measured 35 Hz play, music/effects after five fullscreen switches,
+minimise/restore and clean shutdown.
 
 [Verification records](verification.md) retain the detailed historical results,
 reference command catalogue and native profiles. Consult them when investigating

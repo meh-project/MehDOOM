@@ -51,6 +51,8 @@ be controlled or saved.
 Click the gameplay view to capture the pointer. This click is consumed rather
 than firing. Focus changes and fullscreen transitions release capture; click
 again to resume looking around. Close the window or use Command-Q to quit.
+Command-M minimises a windowed game; Command-H hides the application. Returning
+leaves mouse capture released until you click the gameplay view.
 
 ## Menus and shortcuts
 

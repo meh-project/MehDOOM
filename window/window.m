@@ -303,6 +303,9 @@ static void mehInstallMenus(MehWindowState *state, NSString *name)
 	NSMenu *view = mehAddNativeMenu(state->mainMenu, @"View");
 	mehAddNativeItem(view, @"Enter Full Screen", @selector(toggleFullScreen:),
 		@"f", NSEventModifierFlagCommand | NSEventModifierFlagControl, nil);
+	NSMenu *window = mehAddNativeMenu(state->mainMenu, @"Window");
+	mehAddNativeItem(window, @"Minimise", @selector(performMiniaturize:),
+		@"m", NSEventModifierFlagCommand, nil);
 	[app setDelegate:state->delegate];
 	[app setMainMenu:state->mainMenu];
 }

@@ -1,7 +1,11 @@
-/mehdoom
+/doom
 /wadinspect
 /wadinspect.dSYM/
-/mehdoom.dSYM/
+/doom.dSYM/
+/game/doom
+/game/doom.dSYM/
+/viewer/wadinspect
+/viewer/wadinspect.dSYM/
 /build/
 /dist/
 /reference/

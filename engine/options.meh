@@ -15,7 +15,7 @@ struct Options
 // OptionsParser declares the command line and generates matching help.
 fn OptionsParser() args.ArgParser
 {
-	parser = new args.ArgParser("mehdoom", "Play DOOM and DOOM II in Meh")
+	parser = new args.ArgParser("doom", "Play DOOM and DOOM II in Meh")
 	parser.addStr("i","iwad","Path to a DOOM or DOOM II IWAD",""); parser.required("iwad")
 	parser.addInt("s","skill","Skill level, 1..5",3)
 	parser.addStr("w","warp","Start at EPISODE MAP (DOOM) or MAP (DOOM II)","")

@@ -10,51 +10,51 @@
 fn main()
 {
 	options, e = engine.ParseOptions(argv)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(2) }
+	if e != nil { eprintln("doom: " + e.str()); exit(2) }
 	if options.Help
 	{
 		println(engine.OptionsParser().help())
 		ret
 	}
 	wad, e = engine.OpenWAD(options.IWAD)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	game, e = engine.Identify(wad)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	mapName, e = engine.StartMap(options, game)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(2) }
+	if e != nil { eprintln("doom: " + e.str()); exit(2) }
 	level, e = engine.LoadMap(wad, mapName)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	resources, e = new engine.Resources(wad)
 	if e == nil { e = resources.ValidateMap(level) }
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	if options.Check
 	{
 		println("{} {}: {} vertices, {} lines, {} sectors, {} things", game.Title, mapName, len(level.Vertices), len(level.Lines), len(level.Sectors), len(level.Things))
 		ret
 	}
 	preview, e = new app.Preview(level, resources, game)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	preview.NoMonsters = options.NoMonsters; preview.FastMonsters = options.FastMonsters; preview.RespawnMonsters = options.RespawnMonsters; preview.ConfigureGame(options.Skill)
 	settingsPath, pathError = app.SettingsPath(wad)
-	if pathError != nil { eprintln("mehdoom: " + pathError.str()) }
+	if pathError != nil { eprintln("doom: " + pathError.str()) }
 	else
 	{
 		settings, settingsError = app.LoadSettings(settingsPath)
-		if settingsError != nil { eprintln("mehdoom: " + settingsError.str()) }; preview.Configure(settings)
+		if settingsError != nil { eprintln("doom: " + settingsError.str()) }; preview.Configure(settings)
 		preview.Store = new app.SaveStore(wad,os.PathJoin(os.Dir(settingsPath),"saves"))
 	}
-	if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	app, e = new Application("MehDOOM", 960, 720, true)
-	if e != nil { eprintln("mehdoom: " + e.str()); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	sound, soundError = new audio.Output(resources,false)
-	if soundError != nil { eprintln("mehdoom: " + soundError.str()) }
+	if soundError != nil { eprintln("doom: " + soundError.str()) }
 	canvas, e = app.Canvas()
 	texture:Texture
 	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
 	if e == nil { e = preview.Draw(canvas, texture) }
 	if e == nil and preview.Settings.Fullscreen { e = app.ToggleFullscreen() }
 	if e == nil { e = app.StartFrames() }
-	if e != nil { eprintln("mehdoom: " + e.str()); if sound != nil { sound.Close() }; app.Close(); exit(1) }
+	if e != nil { eprintln("doom: " + e.str()); if sound != nil { sound.Close() }; app.Close(); exit(1) }
 	for
 	{
 		event = app.Next()
@@ -64,29 +64,29 @@ fn main()
 		if sound != nil
 		{
 			musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())
-			if musicError != nil { eprintln("mehdoom: " + musicError.str()) }
+			if musicError != nil { eprintln("doom: " + musicError.str()) }
 			if preview.AudioReset or preview.Settings.SoundVolume == 0 { sound.Stop() }; preview.AudioReset = false
 			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
-			if soundError != nil { eprintln("mehdoom: " + soundError.str()) }
+			if soundError != nil { eprintln("doom: " + soundError.str()) }
 			soundError = sound.Update(preview.AudioActors(),preview.Listener(),preview.Settings.SoundVolume)
-			if soundError != nil { eprintln("mehdoom: " + soundError.str()) }
+			if soundError != nil { eprintln("doom: " + soundError.str()) }
 		}
 		if e == nil
 		{
 			viewportChanged,viewportError = preview.SyncViewport(canvas); changed = changed or viewportChanged; if viewportError != nil { e = viewportError }
 			platformChanged, platformError = preview.SyncPlatform(app); changed = changed or platformChanged
-			if platformError != nil { eprintln("mehdoom: " + platformError.str()) }
+			if platformError != nil { eprintln("doom: " + platformError.str()) }
 			if preview.SettingsDirty
 			{
 				preview.SettingsDirty = false
 				if settingsPath != ""
 				{
 					saveError = preview.Settings.Save(settingsPath)
-					if saveError != nil { eprintln("mehdoom: " + saveError.str()); preview.Menu.Status = "SETTINGS SAVE FAILED" }
+					if saveError != nil { eprintln("doom: " + saveError.str()); preview.Menu.Status = "SETTINGS SAVE FAILED" }
 				}
 			}
 		}
 		if e == nil and changed { e = preview.Draw(canvas, texture) }
-		if e != nil { eprintln("mehdoom: " + e.str()); if sound != nil { sound.Close() }; texture.Close(); app.Close(); exit(1) }
+		if e != nil { eprintln("doom: " + e.str()); if sound != nil { sound.Close() }; texture.Close(); app.Close(); exit(1) }
 	}
 }

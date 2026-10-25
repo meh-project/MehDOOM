@@ -1,0 +1,1036 @@
+# Verification records
+
+This page retains the detailed observations recorded during implementation.
+They describe the scope of particular checks, rather than proving the whole game
+is complete or requiring compatibility with every historical bug.
+
+Use [the development guide](development.md) for routine validation. Add or extend
+checks for real behaviour and reported bugs; a new reference harness is not the
+default. Map compatibility takes priority over correcting a map-dependent quirk.
+
+Native timing results below are historical. Current desktop acceptance still
+needs a usable Cocoa/Metal session with an awake display; recent automated runs
+could not initialise Cocoa or receive display-link frames.
+
+## Engine and application observations
+
+### Resources and rendering
+
+Foundation builds and its native lifecycle, canvas and resize checks pass.
+The checked WAD reader, classic map decoder, fixed-point arithmetic, binary
+angles and independent random streams are implemented. All 36 Ultimate DOOM
+and 32 DOOM II maps in the supplied classic IWADs decode successfully; 17,210
+arithmetic, random and table samples match the pinned C reference.
+
+Palette, patch, flat and wall-texture decoding, a reusable 320 × 200 indexed
+framebuffer, and GPU-safe texture updates with per-draw sampling are implemented.
+The world preview renders BSP walls, floors, ceilings, sky, lighting and masked
+wall textures. Projection, BSP-side calculations, wall columns and packed floor
+spans match 23,787 samples from the pinned C renderer routines.
+
+The full-width status-bar view uses 168 world rows with its horizon at row 84;
+the weapon shares the original 16-pixel upward offset. Walls, planes, sprites,
+masked textures and fuzz clip above the HUD. View setup and weapon clipping
+match 368 projection rows and 42 column cases from the pinned C routines, with
+additional classic/widescreen, free-look and expanded-FoV scene checks.
+
+World sprites paint from far to near, preserving incoming order for equal scales.
+The sort matches 320 pinned C cases with up to 512 sprites. Pixel checks cover
+spectres sampling farther sprites, equal-scale overdraw and clearing stale draw
+entries. Sorting reuses its projection storage and leaves world depth unchanged
+so earlier sprites cannot block later ones. Live sessions collect each visible
+sector once in BSP order, then follow its head-inserted actor list. Relinks change
+equal-scale overlap; cached sectors also supply sprite lighting after direct
+coordinate changes. Checks cover both sides of a portal, shared-sector BSP leaves
+and visible overlap across save/load.
+
+Horizontal sprite edges use the original rounding and reciprocal texture steps;
+mirrored rotations retain their patch anchor. These calculations match 8,192 C
+samples at classic and wider viewport widths, including off-centre offsets and
+scales immediately above and below 1:1.
+
+Scaled world sprites retain and draw their checked WAD posts independently,
+including adjacent and overlapping posts. The post sampler matches all 819,200
+pixels and final fuzz phases in 4,096 C cases covering transparent gaps, clipping,
+colour maps, view heights and free look. Synthetic mask-only patches still work;
+post storage is owned, and sampling never reads beyond a checked lump.
+
+Masked wall columns covered by one patch also draw its original posts, using the
+wall reciprocal and saved clipping bounds. All 819,200 pixels and drawn-row depth
+updates match 4,096 pinned C column cases. Horizontal patch origins and texture
+wrapping select the source column; vertical patch origins remain ignored on this
+raw-column path, as in the original. Overlapping patch columns retain a safe
+composite fallback rather than reproducing the original medusa memory-read bug.
+
+World sprites now clip against saved wall silhouettes, including height tests,
+closed portals and the original side test for segments crossing a sprite's depth.
+Masked wall columns paint between sprites and are consumed once per frame;
+remaining columns paint after the sprites. This replaces per-pixel depth rejection
+for sprites, preserving transparent fence overlap and spectre backgrounds.
+
+The clipping path matches 1,024 cases from the pinned `R_DrawSprite`, including
+6,553,600 raster pixels, clip bounds, consumed masked columns and final fuzz phase.
+Scene checks cover a farther sprite and nearer spectre separated by a fence,
+reversed actor input order, and resetting the cached data on subsequent frames.
+
+### Campaign and recorded gameplay
+
+Campaign checks render all 68 supplied classic maps at eight view angles.
+Every map also runs a 350-tick movement/use/fire script on skills three and five,
+with actor, weapon and HUD rendering plus encountered sound and map-music checks.
+
+All 136 combinations reach a mid-run save and continue identically after reload,
+including ordered audio events and saved world/exploration state. These runs
+cover 47,600 scripted ticks plus their resumed continuations.
+
+Checked single-player demo decoding supports original 1.9 and longtics command
+streams. All seven built-in recordings in the supplied IWADs drive the headless
+simulation for 16,415 ticks, including fire/use commands and ordered audio events,
+and continue identically after midpoint reloads. Command decoding matches 4,096
+pinned C cases; another 4,096 cases verify recorded movement and turning.
+
+The complete pinned C engine also runs headlessly for deeper gameplay comparison.
+All seven supplied recordings match 69 player/view/inventory/combat/random-state
+and animation fields at every one of their 16,415 ticks: 1,132,635 direct field
+samples. These include power-up timers, keys, owned weapons, ammunition capacities,
+backpack state, weapon/flash states and timers, weapon position, body animation and
+teleport reaction time. Inactive weapon/flash timers are normalised to zero.
+
+This comparison exposed
+and corrected fresh-game button latches, slide-trace rounding, dead-player command
+handling and pickup height clipping during lift movement. Sliding uses the original
+path traversal; corpse friction retains movement commands; height clipping checks
+live thing contacts before geometry, preserving the dropped-weapon pickup on MAP26.
+
+At every tick, the traces also compare actor counts and two ordered 32-bit
+fingerprints over 21 actor fields: type, position, momentum, angle, floor/ceiling,
+dimensions, flags, health, state/tics and monster decision counters. The separately
+owned player and immutable teleport destinations are excluded from actor hashes.
+
+The same recordings also match paired fingerprints for sectors, lines and sides
+at every tick, including floor/ceiling heights and flats, light levels, sector and
+line specials, tags, flags, wall textures and scrolling offsets. Texture names are
+normalised to the original resource indices before comparison.
+
+Paired fingerprints over each sector's live actor chain also match at every tick,
+including ordering and cached membership during movement and projectile actions.
+The collision block lists match paired fingerprints at every tick too, including
+the player's membership, per-cell order and the linked objects' live state.
+
+Actor relationships, rendering, cosmetic randomness and audio equivalence require
+their separate checks; matching fingerprints do not prove complete world equivalence.
+The title/credit/demo cycle is connected: normal launch starts on the title
+without an open menu, then plays the supplied recordings with their original
+music, sound effects and HUD. Sequence entries and page deadlines match 120
+pinned C cases across shareware, registered, Ultimate and DOOM II variants.
+
+Headless checks complete and repeat both supplied games' full cycles, including classic
+and widescreen demo frames. Menus leave recordings running; focus loss suspends
+them. Recordings have separate worlds, cannot be controlled or saved, and are
+discarded when starting or loading a real game. These checks do not establish
+exact DOS demo synchronisation.
+
+Recorded HUD messages use the demo's session. Forced F8/F11 settings notices
+remain visible when messages are disabled, expire after 140 demo ticks, and
+reset with the next recording. Title/credit pages do not tick the level HUD.
+
+Native verification of the new title-to-demo cycle remains outstanding: the
+display link produced no usable frame events in the current session, and the
+previously passing native quit control also timed out.
+
+Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
+Dead player bodies retain the original quarter height and can be flattened by
+closing ceilings. Corpse clipping, step-edge friction and signed movement
+substeps match 2,344 cases from the pinned C routines; body dimensions survive
+save/load, including migration of older saves.
+
+### Map mechanics and world movement
+
+Manual doors, tagged door switches and crossing-triggered doors update the
+world through stable sector thinker indices. Mouse turning and optional vertical
+free look, a DOOM-style main menu and persistent settings are available.
+
+Switches use the original 40 texture pairs and game tiers, searching pair order
+before wall-part order. All 176 eligible names and 8,192 activation cases match
+C, including unrecognised prefixes, first-button-slot press origins and repeated
+presses that retain their original reset texture and countdown across saves.
+
+Normal and secret exit switches and walkover exits advance using the
+original campaign routes, including returns from secret levels.
+Intermissions show the original map backgrounds, animated statistics, elapsed
+time, par times and episode location screens, with their music and sound effects.
+
+Single-player kill totals include monster infighting.
+The original episode stories and artwork, episode-three bunny scroll, DOOM II
+mid-campaign and secret-level stories, and interactive cast ending are implemented.
+
+Finales use the original text, backgrounds, sprite states, music and sound effects.
+Cast walk, attack and death timing, attack alternation, repeated input and sounds
+match 32,768 C states. All seventeen names and type order match the original;
+labels retain its centring for odd and even widths. Zero-duration cast frames
+advance on the next tick instead of receiving the pause for indefinite frames.
+
+Normal and fast lifts, cycling platforms, platform stop/restart triggers,
+raised/lowered floors and stair builders are implemented. Grounded players ride
+moving floors; obstructed lifts reverse. Door and floor thinkers share their
+original activation order; tagged actions skip occupied sectors.
+
+Platform movement and rider clipping match 2,000 samples from the pinned C routines.
+Moving ceilings, fast/slow/silent crushers, crushing floors and crusher
+stop/restart triggers are implemented. Crushing handles players, monsters,
+corpses and dropped items; stopped and moving crushers survive save/load.
+
+Ceiling position, clipping, reversal and slowdown match 4,800 pinned C samples.
+Texture-height floor raises and donut platforms are implemented, including
+MAP07's arachnotron exit-step trigger.
+
+Sector flicker, strobes, glow and fire flicker, tagged lighting triggers, scrolling
+walls, animated wall textures and liquids, and timed doors are implemented.
+Lighting intensity, timing and random-state progression match 2,400 pinned C
+samples; all effect timers and scrolling offsets survive save/load.
+
+Normal and repeatable teleporters resolve tagged destinations, preserve destination
+facing and apply the original 18-tick arrival pause, with animated teleport fog.
+Teleport destination order, arrival state, fog positions and sounds match 8,192
+C cases for players and monsters. Fog retains explicit world height zero even
+when its forward offset crosses into a neighbouring sector with a lower floor.
+
+Door use matches 8,192 C cases across manual/tagged locks, card/skull combinations,
+active door states, open-only thinker replacement and timer preservation. Locked
+doors show the original door/object messages and use the global failure-sound
+origin. Manual reversals remain silent; tagged opening sounds are suppressed when
+the ceiling is already at its destination, while new manual doors still sound.
+
+Gun-triggered doors and floor switches respond to hitscan impacts. Monsters open
+ordinary doors and use permitted crossing triggers and teleporters. Players can
+telefrag occupied destinations; monsters can do so in the Icon of Sin arena.
+
+Teleport occupancy uses the original padded block bounds and live column/head
+order. With controlled death callbacks, 4,096 C cases check victim order, random
+draws, re-linking, oversized targets, player radii and shootable zero-health bodies.
+
+A six-second movement sequence
+matches 1,050 position, momentum and angle samples from the pinned C routines.
+
+### Player, weapons and HUD
+
+Player step smoothing, landing recovery, live/dead camera bobbing and vertical
+clipping match 3,840 pinned C steps. Hard falls emit the original landing grunt
+at the vertical thinker phase; mid-air saves preserve its timing and recovery.
+
+Weapon sway uses the camera's cached bob at the original ready-action phase,
+retaining its fixed-point position through attacks, lowering and raising.
+These pose actions match 8,192 pinned C cases across all nine weapons; saves
+retain the pose and cached bob, with migration for earlier formats.
+
+Level entry raises the selected weapon from below the screen, retains its
+horizontal pose between campaign maps and plays the chainsaw startup sound.
+Setup and its first sixteen ticks match 1,836 pinned C samples; saving during
+the raise preserves its completion and first attack.
+
+Weapon and flash presentation retain fractional bob coordinates and the original
+half-texel vertical origin. The overlay uses checked posts, stays fixed during
+free look and ignores world depth. Its complete pixels and fuzz phases match
+1,024 C rasters across fractional positions, clipping, flips, power-up colour maps
+and classic/wide canvas widths. Both games also check the live application's
+fractional bobbing threshold without advancing simulation or randomness.
+
+World sprites, solid decorations, original object animations, pickups, keys and
+the original status bar are implemented. The face animates glances, weapon-pickup
+grins, directional damage, sustained firing, invulnerability and death using the
+original priorities and timers (checked against 600 pinned C ticks). Face animation
+resets on level entry and loading; it uses the separate cosmetic random stream.
+
+Objects use the pinned 967 states and
+137 object definitions; checked sprite posts and saved wall silhouettes clip
+them against geometry.
+Non-missile vertical movement matches 3,600 pinned C samples for gravity,
+floating and height clipping. Hanging decorations retain their height when a
+ceiling rises, and hanging corpses fall from their death position.
+
+Weapons use local lighting, fullbright flash frames and the original power-up
+colormaps. Partial invisibility shares the spectre fuzz renderer (checked against
+360 pinned C columns with and without the status bar); invulnerability leaves the
+sky unchanged, while infrared uses the original almost-fullbright map. Power-up expiry uses the original blink
+thresholds and precedence.
+
+Damage, pickup, radiation and fading berserk palette effects follow the original
+selection rules, checked against 6,552 pinned C combinations. Berserk retains its
+punch strength after the tint fades; saves preserve the fade counter. Older saves
+retain berserk strength with the tint already faded.
+
+Weapon fallback preferences and melee damage, spread, turning and random draws
+match 8,192 pinned C cases. Ammo recovered from zero selects the original preferred
+weapon. Berserk enables fist/chainsaw toggling, punches face their target, and
+chainsaw contact produces the original next-tick lunge, preserved in saves.
+
+Blood and puff effects match 4,096 pinned C samples for jitter, animation, timing
+and random draws. Impacts precede pain/death processing, punches omit wall sparks,
+and sky walls suppress puffs. Zero-damage traces leave targets unprovoked.
+
+### Collision, combat and inventory
+
+Hitscan uses ordered line and actor-diagonal intersections, clips autoaim through
+openings and backs impact points away from their surfaces. A 10,240-scene C
+comparison covers traversal, three-angle bullet aiming, BFG spray damage/random
+progression and the ordered secondary-explosion positions, including height zero
+above a lowered floor. Another 10,240 scenes use the original BLOCKMAP walker
+and iterators; both retain their original 8,192 scenes.
+
+Loaded maps use the original cell stepping and per-cell actor order, including
+movement re-linking and exact intersection ties. A further 4,096 C cases check
+cell visits and block-list changes. Saves preserve spatial order; older saves
+reconstruct it in saved thinker order.
+
+Visibility uses BSP traversal, portal clipping and directed REJECT bits, checked
+against 24,576 C cases across rooms and successive openings. Monsters can see
+exposed parts of a target; blast visibility runs from victim to explosion. The
+original horizontal sight-side quirk is retained.
+
+Blast order and falloff match 8,192 C cases, including removal and re-linking during
+damage callbacks. Delayed barrel chains retain their sound and simulation order
+through save/load.
+
+Health, armour, ammunition, weapons, backpacks and power-ups enter inventory;
+keys unlock matching doors. Health and ammunition carry between maps.
+Campaign progression and death restarts retain random-stream progression;
+new games clear it. Level changes clear keys, temporary powers (including
+berserk), pending weapon switches and level counters while keeping permanent
+equipment. A player killed on the exit tick enters the next map reborn.
+
+Weapons fire with the original animation states, ammunition costs and damage
+quantities. Former humans, shotgun guards, imps and demons detect, chase and
+attack; projectile enemies, lost souls and several DOOM II attacks are also wired.
+
+Combat includes hitscans, missiles, explosions, armour, pain, death, drops,
+infighting, damaging floors and several boss exits. Death supports restarting
+the current map. Combat timing is deterministic in headless input checks.
+
+Ultimate DOOM and DOOM II boss-death conditions, action tags, door speeds and
+exits match 4,096 C cases. Each Keen loses solidity independently; the last Keen
+opens tag 666 even after the player dies. A live door test and MAP07 floor/save
+continuation checks cover the resulting world actions.
+
+Impact and explosion knockback use their physical origin while retaining attacker
+credit. Damage, armour, invulnerability, god mode and thrust match 2,464 pinned C cases.
+Monster retaliation delays, same-species hitscan infighting, arch-vile retaliation
+rules and lost-soul damage reactions are implemented. Death retains momentum,
+lowers the viewpoint, turns towards the killer and closes automap; damage links
+and retaliation counters survive save/load with migration of older saves.
+
+Player walking, attack, pain and death body states use the original timers.
+Pain sounds and normal/severe/gibbing death cries occur on their original frames;
+death immediately interrupts weapon attacks and lowers the gun. Body states,
+pending sound timing and raw death health survive save/load without replaying
+actions. These rules match 13,608 ticks of the pinned C thinkers and actions.
+
+Projectile launch angles, integer vertical aim, spawn half-steps, initial impacts,
+timing and random draws match 960 pinned C samples. Player missiles autoaim to
+either side of the crosshair; revenants use the raised muzzle and mancubi use the
+original spreads. Solid scenery stops projectiles, barons and hell knights share
+projectile immunity, and missiles cross monster-blocking lines. Map and effect
+spawning consume the original lastlook random draws in object order.
+
+Twelve combined melee/projectile actions match 8,192 additional C cases, covering
+dead and null targets, fast missile speeds, shadow aiming, launch clocks, spreads,
+sound origins and revenant tracking references. Cacodemon melee remains silent;
+baron attacks retain the original facing behaviour. Ordinary missiles retain
+their source without carrying an unused homing target.
+
+Actor motion completes horizontal movement before the vertical step, using the
+original signed substeps, friction, missile impacts and sky-wall removal.
+Lost-soul floor bounces follow the Ultimate DOOM and DOOM II rules. These paths
+match 6,318 pinned C physics steps. Missiles check things in live block-list order;
+cached actor ceilings survive save/load and are reconstructed for older saves.
+
+Explosion damage carries its original source explicitly: rockets retain their
+launcher, arch-vile blasts use the caster, and barrels use their remembered target
+rather than the last damaging actor. Barrel damage, death and blast attribution
+match 8,192 pinned C cases, including lethal hits and active retaliation thresholds.
+
+Monster damage and death match 16,384 C cases across twenty monster/barrel types,
+covering pain and retaliation, charging skulls, knockback, fatal and gib states,
+dropped items, immediate sounds and random progression. Kill credit uses each
+actor's live flag, including after saving and loading.
+
+Ordinary movement also checks live block-list contacts before lines. Pickups occur
+within each position attempt, including blocked moves and movement substeps,
+using the player's current height before vertical motion. Moving sectors can
+touch pickups during player clipping; stationary bodies do not run extra queries.
+
+These contact and health-bonus paths match 4,096 pinned C cases. Bonus flashes
+accumulate across pickups and survive saving above one hundred ticks; duplicate
+single-player keys disappear without posting another pickup message.
+
+All 36 item types use their current sprite for identification and the original
+grant quantities, dropped-item exceptions, power refresh rules and HUD messages.
+These grants, capacities, weapon selections, sounds and messages match 11,520 C
+cases across all five skills in Ultimate DOOM and DOOM II.
+
+Monster missile decisions, forced retaliation, ambush wake-up and player-search
+cursors match 8,192 pinned C cases. Monsters reacquire the player after infighting;
+cyberdemon and spider mastermind wake-up sounds play at full volume. Saves retain
+each monster's search cursor, with migration of older saves.
+
+Chaingunner and spider-family refire checks retain separate random-byte thresholds
+of 40 and 10. Boss death screams use full-volume global origins. Refire decisions,
+pain/death sounds, random variants, player death cries and hitscan actions match
+4,096 C cases across all 137 actor types. These include null/dead/hidden targets,
+shadow facing and the original random draws between shotgun wall impacts.
+
+Monster hitscan actions finish shots at an existing dead target, retain the
+burst's base angle and use the original sound/aim ordering.
+Flying monsters adjust height in four-unit steps when approaching a passage.
+
+Monster door use follows touched-line order, respects secret and locked doors,
+and reopens closing doors without closing waiting ones. Walking responses and
+chase selection match 4,096 scripted C cases; map fixtures check contact order,
+height adjustment and save/load continuation.
+
+Gunshots leave persistent sector sound targets, including in empty sectors.
+Newly spawned and resurrected monsters can hear earlier shots; moving into an
+unheard sector does not carry old hearing along. Flood reach and sound-blocking
+depth match 8,192 pinned C cases. Saves retain sector targets and stable source
+identifiers; older saves infer hearing from actors in occupied sectors.
+
+### Triggers and thinker scheduling
+
+Player use traces share the original fixed-point BLOCKMAP traversal with shooting.
+Diagonal intersections, equal-distance line order, side checks and blocked-use
+feedback match 8,192 pinned C cases; only the first encountered special is used.
+
+Crossing triggers run during each successful movement substep in reverse contact
+order. Remaining contacts see live positions and line specials after callbacks.
+Nested checks can replace the shared queue; teleport occupancy checks clear it.
+
+8,192 pinned P_TryMove cases verify that traversal. Teleports take effect before
+remaining movement, and original projectile-specific trigger exceptions apply.
+Sector crushing visits the original padded block bounds in column-first order,
+following live actor links after damage, removals and re-linking. Its traversal
+matches 8,192 pinned C cases; crushing random order and save continuation are checked.
+
+Doors use the same plane movement and sector clipping as crushers and lifts.
+Normal, fast and timed doors match 10,400 pinned C ticks for heights, obstruction
+reversals, waits, thinker removal and sounds; closing doors flatten corpses and
+remove crushed drops without damaging living obstructions.
+
+Actors, the player body and sector effects share one ordered thinker schedule.
+Runtime additions receive their same-tick turn and removals are deferred as in
+the original; 120 callback/removal permutations match the pinned C scheduler.
+
+Player thinking, power timers and floor hazards precede that schedule. New saves
+retain the complete interleaving; older saves retain their recorded group order.
+
+### Monster behaviour
+
+Arch-vile fire attacks and corpse resurrection, and the Icon of Sin's spawn cubes,
+monster creation, telefragging and death sequence are implemented. Their stable
+entity links and timers survive save/load. Invisible boss destinations stay hidden.
+
+Arch-vile corpse selection, raw position checks, resurrection states and shadow
+facing match 4,096 C searches, including crushed ghost monsters and low ceilings.
+Six fire actions match another 4,096 C cases with controlled sight and empty
+blast surroundings. Initial X-for-Y placement, corpse tracking, target-mass launch,
+missing fire links, sounds and random draws retain the original rules.
+
+Monster melee uses original species radii and matches 4,096 C decisions even
+when body dimensions change; resurrected ghosts retain exact save continuation.
+Nightmare uses faster demon states and fireballs, immediate initial monster
+reactions and delayed random corpse respawns at their original map positions.
+
+Occupied respawn points retry later. Spawn points and respawn counters survive
+save/load, including migration of existing MehDOOM saves.
+Nightmare respawn occupancy, fogs, restored dimensions, ambush flags and random
+order match 1,024 C cases. Pain-elemental spawns and death bursts match 2,048 C
+cases, including failed-spawn damage, the original soul cap, target-facing charges
+and shadow aiming. New actors retain the original zero movement direction;
+death-burst souls preserve movement, state clocks and sound timing across saves.
+
+Revenant missiles keep tracking living targets through occlusion and leave rising
+puff and smoke trails, with bounded turning and deterministic save continuation.
+
+### Transitions, intermissions and finales
+
+Original paired-column screen melts join new games, restarts, loads, intermissions,
+stories and finale art. Their pixels, timing and random progression match 480 C
+samples. Simulation pauses during transitions; menus remain usable over them.
+
+Melts and intermission animations share the cosmetic stream with status faces
+and sounds. Entering-screen animation resets follow the advance sound; all
+episode delays, frames and resets match 8,192 C background states.
+
+Count pauses, percentages, time/par values, ordered sounds and skip handling
+match 32,768 C states. Leaving the location screen retains the original ten-tick
+departure pause, whether the four-second wait finishes naturally or is skipped.
+
+Map-pointer visibility follows the location countdown, stays solid during
+departure and persists between intermissions. Marker bounds and alternate-arrow
+selection match 8,192 C cases, retaining patch offsets and the original strict
+screen-edge tests instead of clipping artwork.
+
+### Acceptance limits and campaign exits
+
+Full feature parity is not yet established. Complete campaign playthroughs and
+exhaustive map-special/menu acceptance checks remain unverified. Native 35 Hz
+timing checks with Metal and live audio pass four ten-second profiles and
+two two-minute profiles, detailed below. Longer continuous play and performance
+on other maps or in widescreen remain unverified.
+
+Level completion clears keys, temporary powers, palette effects and weapon
+lighting before intermission/finale presentation. Health, armour, ammunition,
+weapons and completed-level statistics remain intact. Cleanup matches 512 pinned
+C `G_PlayerFinishLevel` cases; next-map setup resets the per-level counters and
+pending weapon change separately.
+
+IWAD line-exit checks activate all 24 switches and 35 walk-over exit lines in
+Ultimate Doom, and all 20 switches and 59 walk-over exit lines in DOOM II.
+Four Ultimate Doom and five DOOM II exit lines select secret destinations.
+
+Checks use front-side use rays or actual player movement during simulation
+ticks, retain the original walk-over line specials and decode each destination.
+Fixtures place a standing player near each exit, clear obstructing guards through
+damage/death updates and prepare closed exit doors/floors through activation and
+mover updates. MAP32 includes killing its four Keens to open the exit door.
+
+Line exits cover 33 Ultimate Doom maps and 31 DOOM II maps. Separate fixtures
+cover the other four endings through actor damage and death callbacks: E1M8
+lowers its tag-666 barrier, crosses the teleporter and completes on its finale
+floor with low-health survival and god-mode removal; E2M8/E3M8 finish through
+their boss deaths, and MAP30 through brain death. Every map in both campaigns
+therefore has a checked exit mechanism. These fixtures do not prove navigation
+from map starts, reaching every prerequisite in normal play or complete
+playthroughs.
+
+Intermissions and finales continue behind the main menu, Options, Help and
+confirmation screens, following the original game-state dispatch. Checks at
+30, 60 and 144 display frames per second retain count/sound order and global
+time while the old map stays frozen. Both IWADs' departure checks preserve the
+menu and released pointer across automatic map/story transitions; a new map
+waits for menu dismissal before running.
+
+While a live level is paused or covered by a menu, its status-bar face and HUD
+message timers continue at 35 Hz. Each HUD tick consumes the original cosmetic
+random draw; gameplay randomness, actors, powers and weapon animation remain
+frozen. Timing checks cover these paths at 30, 60 and 144 display frames per
+second, including message expiry and focus suspension.
+
+Finale tick and cast input behaviour match 16,384 pinned C states, including the
+DOOM II button guard, held inputs, direct world-done routing, automatic episode
+art and cast restart/wipe requests. Platform input checks cover use, fire and
+held weapon commands without relying on keyboard repeat.
+
+Episode one's ending uses HELP2 for shareware/registered DOOM and CREDIT for
+Ultimate Doom, matching their default executable versions.
+Finale text matches 512 images from the pinned C renderer with a synthetic font
+and tiled background, including reveal timing, variable glyph widths, blank
+character spacing, newlines and stopping the entire text at the right edge.
+
+Bunny scrolling, end-stage placement and presentation-triggered pistol sounds match
+512 pinned C images and sound sequences using synthetic patches, including skipped/repeated draws and
+the sound-stage state retained across finales. Tick catch-up does not emit sounds
+for undrawn stages; starting a presented sound uses the shared cosmetic stream.
+
+Icon of Sin cube launch/countdowns, arrival, player-search delays, distribution and
+brain explosions match 4,096 C cases. Cube flight retains zero/negative counters
+and null-destination behaviour; explosions retain their original missile flags.
+
+Save/load preserves negative cube countdowns while rejecting them for ordinary
+monsters. Existing MAP30 simulation and spawn-cube continuation checks pass.
+See [NOTICE.md](../NOTICE.md) for pinned source revisions and attribution.
+
+### Audio
+
+Doors, switches, platforms, teleporters and menus now emit WAD sound effects,
+with checked DMX decoding, resampling in Meh, distance attenuation and stereo pan.
+Gameplay sound uses the original eight channels, with all 108 priorities and
+origin replacement rules. Selection, interruption and retirement match 8,192 C
+operations. Player sounds retain a separate origin from global/UI effects;
+actor removal sends ordered stop commands. Native tests cover voice exhaustion,
+priority replacement, completion, rapid reuse and independent music playback.
+
+Spatial parameters match 8,192 further C samples, retaining the 200-unit close
+range, integer volume rounding, original stereo separation and the map-eight
+distance exception. Native checks verify these values reach the playback voices.
+
+Playing effects follow moving actors and listener movement/turning without
+restarting their buffers. Update traces match 4,096 native channel states against
+the original C routine, including fixed sector origins, volume changes, natural
+completion and actor removal. Local/player and global effects retain their
+original parameters until completion or replacement.
+
+Sound-start eligibility and pitch random draws match 16,384 C starts across all
+108 effects. Audible starts advance the cosmetic stream immediately, including
+when pitch shifting is disabled as in the default Doom configuration. Pickups,
+chainsaws, muted/distant sounds and map-eight exceptions retain their original
+rules. The chaingun alias uses its linked pistol sample.
+
+Audio stops on focus loss and shutdown. Audio-device failures are reported while
+allowing the game to continue.
+Title and level music now plays through the macOS General MIDI synthesiser,
+loops independently of game/display ticks and pauses on focus loss. Checked
+MUS conversion matches the pinned C converter byte-for-byte across the supplied
+DOOM and DOOM II music tracks, including the Ultimate DOOM episode-four choices.
+
+The rerelease's wider status-bar artwork is centred behind the classic HUD widgets.
+
+## Earlier usage and save-format notes
+
+Requires Apple Silicon, macOS 26, a Metal 4 GPU and SDK, and Meh v0.74.0.
+
+```sh
+mehc build
+./doom --iwad "/path/to/DOOM.WAD" --check
+```
+
+`--check` validates the selected map and its textures headlessly. Without it,
+the application opens the title and main menu in a resizable 960 × 720 window,
+using nearest sampling and corrected 4:3 proportions. Close it or use Command-Q
+to quit. Wider rerelease title artwork is scaled to fit and centred with margins.
+
+Select New Game, choose an episode (DOOM) and a skill level to start a campaign.
+Nightmare asks for confirmation. Cancelling these choices keeps the current game.
+An explicit `--warp` launches the requested map directly, using `--skill` when supplied.
+
+Both tools use Meh’s `args` and accept `--iwad` or `-i`. MehDOOM also accepts
+`--skill`/`-s` and `--warp`/`-w`. Run either executable with `--help` for its
+generated option list.
+
+Add `--nomonsters` to explore without map-spawned monsters, including lost souls.
+Items, keys, barrels and decorations remain. The launch preference applies to new
+games, level changes and restarts; loading a save retains the actors it contains.
+
+`--fast` speeds up monster attacks and the original three fireballs without
+changing the skill level. `--respawn` enables the original corpse respawn rules
+on any skill. These launch flags remain in force across restarts, level changes
+and save loads; they are independent of Nightmare’s other rules.
+
+Use WASD to walk
+and strafe, the mouse to look around, Left/Right to turn, Shift to run, and E to
+use doors and door switches. Up/Down also walk forwards/backwards. Vertical
+free look shifts the horizon within the classic renderer; it can be disabled.
+
+Escape pauses the world, opens the main menu and releases the pointer. Choose
+Resume Game or press Escape again to resume. After a focus change or fullscreen
+transition, click the game view to capture the pointer again.
+
+P (or F15/Pause) explicitly pauses gameplay and music, preserving pause while
+menus are open. F1 shows the IWAD's original help screens; F4 opens sound controls.
+F6 chooses a quicksave slot on first use and asks before later overwrites; F9
+asks before loading that slot. F7 confirms ending the current game, and F10
+opens quit confirmation. Use Fn with function keys when macOS reserves them.
+
+F8 toggles HUD messages and F11 cycles the five original gamma levels; both are
+also available in Options and saved with local preferences. Game presentation
+uses the original gamma tables and palette quantisation; inspector previews keep
+the unmodified WAD colours. Settings feedback remains visible with messages off.
+
+Controls use held key state and fixed
+35 Hz ticks, independently of macOS key repeat and display refresh. Focus loss
+pauses the world and clears held controls. Walk over items to collect them;
+locked doors report the required key. New Game restarts the map selected at launch.
+
+Use E on an exit switch to finish the map. During intermission, press Enter,
+E, Space or left-click to finish the statistics count-up; press again to proceed
+to the next-map screen. It advances automatically, or another press skips the wait.
+
+DOOM II stories continue when fire, use (E) or a weapon key is held after the
+first 51 ticks. DOOM I episode stories advance automatically to their ending art;
+the art remains until a menu action. In the DOOM II cast ending, key presses play
+the current monster's death animation; repeated input during a death does not
+restart it. As in the original ticker, held command buttons restart the cast.
+
+Escape opens the menu during intermissions and finales.
+Their animations and automatic departures continue while the menu is open;
+gameplay remains paused under a menu after the next map loads.
+
+The status-bar face and message timers continue during gameplay pause and menus.
+During gameplay, Enter or keypad Enter recalls the last displayed HUD message
+for four seconds, including with automatic messages off, while paused or over
+the automap. Recall is silent; a new visible message replaces it. Starting or
+loading a level resets the history. Enter still restarts after death.
+
+Menu navigation, selection, sliders, closing and function-key actions use their
+corresponding original sound cues. Save-name editing is silent, including
+backspace and cancellation; F11 gamma changes remain silent as in the original.
+
+Backspace returns through submenus (or to the previous Help page) without closing
+the main menu. Letters select matching items, cycling when several share a
+letter; Options scrolls to keep the selection visible. Number keys 1–6 select
+save/load slots. During save-name editing these keys retain their text-entry
+behaviour.
+
+Tab toggles automap while the world continues running. Explored walls appear as
+you see them; the computer area map reveals unexplored walls. Use +/− or the
+mouse wheel to zoom, F to toggle following, arrows to pan with following off,
+G for grid, 0 for the complete map, M to mark and C to clear marks. WASD still moves
+the player; Escape pauses and opens the menu.
+
+Follow, grid, mark and clear controls show the original four-second HUD messages,
+including the mark number before placement. They respect the messages setting.
+The automap also shows the original full level title, positioned using the HUD
+font height. All 68 DOOM/Ultimate DOOM and DOOM II titles match the pinned source.
+
+During gameplay, type `iddqd` for god mode, `idfa` for armour and ammunition,
+or `idkfa` to include keys. Noclip uses `idspispopd` in DOOM and `idclip` in
+DOOM II; it skips pickups and crossing triggers as in the original.
+
+`idbehold` shows the power-up choices; append V, S, I, R, A or L for
+invulnerability, berserk, invisibility, radiation protection, the area map or
+light amplification. `idchoppers` grants the chainsaw and `idmypos` reports
+fixed-point position and angle. Player and music cheats are disabled on Nightmare.
+
+God and noclip flags persist through normal level changes and save/load;
+a fresh game clears them. `idmus` followed by two digits selects music (episode
+and map for Ultimate DOOM, track 01–35 for DOOM II). `idclev` followed by an
+episode/map or a two-digit DOOM II map number starts that level with fresh gear
+at the current skill. Warp and `iddt` also work on Nightmare. With the automap
+open, `iddt` cycles through all walls, walls plus things, and normal discovery.
+
+Its reveal mode persists across level changes and loads within the running
+process; it is not archived. Selected music resets when a level loads.
+Unavailable map or music data reports a visible error and keeps the current game.
+
+Hold left-click to fire. Number keys select owned weapons: 1 fist/chainsaw,
+2 pistol, 3 shotgun/super shotgun, 4 chaingun, 5 rockets, 6 plasma and 7 BFG;
+8/9 also select chainsaw/super shotgun directly. Enter or E restarts after death.
+
+Options provides free look, invert mouse, sensitivity, always run, fullscreen,
+FPS display, sound volume and music volume (0 mutes). Widescreen expands the
+horizontal field of view to fill a wide window or fullscreen display while keeping
+the vertical view, weapon, HUD and menus proportioned. Classic 4:3 is the default.
+
+Field of View adjusts the world view from 90 to 160 degrees in five-degree steps;
+these angles are measured at 4:3, with widescreen adding horizontal coverage.
+The default 90 degrees preserves the classic projection. HUD, menus and weapon
+artwork retain their size as the world view widens.
+
+Status Bar can be disabled to extend the 3D view to all 200 rows. Press `+` (or
+`=`) to expand the view and `-` to restore the bar; keypad equivalents also work.
+The preference is saved and applies to attract recordings too. Automap keeps the
+status bar visible and uses these keys for zoom as usual.
+
+With always run enabled, Shift walks.
+Use Up/Down to select,
+Left/Right or Enter to change a setting, and Escape to return; mouse selection
+also works. FPS counts presented frames, so it falls while the view is idle.
+
+Settings are saved atomically beneath
+`~/Library/Application Support/MehDOOM/<IWAD identity>/settings.cfg`.
+Save Game and Load Game provide six slots; F2/F3 open them directly. Save during
+a live map; loading is also available from the title screen. Select a slot and
+press Enter or click. For saves, type a description of up to 23 characters and
+press Enter to save; Escape cancels editing. Existing descriptions can be edited,
+and quicksave retains the selected slot's name. Saving an occupied slot replaces
+it. Older unnamed saves keep their map/time labels.
+
+F2 outside a game and F9 before choosing a quicksave slot show the original
+centred refusal messages. A fresh key or left/right click dismisses the message
+without also activating a shortcut or firing. Recorded demos continue behind
+these notices; a real game's simulation waits for dismissal.
+
+During intermissions and finales, F2 opens the main menu and selecting Save
+leaves it there, matching the original refusal outside a level. No storage error
+is shown, and the intermission or finale continues behind the menu.
+
+Dead players can save and quicksave while still in a level, matching the original
+menu rules. Loading retains the death state; Enter or E performs the usual restart.
+F6 at the title plays the original refusal cue without opening a menu. During
+intermissions and finales it leaves the current screen and quicksave slot intact.
+
+Quicksave and quickload confirmations name the stored game using the original
+multiline text. Each line is centred using the HUD font, with proportioned
+placement in widescreen. Mouse clicks on the displayed Y and N select the
+corresponding answer. Message layout and glyph drawing match 512 pinned C cases,
+including blank lines, unusual characters and the original long-line buffer rules.
+
+Nightmare and End Game confirmations use the same original text layout and
+clickable Y/N glyphs. Their text and both quick-action prompts match the compiled
+constants in the pinned header, including the unparenthesised `PRESS Y OR N.` footer.
+
+Quick-action confirmation cues run before saving or loading, as in the original
+deferred callbacks. Saves capture both random streams after those cues, and
+quickload does not advance the freshly restored cosmetic stream.
+
+Opening menus, pausing and saving leave existing effects playing; Pause affects
+music only, matching the original sound controls. Offline native checks retain
+the same voice and playback ticket through ten menu/pause paths. Loading and
+other world changes, focus loss and suspension still reset stale effects.
+
+Confirming Quit plays the original game-specific farewell sound, selected by
+the global tick counter, then waits 1.5 seconds before closing. Gameplay and menu
+input stop during the wait; the pointer is released immediately. The response
+matches 512 pinned C cases, and all eight samples decode from each supplied IWAD.
+
+Quit dialogs select the original eight messages for each game at opening time,
+including their line breaks and DOS footer. All 256 tested selections match C;
+all messages render with both supplied games' HUD fonts at classic and widescreen
+widths. Click the footer's Y to confirm, or click elsewhere/right-click to cancel.
+
+Saves live in the `saves/` folder beside the IWAD's settings and use a versioned MehDOOM format,
+separate from Chocolate Doom saves. They include inventory, monsters and stable
+entity relationships, both random streams, moving sectors, switches, explored
+walls and automap marks. Writes replace a slot atomically; damaged, unsupported
+or mismatched saves report an error and keep the current game intact.
+
+Format 18 records each sector's active mover reference separately from its running
+thinkers, preserving overlapping manual doors and later floor activations through
+save/load. Earlier layouts retain their original single-mover constraint.
+
+Format 19 also retains the global tick counter used for revenant homing. This
+clock continues through menus, pauses, intermissions and finales, independently
+of map time, and carries across level changes. Earlier saves recover their
+previous map-time homing phase. Tracer steering, smoke, puff effects and random
+progression match 4,096 cases from the pinned C routines.
+
+Format 20 retains the next automap mark slot. Marks cycle through numbers 0–9,
+replacing one mark at a time; clearing marks restarts at zero. Placement and
+clearing match 512 operations from the pinned C routines. Earlier saves infer
+the next unused slot, or restart at zero when all ten slots are occupied.
+
+Format 21 retains each sector's live actor order and cached membership for sprite
+collection and lighting. Duplicate, missing, removed and invalid links are
+rejected before replacing the current world. Earlier formats rebuild these lists
+from saved thinker order at the restored coordinates.
+
+Marks use the IWAD's original `AMMNUM0`–`AMMNUM9` patches. Placement, patch
+offsets and the original 5×6 edge bounds match 1,024 C drawing scenes at classic
+and widescreen widths, also checked with both supplied games' digit artwork.
+
+Options include `--skill 1..5`, `--warp EPISODE MAP`
+for DOOM and `--warp MAP` for DOOM II. Unsupported options fail explicitly.
+No game data is distributed. Keep Steam IWADs outside this repository.
+
+## Recorded check commands and native profiles
+
+<details>
+<summary>Historical checks, commands and measurements</summary>
+
+```sh
+mehc test application_test.meh
+mehc test canvas_test.meh
+mehc test resize_test.meh
+mehc test framebuffer_test.meh
+mehc test keyboard_test.meh
+mehc test pointer_test.meh
+mehc test audio_test.meh
+mehc test menu_audio_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test inspector_gui_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test title_test.meh
+```
+
+These checks create temporary non-activating native windows. Copied framework
+tests retain their original layout and native fixtures.
+
+The opt-in native performance check opens a focused 960 × 720 window without
+mouse capture and plays effects and music at 10% volume. After warming up, it
+measures scripted gameplay at 320 × 200 with god mode to retain normal lighting,
+including palette conversion and Metal presentation. It defaults to ten seconds;
+`MEHDOOM_NATIVE_SECONDS` accepts an integer from 10 to 300 for longer profiles.
+
+It reports simulation rate, presentation rate, effect starts and maximum event
+processing time, and requires simulation
+to keep pace with 35 Hz. This checks the selected map and scripted route;
+it does not establish complete campaign or widescreen performance.
+
+The same test file includes an opt-in native quit check. It opens the quit
+dialog, confirms it, sends the farewell through live audio, waits through normal
+display-link events and requests native shutdown. Ultimate DOOM completed in
+1.515 seconds and DOOM II in 1.512 seconds, each with one farewell start, 208
+frame events, no gameplay ticks and no retained pointer capture on the current Mac.
+
+```sh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 mehc test native_runtime_test.meh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" MEHDOOM_NATIVE_MAP=MAP29 MEHDOOM_NATIVE_SECONDS=120 mehc test native_runtime_test.meh
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh --run testNativeQuit
+MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh --run testNativeAttract
+```
+
+Initial ten-second results on the current Mac with `mehc` 0.74.0 (25 October
+2026), using the invulnerability power-up:
+
+| Map | Seconds | Ticks | Tick rate | Presentations | Effect starts | Maximum event work |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DOOM II MAP01 | 10.009 | 351 | 35.07 Hz | 351 | 33 | 31.81 ms |
+| DOOM II MAP29 | 10.027 | 350 | 34.91 Hz | 346 | 213 | 63.87 ms |
+| Ultimate Doom E1M1 | 10.010 | 350 | 34.97 Hz | 350 | 20 | 33.47 ms |
+| Ultimate Doom E4M2 | 10.000 | 350 | 35.00 Hz | 350 | 83 | 50.08 ms |
+
+Extended profiles with god mode and normal level lighting:
+
+| Map | Seconds | Ticks | Tick rate | Presentations | Effect starts | Maximum event work |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DOOM II MAP29 | 120.003 | 4,200 | 35.00 Hz | 4,196 | 1,972 | 63.60 ms |
+| Ultimate Doom E4M2 | 120.002 | 4,199 | 34.99 Hz | 4,199 | 879 | 53.92 ms |
+
+All six profiles pass the same simulation timing tolerance and exercise actual
+Metal presentation, palette conversion, effects and music. Some events take
+longer than one simulation tick; bounded catch-up retains the measured pace.
+
+These scripted routes do not establish complete campaign, longer continuous-play
+or all-map performance.
+Run the check in an active macOS desktop session with an awake display;
+it fails explicitly if display-link callbacks are unavailable. Without
+`MEHDOOM_NATIVE_IWAD`, it skips without opening a window or starting audio.
+
+Headless engine checks:
+
+```sh
+mehc test primitives_test.meh
+mehc test options_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test demo_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test attract_test.meh
+mehc test wad_test.meh
+mehc test resources_test.meh
+mehc test renderer_test.meh
+mehc test mechanics_test.meh
+mehc test floors_test.meh
+mehc test ceilings_test.meh
+mehc test lights_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test animations_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test donut_test.meh
+mehc test teleport_test.meh
+mehc test shoot_specials_test.meh
+mehc test nightmare_test.meh
+mehc test tracer_test.meh
+mehc test transitions_test.meh
+mehc test shortcuts_test.meh
+mehc test gamma_test.meh
+mehc test damage_mechanics_test.meh
+mehc test cheat_input_test.meh
+mehc test missile_mechanics_test.meh
+mehc test thinker_test.meh
+mehc test level_state_test.meh
+mehc test campaign_test.meh
+mehc test automap_test.meh
+mehc test intermission_test.meh
+mehc test finale_test.meh
+mehc test input_test.meh
+mehc test menu_test.meh
+mehc test menu_sound_test.meh
+mehc test menu_timing_test.meh
+mehc test settings_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test widescreen_test.meh
+mehc test save_test.meh
+mehc test mover_save_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test save_menu_test.meh
+mehc test sound_test.meh
+mehc test music_test.meh
+mehc test hud_test.meh
+mehc test inspector_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test inspector_test.meh
+mehc test actors_test.meh
+mehc test combat_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test advanced_monsters_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test combat_wad_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test sound_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test actors_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test mechanics_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test floors_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test teleport_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test campaign_runtime_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test campaign_exits_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test campaign_exits_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test menu_timing_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test menu_timing_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test wad_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test wad_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test resources_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM2.WAD" mehc test resources_test.meh
+bash tools/check-reference.sh
+bash tools/check-level-completion-reference.sh
+bash tools/check-render-reference.sh
+bash tools/check-view-height-reference.sh
+bash tools/check-sprite-order-reference.sh
+bash tools/check-sprite-projection-reference.sh
+bash tools/check-sprite-post-reference.sh
+bash tools/check-sprite-post-reference.sh masked
+bash tools/check-sprite-clipping-reference.sh
+mehc test sector_links_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test view_height_test.meh
+bash tools/check-movement-reference.sh
+bash tools/check-demo-reference.sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-gameplay-reference.sh
+bash tools/check-title-cycle-reference.sh
+bash tools/check-player-body-reference.sh
+bash tools/check-player-state-reference.sh
+bash tools/check-platform-reference.sh
+bash tools/check-ceiling-reference.sh
+bash tools/check-door-reference.sh
+bash tools/check-door-use-reference.sh
+bash tools/check-switch-reference.sh
+bash tools/check-light-reference.sh
+bash tools/check-melt-reference.sh
+bash tools/check-intermission-animation-reference.sh
+bash tools/check-intermission-count-reference.sh
+bash tools/check-intermission-marker-reference.sh
+bash tools/check-cast-reference.sh
+bash tools/check-finale-text-reference.sh
+bash tools/check-finale-ticker-reference.sh
+bash tools/check-bunny-reference.sh
+bash tools/check-damage-reference.sh
+bash tools/check-monster-damage-reference.sh
+bash tools/check-cheat-reference.sh
+bash tools/check-automap-reference.sh
+bash tools/check-automap-marks-reference.sh
+bash tools/check-map-titles-reference.sh
+bash tools/check-quit-reference.sh
+bash tools/check-message-layout-reference.sh
+bash tools/check-sector-effects-reference.sh
+bash tools/check-missile-reference.sh
+bash tools/check-actor-motion-reference.sh
+bash tools/check-position-contacts-reference.sh
+bash tools/check-pickup-reference.sh
+bash tools/check-player-height-reference.sh
+bash tools/check-weapon-pose-reference.sh
+bash tools/check-weapon-raster-reference.sh
+bash tools/check-monster-reference.sh
+bash tools/check-monster-actions-reference.sh
+bash tools/check-projectile-actions-reference.sh
+bash tools/check-tracer-reference.sh
+bash tools/check-brain-reference.sh
+bash tools/check-boss-death-reference.sh
+bash tools/check-telefrag-reference.sh
+bash tools/check-teleport-reference.sh
+bash tools/check-vile-reference.sh
+bash tools/check-vile-fire-reference.sh
+bash tools/check-monster-spawn-reference.sh
+bash tools/check-sound-channels-reference.sh
+bash tools/check-sound-start-reference.sh
+bash tools/check-sound-position-reference.sh
+bash tools/check-sound-updates-reference.sh
+bash tools/check-navigation-reference.sh
+bash tools/check-noise-reference.sh
+bash tools/check-use-reference.sh
+bash tools/check-crossing-reference.sh
+bash tools/check-sector-reference.sh
+bash tools/check-thinker-reference.sh
+bash tools/check-sight-reference.sh
+bash tools/check-radius-reference.sh
+bash tools/check-explosion-source-reference.sh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" bash tools/check-music-reference.sh
+MEHDOOM_RENDER_ALL=1 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test renderer_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
+MEHDOOM_BENCH_WIDTH=568 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc bench renderer_bench.meh
+```
+
+The reference check requires the pinned Chocolate Doom source at
+`reference/chocolate-doom/`. It compiles an independent test oracle in `/tmp`
+and cleans it up afterwards. The game does not link the C engine.
+
+The full gameplay check additionally needs CMake and SDL2 development files.
+It builds a temporary reference copy with mixer/network libraries disabled and
+runs SDL's dummy drivers with rendering and sound off. Use
+`MEHDOOM_GAMEPLAY_REFERENCE_DEMO=DEMO1` to check a single recording.
+
+Literal lookup tables are reproducible with `bash tools/import-tables.sh`; original
+object and state tables with `bash tools/import-actors.sh`, and story text with
+`bash tools/import-finales.sh`. Initialisers
+are split into small chunks to accommodate the installed ARM64 compiler.
+
+`MEHDOOM_RENDER_ALL=1` checks every campaign map at eight view angles; otherwise
+the renderer test uses representative maps. Set `MEHDOOM_RENDER_DUMP` to an
+existing directory to export starting-view PNGs without opening a window.
+
+</details>

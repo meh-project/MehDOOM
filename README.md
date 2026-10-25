@@ -403,6 +403,9 @@ Escape opens the menu during intermissions and finales.
 Their animations and automatic departures continue while the menu is open;
 gameplay remains paused under a menu after the next map loads.
 The status-bar face and message timers continue during gameplay pause and menus.
+Menu navigation, selection, sliders, closing and function-key actions use their
+corresponding original sound cues. Save-name editing is silent, including
+backspace and cancellation; F11 gamma changes remain silent as in the original.
 Tab toggles automap while the world continues running. Explored walls appear as
 you see them; the computer area map reveals unexplored walls. Use +/− or the
 mouse wheel to zoom, F to toggle following, arrows to pan with following off,
@@ -579,6 +582,7 @@ mehc test intermission_test.meh
 mehc test finale_test.meh
 mehc test input_test.meh
 mehc test menu_test.meh
+mehc test menu_sound_test.meh
 mehc test menu_timing_test.meh
 mehc test settings_test.meh
 MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test widescreen_test.meh

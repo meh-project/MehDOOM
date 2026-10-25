@@ -97,6 +97,25 @@ class Menu
 		self.animation += seconds; frame = int(self.animation * 8.75) % 2
 		if frame == self.skull { ret false }; self.skull = frame; ret true
 	}
+	// Sound choices follow M_Responder; pointer and extended settings controls
+	// use the corresponding selection/slider cues. Save-name editing is silent.
+	fn ResponseSound(event:window.Event, previous:int64, editing:bool) string
+	{
+		if editing { ret "" }
+		if previous == MenuConfirm or previous == MenuQuit or previous == MenuRestart or previous == MenuNightmare { ret "SWTCHX" }
+		if event.Kind == window.Scroll or event.Kind == window.MouseMoved { ret "PSTOP" }
+		if event.Kind == window.KeyDown
+		{
+			if event.Code == 126 or event.Code == 125 { ret "PSTOP" }
+			if event.Code == 53 { if previous == MenuMain or self.Screen == MenuClosed { ret "SWTCHX" }; ret "SWTCHN" }
+			if previous == MenuSettings and (event.Code == 123 or event.Code == 124) { ret "STNMOV" }
+		}
+		if previous == MenuSettings and self.Screen == MenuSettings
+		{
+			if self.Selected == 2 or self.Selected == 6 or self.Selected == 7 or self.Selected == 9 or self.Selected == 11 { ret "STNMOV" }
+		}
+		ret "PISTOL"
+	}
 	fn Handle(event:window.Event) int64, bool
 	{
 		if self.EditingSave { ret self.saveNameEvent(event) }

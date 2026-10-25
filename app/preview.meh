@@ -108,8 +108,9 @@ class Preview
 		consumed,shortcutChanged,shortcutError = self.shortcut(event); if consumed { ret shortcutChanged,shortcutError }
 		if self.Menu.Screen != MenuClosed
 		{
+			previous = self.Menu.Screen; editing = self.Menu.EditingSave
 			action, changed = self.Menu.Handle(self.menuEvent(event))
-			if !changed { ret false, nil }; self.menuSound("PSTOP"); ret self.menuAction(action)
+			if !changed { ret false, nil }; sound = self.Menu.ResponseSound(event,previous,editing); if sound != "" { self.menuSound(sound) }; ret self.menuAction(action)
 		}
 		if event.Kind == window.KeyDown and event.Code == 53 and !event.Repeat
 		{

@@ -9,6 +9,7 @@ extend class Preview
 		if event.Kind != window.KeyDown or event.Repeat { ret false,false,nil }; key = event.Code
 		if key == 100 or key == 103
 		{
+			if key == 100 { self.menuSound("SWTCHN") }
 			if key == 100 { self.Settings.ShowMessages = !self.Settings.ShowMessages; self.settingFeedback(self.messagesText()) }
 			else { self.Settings.Gamma = (self.Settings.Gamma + 1) % 5; self.settingFeedback(self.gammaText()) }
 			self.SettingsDirty = true; changed,e = self.redraw(); ret true,changed,e
@@ -23,6 +24,7 @@ extend class Preview
 		}
 		if key == 120 or key == 99
 		{
+			self.menuSound("SWTCHN")
 			self.Menu.Selected = 0; self.Menu.Screen = MenuLoad
 			if key == 120 { if !self.Menu.CanSave { changed,e = self.shortcutStatus("CANNOT SAVE NOW"); ret true,changed,e }; self.Menu.Screen = MenuSave }
 			changed,e = self.menuAction(ActionStorage); ret true,changed,e
@@ -31,6 +33,7 @@ extend class Preview
 		{
 			if self.Menu.Screen != MenuHelp
 			{
+				self.menuSound("SWTCHN")
 				pages = ["HELP2","HELP1"]; if self.game.Commercial { pages = ["HELP"] } else if self.game.Episodes >= 4 { pages = ["HELP1"] }
 				self.Menu.Help(pages); self.releaseInput()
 			}
@@ -38,16 +41,19 @@ extend class Preview
 		}
 		if key == 118
 		{
+			self.menuSound("SWTCHN")
 			self.Menu.Screen = MenuSettings; self.Menu.Selected = 6; self.Menu.Scroll = 0; self.Menu.Status = ""; self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
-		if key == 109 { self.Menu.Screen = MenuQuit; self.releaseInput(); changed,e = self.redraw(); ret true,changed,e }
+		if key == 109 { self.menuSound("SWTCHN"); self.Menu.Screen = MenuQuit; self.releaseInput(); changed,e = self.redraw(); ret true,changed,e }
 		if key == 98
 		{
+			self.menuSound("SWTCHN")
 			if !self.Menu.HasGame { self.menuSound("OOF"); ret true,false,nil }
 			self.Menu.Confirm(ActionEndGame,"END THE CURRENT GAME?"); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
 		if key == 97 or key == 101
 		{
+			self.menuSound("SWTCHN")
 			if key == 97 and !self.Menu.CanSave { changed,e = self.shortcutStatus("CANNOT SAVE NOW"); ret true,changed,e }
 			if self.quickSlot < 0
 			{

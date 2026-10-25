@@ -1,0 +1,66 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@impl objc windowOpen "window/window.m"
+
+fn soundMenuKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+
+fn soundMenuPreview(t:test.Tester) app.Preview
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret nil }; level.Name = "E1M1"; game = new engine.Game; game.Episodes = 4
+	preview,e = new app.Preview(level,resources,game); if e == nil { e = preview.StartLaunch() }; if e != nil { t.fail(e.str()); ret nil }; ret preview
+}
+
+fn checkMenuSound(t:test.Tester, preview:app.Preview, event:Event, expected:[]string)
+{
+	_ = preview.TakeAudioEvents(); _ = preview.session.random.Restore(0,0)
+	changed,e = preview.Handle(event); if e != nil { t.fail(e.str()); ret }; _ = changed; sounds = preview.TakeSounds()
+	if len(sounds) != len(expected) { t.fail(format("menu event {} / {}: expected {} sounds, got {}",event.Kind,event.Code,len(expected),len(sounds))); ret }
+	for i = 0; i < len(expected); i += 1 { if sounds[i].Name != expected[i] { t.fail(format("menu event {} / {}: expected {}, got {}",event.Kind,event.Code,expected[i],sounds[i].Name)); ret } }
+	play,misc = preview.session.random.State(); t.expect(play == 0 and misc == len(expected),"each menu sound consumes one cosmetic draw without changing gameplay randomness")
+}
+
+fn testMenuResponseSounds(t:test.Tester)
+{
+	preview = soundMenuPreview(t); if preview == nil { ret }
+	checkMenuSound(t,preview,soundMenuKey(53),["SWTCHN"])
+	checkMenuSound(t,preview,soundMenuKey(125),["PSTOP"])
+	preview.Menu.Selected = 2; checkMenuSound(t,preview,soundMenuKey(36),["PISTOL"])
+	preview.Menu.Selected = 2; checkMenuSound(t,preview,soundMenuKey(123),["STNMOV"])
+	checkMenuSound(t,preview,soundMenuKey(36),["STNMOV"])
+	preview.Menu.Selected = 0; checkMenuSound(t,preview,soundMenuKey(36),["PISTOL"])
+	checkMenuSound(t,preview,soundMenuKey(53),["SWTCHN"])
+	checkMenuSound(t,preview,soundMenuKey(53),["SWTCHX"])
+	preview.Menu.Confirm(app.ActionEndGame,"END GAME?"); checkMenuSound(t,preview,soundMenuKey(45),["SWTCHX"])
+}
+
+fn testShortcutSounds(t:test.Tester)
+{
+	for code = [122,120,99,118,97,98,100,101,109]
+	{
+		preview = soundMenuPreview(t); if preview == nil { ret }; checkMenuSound(t,preview,soundMenuKey(uint64(code)),["SWTCHN"])
+	}
+	preview = soundMenuPreview(t); if preview == nil { ret }; checkMenuSound(t,preview,soundMenuKey(103),new([]string))
+	checkMenuSound(t,preview,soundMenuKey(35),new([]string))
+	checkMenuSound(t,preview,soundMenuKey(35),new([]string))
+	preview.Menu.HasGame = false; checkMenuSound(t,preview,soundMenuKey(98),["SWTCHN","OOF"])
+}
+
+fn testSaveNameSoundSilence(t:test.Tester)
+{
+	preview = soundMenuPreview(t); if preview == nil { ret }; preview.Menu.Screen = app.MenuSave; preview.Menu.EditingSave = true; preview.Menu.SaveText = ""
+	checkMenuSound(t,preview,soundMenuKey(0),new([]string)); t.expect(preview.Menu.SaveText == "A","save name editing still records text")
+	checkMenuSound(t,preview,soundMenuKey(51),new([]string)); checkMenuSound(t,preview,soundMenuKey(36),new([]string))
+	preview.Menu.EditingSave = true; checkMenuSound(t,preview,soundMenuKey(53),new([]string))
+	t.expect(!preview.Menu.EditingSave and preview.Menu.Screen == app.MenuSave,"silent name cancellation returns to the slot list")
+}
+
+fn testPointerMenuSounds(t:test.Tester)
+{
+	preview = soundMenuPreview(t); if preview == nil { ret }; preview.Menu.Open()
+	event = new Event; event.Kind = MouseMoved; event.X = 100.0 / 320.0; event.Y = 82.0 / 320.0; checkMenuSound(t,preview,event,["PSTOP"])
+	event.Kind = MouseDown; event.Code = 0; event.Y = 98.0 / 320.0; checkMenuSound(t,preview,event,["PISTOL"])
+	preview.Menu.Selected = 6; checkMenuSound(t,preview,soundMenuKey(124),["STNMOV"])
+}

@@ -47,6 +47,46 @@
                 }
                 actor_count++;
             }
-            fprintf(trace, " %d %u %u\n", actor_count, actor_hash, actor_check);
+            fprintf(trace, " %d %u %u", actor_count, actor_hash, actor_check);
+            for (int category = 0; category < 3; category++)
+            {
+                uint32_t hash = 2166136261u, check = 5381u;
+                int count = category == 0 ? numsectors : category == 1 ? numlines : numsides;
+                for (int i = 0; i < count; i++)
+                {
+                    int64_t words[7];
+                    size_t length;
+                    if (category == 0)
+                    {
+                        sector_t *s = &sectors[i];
+                        words[0] = s->floorheight; words[1] = s->ceilingheight;
+                        words[2] = s->floorpic; words[3] = s->ceilingpic;
+                        words[4] = s->lightlevel; words[5] = s->special; words[6] = s->tag;
+                        length = 7;
+                    }
+                    else if (category == 1)
+                    {
+                        line_t *l = &lines[i];
+                        words[0] = l->flags; words[1] = l->special; words[2] = l->tag;
+                        length = 3;
+                    }
+                    else
+                    {
+                        side_t *s = &sides[i];
+                        words[0] = s->textureoffset; words[1] = s->rowoffset;
+                        words[2] = s->toptexture; words[3] = s->bottomtexture;
+                        words[4] = s->midtexture; words[5] = s->sector - sectors;
+                        length = 6;
+                    }
+                    for (size_t n = 0; n < length; n++)
+                    {
+                        uint32_t word = (uint32_t)words[n];
+                        hash = (hash ^ word) * 16777619u;
+                        check = check * 33u + word;
+                    }
+                }
+                fprintf(trace, " %u %u", hash, check);
+            }
+            fputc('\n', trace);
         }
     }

@@ -39,6 +39,10 @@ At every tick, the traces also compare actor counts and two ordered 32-bit
 fingerprints over 21 actor fields: type, position, momentum, angle, floor/ceiling,
 dimensions, flags, health, state/tics and monster decision counters. The separately
 owned player and immutable teleport destinations are excluded from actor hashes.
+The same recordings also match paired fingerprints for sectors, lines and sides
+at every tick, including floor/ceiling heights and flats, light levels, sector and
+line specials, tags, flags, wall textures and scrolling offsets. Texture names are
+normalised to the original resource indices before comparison.
 Actor relationships, rendering, cosmetic randomness and audio equivalence require
 their separate checks; matching fingerprints do not prove complete world equivalence.
 The title/credit/demo cycle is connected: normal launch starts on the title

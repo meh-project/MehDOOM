@@ -68,12 +68,45 @@ fn actorTraceFingerprint(s:engine.Session) int64,int64,int64
 	}; ret count,hash,check
 }
 
+class GameplayFingerprint
+{
+	Hash:int64; Check:int64
+	fn init() { self.Hash = 2166136261; self.Check = 5381 }
+	fn Add(values:[]int64)
+	{
+		for value = values { word = value & 0xffffffff; self.Hash = ((self.Hash ^ word) * 16777619) & 0xffffffff; self.Check = (self.Check * 33 + word) & 0xffffffff }
+	}
+}
+
+fn gameplayTextureNumber(resources:engine.Resources, name:string) int64
+{
+	if name == "-" or name == "" { ret 0 }; number,ok = resources.textureNames[name]; if !ok { ret -1 }; ret number
+}
+
+fn worldTraceFingerprints(s:engine.Session, resources:engine.Resources) []int64
+{
+	sectors = new GameplayFingerprint; lines = new GameplayFingerprint; sides = new GameplayFingerprint
+	firstFlat = resources.wad.Find("F_START") + 1
+	for sector = s.level.Sectors
+	{
+		floor,hasFloor = resources.wad.lookup[sector.FloorFlat]; ceiling,hasCeiling = resources.wad.lookup[sector.CeilingFlat]; _ = hasFloor; _ = hasCeiling
+		sectors.Add([sector.Floor,sector.Ceiling,floor - firstFlat,ceiling - firstFlat,sector.Light,sector.Special,sector.Tag])
+	}
+	for line = s.level.Lines { lines.Add([line.Flags,line.Special,line.Tag]) }
+	for side = s.level.Sides
+	{
+		sides.Add([side.XOffset,side.YOffset,gameplayTextureNumber(resources,side.Top),gameplayTextureNumber(resources,side.Bottom),gameplayTextureNumber(resources,side.Middle),side.Sector])
+	}
+	ret [sectors.Hash,sectors.Check,lines.Hash,lines.Check,sides.Hash,sides.Check]
+}
+
 fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engine.Game, name:string, path:string)
 {
 	demo,e = resources.LoadDemo(name,game); if e != nil { t.fail(e.str()); ret }; level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }
 	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != demo.Ticks { t.fail("full-engine trace does not cover the recording's complete tic stream"); ret }
 	s = new engine.Session(level,new engine.Tables); s.SoundVolume = 0; s.ConfigureGame(demo.Skill,game.Commercial)
 	labels = ["time","x","y","z","angle","momentum x","momentum y","momentum z","floor","ceiling","view z","view height","view delta","bob","health","armour","armour type","weapon","pending weapon","bullets","shells","cells","rockets","play random cursor","player state","kills","items","secrets","bonus","damage","refire","attack held","use held","extra light","actor count","actor word hash","actor word check"]
+	for label = ["sector word hash","sector word check","line word hash","line word check","side word hash","side word check"] { append(labels,label) }
 	for tick = 0; tick < len(rows); tick += 1
 	{
 		command,ok = demo.Next(); if !ok { t.fail("recording ended before its C trace"); ret }; if (command.Buttons & 128) != 0 { t.fail("special demo command needs explicit ticker dispatch"); ret }
@@ -81,6 +114,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 		dead:int64 = 0; if p.Dead or g.Health <= 0 { dead = 1 }; attack:int64 = 0; if s.attackHeld { attack = 1 }; use:int64 = 0; if p.UseDown { use = 1 }
 		actual = [s.Time,p.X,p.Y,p.Z,p.Angle,p.MomX,p.MomY,p.MomZ,p.Floor,p.Ceiling,p.ViewZ,p.ViewHeight,p.ViewDelta,p.Bob,g.Health,g.Armor,g.ArmorType,g.Weapon,g.PendingWeapon,g.Ammo[0],g.Ammo[1],g.Ammo[2],g.Ammo[3],play,dead,g.Kills,g.Items,g.Secrets,g.Bonus,g.Damage,s.refire,attack,use,s.ExtraLight]
 		count,hash,check = actorTraceFingerprint(s); append(actual,count); append(actual,hash); append(actual,check)
+		for value = worldTraceFingerprints(s,resources) { append(actual,value) }
 		parts = strings.Split(rows[tick]," "); if len(parts) != len(labels) { t.fail("invalid full-engine trace columns"); ret }
 		for field = 0; field < len(labels); field += 1
 		{
@@ -102,7 +136,7 @@ fn compareGameplayReference(t:test.Tester, resources:engine.Resources, game:engi
 			}
 		}
 	}
-	t.expect(true,format("{} {}: {} complete C gameplay tics match player state, gameplay randomness and ordered actor fingerprints",name,demo.Map,demo.Ticks))
+	t.expect(true,format("{} {}: {} complete C gameplay tics match player state, gameplay randomness and ordered actor/map fingerprints",name,demo.Map,demo.Ticks))
 	println("gameplay C reference {} {}: {} ticks, {} fields per tick",name,demo.Map,demo.Ticks,len(labels))
 }
 

@@ -58,11 +58,15 @@ Cocoa initialisation failures or missing display-link callbacks prevent native
 validation. Repeating headless checks cannot establish successful desktop input,
 rendering, shutdown or sustained 35 Hz play.
 
+The current native gameplay, widescreen/full-height view, quit and title-to-demo
+checks pass with normal desktop access. Earlier sandboxed Cocoa failures did not
+reproduce under those permissions.
+
 ## Acceptance still outstanding
 
-Complete campaign playthroughs, representative map-special/menu flows and current
-native performance/input acceptance remain unproven. Earlier native timings and
-headless scripts are useful evidence within their recorded scope.
+Complete campaign playthroughs, representative map-special/menu flows and broader
+native performance/input acceptance remain unproven. The current short desktop
+checks and earlier profiles are useful evidence within their recorded scope.
 
 [Verification records](verification.md) retain the detailed historical results,
 reference command catalogue and native profiles. Consult them when investigating

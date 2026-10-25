@@ -8,9 +8,22 @@ Use [the development guide](development.md) for routine validation. Add or exten
 checks for real behaviour and reported bugs; a new reference harness is not the
 default. Map compatibility takes priority over correcting a map-dependent quirk.
 
-Native timing results below are historical. Current desktop acceptance still
-needs a usable Cocoa/Metal session with an awake display; recent automated runs
-could not initialise Cocoa or receive display-link frames.
+## Current desktop checks
+
+On 25 October 2026, the current build passed these existing checks with normal
+desktop permissions. Earlier Cocoa/display-link failures in the sandbox did not
+reproduce with that access.
+
+| Check | Result and scope |
+| --- | --- |
+| DOOM II MAP01 gameplay | 350 simulation ticks in 10.029 seconds (34.90 Hz), with Metal presentation, music and effects |
+| Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
+| DOOM II quit | Farewell audio and clean native shutdown in 1.514 seconds, with no retained mouse capture |
+| Ultimate DOOM title-to-demo | Reaches live recorded gameplay with music/effects and a menu overlay at widescreen/FoV settings |
+
+These are smoke checks, not complete campaign playthroughs or all-map/input
+acceptance. The earlier detailed native profiles remain below as historical
+records.
 
 ## Engine and application observations
 

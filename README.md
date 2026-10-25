@@ -69,9 +69,10 @@ geometry, triggers, monsters and progression. Historical crashes, memory bugs
 and arbitrary engine limits need not be reproduced.
 
 Campaign mechanics, combat, rendering, menus, automap, saves, intermissions,
-finales, sound and music are implemented. Full delivery is still unproven:
-complete campaign playthroughs and current native desktop/performance acceptance
-remain outstanding. Headless map and gameplay checks do not establish those.
+finales, sound and music are implemented. Current native gameplay, display and
+shutdown smoke checks pass. Full delivery is still unproven: complete campaign
+playthroughs and broader desktop/input acceptance remain outstanding. Short
+native runs and headless scripts do not establish those.
 
 Current data targets are the supplied classic DOOM/Ultimate DOOM and DOOM II
 IWADs. Multiplayer, controllers, PWAD/DeHackEd game support, other Doom-engine

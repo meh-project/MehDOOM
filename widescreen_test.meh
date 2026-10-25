@@ -53,6 +53,9 @@ fn testWideNativePresentation(t:test.Tester)
 	changed,e = preview.Handle(event); t.expect(e == nil and preview.Menu.Selected == 1,"mouse selection follows the centred menu after widescreen resizing")
 	preview.Settings.FieldOfView = 110; e = preview.Draw(canvas,texture)
 	t.expect(e == nil and preview.world.Projection.FieldOfView == 110 and preview.Frame.Width == 426 and preview.Menu.Frame.OriginX == 53,"field of view applies live without resizing proportioned menu artwork")
+	preview.Menu.Screen = app.MenuSettings; preview.Menu.Selected = 12; key = new Event; key.Kind = KeyDown; key.Code = 36
+	changed,e = preview.Handle(key); if e == nil { e = preview.Draw(canvas,texture) }
+	t.expect(e == nil and !preview.Settings.ShowStatusBar and preview.world.ViewHeight == 200 and texture.Width() == 426,"the status-bar option expands native widescreen gameplay to full height")
 	preview.Settings.Widescreen = false; e = preview.Draw(canvas,texture)
 	t.expect(e == nil and preview.Frame.Width == 320 and texture.Width() == 320,"disabling widescreen restores classic rendering and replaces the GPU storage safely")
 	texture.Close(); application.Close()

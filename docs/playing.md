@@ -34,6 +34,7 @@ be controlled or saved.
 | Left/Right | Turn |
 | Option + Left/Right | Strafe |
 | Mouse | Turn and, with free look enabled, look up/down |
+| Home (Fn + Left on compact keyboards) | Centre vertical look |
 | Left mouse button or Control | Fire |
 | Mouse wheel | Cycle owned weapons; automap uses it to zoom |
 | E or Space | Use doors and switches |

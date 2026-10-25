@@ -149,6 +149,8 @@ fn testLookAndRecapture(t:test.Tester)
 	changed, e = preview.Handle(motion); before = preview.session.Player.Angle
 	frame = new Event; frame.Kind = Frame; frame.Delta = 1.0 / 35.0; changed, e = preview.Handle(frame); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.session.Player.Angle != before and preview.session.Player.Pitch > 0, "captured mouse turns and looks up at the next tick")
+	angleBeforeCentre = preview.session.Player.Angle; changed,e = preview.Handle(motion); changed,e = preview.Handle(inputKey(115,KeyDown,false)); changed,e = preview.Handle(frame)
+	t.expect(e == nil and preview.session.Player.Pitch == 0 and preview.session.Player.Angle != angleBeforeCentre,"Home centres the view and discards queued vertical motion while retaining horizontal turning")
 	event = new Event; event.Kind = Activation; event.Code = 0; changed, e = preview.Handle(event); event.Code = 1; changed, e = preview.Handle(event)
 	t.expect(!preview.WantsCapture(), "focus return requires explicit recapture")
 	angle = preview.session.Player.Angle; changed, e = preview.Handle(motion)

@@ -51,7 +51,7 @@ fn testIWADSaveMenu(t:test.Tester)
 	level,e = engine.LoadMap(wad,name); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
 	preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
 	directory,e = saveDirectory(); if e != nil { t.fail(e.str()); ret }; preview.Store = new app.SaveStore(wad,directory)
-	changed,e = preview.menuAction(app.ActionNewGame); preview.AudioReset = false; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19
+	changed,e = preview.menuAction(app.ActionNewGame); preview.AudioReset = false; preview.session.Gear.Weapons[3] = 1; preview.session.Gear.Ammo[1] = 19; preview.session.Player.Pitch = 24 * engine.FracUnit
 	changed,e = preview.Handle(saveKey(48)); changed,e = preview.Handle(saveKey(46)); changed,e = preview.Handle(saveKey(120))
 	t.expect(preview.Menu.Screen == app.MenuSave and !preview.WantsCapture(),"F2 pauses gameplay and opens the save slots")
 	t.expect(!preview.AudioReset,"opening save slots leaves existing sound effects running")
@@ -66,6 +66,9 @@ fn testIWADSaveMenu(t:test.Tester)
 	t.expect(preview.session.Gear.Weapons[3] == 1 and preview.session.Gear.Ammo[1] == 19 and preview.automap.Active and len(preview.automap.Marks) == 1,"F3 loading restores inventory, automap and marks")
 	t.expect(preview.AudioReset,"loading requests an audio reset for the replaced world")
 	t.expect(preview.lastHUDMessage != "STALE" and preview.recallTicks == 0,"loading resets message history and removes a recalled message from the replaced world")
+	t.expect(preview.session.Player.Pitch == 24 * engine.FracUnit,"loading retains saved pitch when free look is enabled")
+	preview.Settings.FreeLook = false; changed,e = preview.Handle(saveKey(99)); changed,e = preview.Handle(saveKey(36))
+	t.expect(e == nil and preview.session.Player.Pitch == 0 and !preview.Settings.FreeLook,"loading with free look disabled centres the saved view and retains the local preference")
 	fresh,e = new app.Preview(level,resources,game); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; fresh.Store = preview.Store
 	fresh.NoMonsters = true; fresh.FastMonsters = true; fresh.RespawnMonsters = true
 	e = fresh.StartTitle(); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }; titleEntry,e = engine.TitleStage(game,0); changed,e = fresh.tickAttract(titleEntry.Ticks + 2); if e != nil { cleanSaves(preview.Store); t.fail(e.str()); ret }

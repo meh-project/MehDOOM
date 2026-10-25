@@ -36,6 +36,9 @@ extend class Preview
 	{
 		saved,e = self.Store.Load(slot); if e != nil { ret e }
 		e = self.resources.ValidateMap(saved.Level); if e != nil { ret e }
+		// Free look is a local preference, not part of the saved world. A
+		// restored tilt would otherwise be impossible to change in classic look.
+		if !self.Settings.FreeLook { saved.Session.Player.Pitch = 0 }
 		world,e = new engine.Renderer(saved.Level,self.resources,engine.SkyName(self.game,saved.Info.Map)); if e != nil { ret e }
 		world.AnimationTick = saved.Session.Time - 1; world.ExtraLight = saved.Session.ExtraLight
 		self.applyGameplayFlags(saved.Session)

@@ -128,6 +128,9 @@ Settings and saves are written atomically. Damaged or mismatched saves report an
 error and leave the current game intact. Saves use MehDOOM’s own versioned format;
 Chocolate Doom save files are not interchangeable.
 
+Loading retains your current settings. Saved vertical look is restored when free
+look is enabled; otherwise the view returns to the horizon.
+
 ## Cheats
 
 Type cheats during gameplay. Player and music cheats are disabled on Nightmare;

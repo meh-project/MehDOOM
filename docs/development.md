@@ -70,9 +70,9 @@ full-height sizes. They leave two acceptance gaps:
 
 - Complete normal campaign playthroughs. Exit fixtures prepare the player and
   prerequisites near each exit; they do not prove navigation from map starts.
-- Extended physical keyboard/mouse play and repeated app switches/map changes
-  after audio recovery. User playtesting confirms fullscreen return and E1M1
-  secrets; the subsequent audio-loss fix still needs real-play confirmation.
+- Extended physical keyboard/mouse play and repeated app switches/map changes.
+  User playtesting confirms fullscreen return, E1M1 secrets and corrected audio
+  compared against videos; it does not establish extended stability.
 
 [Verification records](verification.md) retain the detailed historical results,
 reference command catalogue and native profiles. Consult them when investigating

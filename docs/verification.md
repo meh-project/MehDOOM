@@ -25,7 +25,7 @@ switching and a move to E1M2 lost music and effects without a terminal error;
 relaunching restored them. A stopped-engine reproduction now recovers before
 playback. The existing audio transition check performs three stop/resume cycles
 per track across INTRO, E1M1, E1M2 and E1M1, then verifies non-silent rendered
-output. Real-play confirmation of that recovery remains outstanding.
+output. Subsequent real-play audio feedback appears below.
 
 Further chainsaw investigation found correct WAD samples and resampling, but
 live playback restarted the native player clock on every attack. Captured output
@@ -39,8 +39,8 @@ completion callbacks, and non-silent output after map-track and resume cycles.
 Transient backend failures now retry valid effects and music rather than marking
 them permanently unusable; missing or malformed assets remain isolated. Recovery
 and bounded error reporting pass fault-injection checks. Temporary diagnostic
-captures and drivers were removed. Real-play confirmation of the chainsaw timbre
-and reported background hum remains outstanding.
+captures and drivers were removed. Subsequent chainsaw playback findings appear
+below.
 
 A subsequent live title/demo run hung during audio shutdown. Two runs reproduced
 sequencer disposal waiting in AudioToolbox's hardware-stop path while its render
@@ -97,8 +97,8 @@ attack against the original waveform. Correlation improved from approximately
 0.94–0.98 to 0.99997 across 24 retriggers, with the inserted cuts removed from
 those segments. The existing audio suite passes, including effect positioning,
 channel reuse, natural completion, explicit stops and music recovery. No new
-permanent capture harness was added. Normal-play confirmation of this chainsaw
-fix remains outstanding.
+permanent capture harness was added. At this stage, normal-play confirmation of
+the chainsaw fix was still outstanding.
 
 The user then reported that attacks sounded too fast, including after fully
 relaunching `./doom`. A trace through the actual preview/frame gameplay path
@@ -118,9 +118,13 @@ not replace the new score's default 120 BPM.
 The combined capture then completes with 3.2 seconds of audio and clean
 shutdown. Twenty-four attack segments match the original 11,025 Hz sample at
 normal speed; measured repeat rate is approximately 8.73 Hz, against the
-reference's 8.75 Hz. The existing audio suite passes. This establishes the
-controlled path's speed and fixes a reproduced stall; normal-play listening
-confirmation remains necessary. Temporary diagnostics are removed.
+reference's 8.75 Hz. The existing audio suite passes. Temporary diagnostics are
+removed.
+
+The user subsequently compared the sounds with videos and confirmed that they
+are correct in normal play, resolving the reported music and chainsaw playback
+issues. Extended app-switch and map-transition testing remains part of broader
+desktop acceptance.
 
 ### Desktop timing and lifecycle
 
@@ -132,6 +136,7 @@ reproduce with that access.
 | --- | --- |
 | DOOM II MAP01 gameplay | 350 simulation ticks in 10.029 seconds (34.90 Hz), with Metal presentation, music and effects |
 | DOOM II MAP08 gameplay | 2,100 ticks in 60.031 seconds (34.98 Hz), 2,098 presentations and 434 effect starts; maximum event work 55.04 ms at 320 × 200 with live music/effects |
+| MAP08 with current audio backend | 350 ticks in 10.002 seconds (34.99 Hz), 350 presentations and 17 effect starts; maximum event work 22.91 ms at 320 × 200; non-silent audio measured before a final speaker mute |
 | Wide full-height MAP29 gameplay | 1,049 ticks in 30.015 seconds (34.95 Hz), 1,043 presentations and 430 effect starts; maximum event work 85.14 ms at 426 × 200, FoV 105, with live music/effects |
 | Widescreen/full-height view | Native resizing, centred menus, FoV changes and the status-bar menu toggle pass |
 | DOOM II quit | Current build: one farewell, 207 frame events and clean native shutdown in 1.508 seconds; no gameplay ticks or retained mouse capture |
@@ -147,6 +152,11 @@ it does not measure sound output.
 These are smoke checks, not complete campaign playthroughs or all-map/input
 acceptance. The earlier detailed native profiles remain below as historical
 records.
+
+The current-audio MAP08 check reused the existing native runtime profile with a
+temporary final mute and upstream audio meter. Music and effects were processed
+without audible diagnostic output. The temporary driver was removed; no new
+permanent performance harness was added.
 
 The wide MAP29 measurement reused a temporary copy of the existing native runtime
 profile with widescreen enabled, the status bar disabled and a 960 × 540 window.

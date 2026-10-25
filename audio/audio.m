@@ -23,11 +23,15 @@ static char *doomAudioFailure(NSString *operation,NSError *error) {
 	snprintf(doomAudioError,sizeof doomAudioError,"sound: %s: %s",operation.UTF8String,error?error.localizedDescription.UTF8String:"audio device is unavailable");
 	return doomAudioError;
 }
+void doomAudioStop(void);
 static char *doomAudioEnsureRunning(void);
 #include "music.m"
 static char *doomAudioEnsureRunning(void) {
 	if (!doomAudioEngine) { return "sound: output is closed"; }
 	if (doomAudioEngine.isRunning) { return NULL; }
+	// A shared-engine restart invalidates the old player timelines. Discard
+	// those voices once here; ordinary sound retriggers keep their clocks.
+	doomAudioStop();
 	BOOL resumeMusic=doomMusicSequence.isPlaying;
 	if (resumeMusic) { doomMusicPosition=doomMusicSequence.currentPositionInBeats; [doomMusicSequence stop]; }
 	NSError *error=nil; [doomAudioEngine prepare];
@@ -43,7 +47,7 @@ void doomAudioStopVoice(int64_t slot) {
 	atomic_store(&doomAudioVoiceTokens[slot],0); [doomAudioVoices[slot] stop]; doomAudioSources[slot]=0;
 }
 bool doomAudioVoicePlaying(int64_t slot) {
-	return doomAudioEngine && slot>=0 && slot<16 && atomic_load(&doomAudioVoiceTokens[slot])!=0;
+	return doomAudioEngine.isRunning && slot>=0 && slot<16 && atomic_load(&doomAudioVoiceTokens[slot])!=0;
 }
 void doomAudioStop(void) {
 	for (int i=0;i<16;i++) { doomAudioStopVoice(i); }
@@ -105,13 +109,15 @@ char *doomAudioPlayVoice(uint64_t buffer,int64_t slot,double gain,double pan) {
 		if (slot<0 || slot>=16) { return "sound: invalid voice index"; }
 		if (!isfinite(gain) || !isfinite(pan) || gain<0 || gain>1 || pan< -1 || pan>1) { return "sound: invalid volume or pan"; }
 		char *error=doomAudioEnsureRunning(); if (error) { return error; }
-		doomAudioStopVoice(slot); AVAudioPlayerNode *voice=doomAudioVoices[slot]; voice.volume=(float)gain; voice.pan=(float)pan;
+		AVAudioPlayerNode *voice=doomAudioVoices[slot]; voice.volume=(float)gain; voice.pan=(float)pan;
 		uint_fast64_t ticket=atomic_fetch_add(&doomAudioTicket,1)+1; atomic_store(&doomAudioVoiceTokens[slot],ticket);
 		// Retire when rendering finishes, as the SDL mixer does, rather than
 		// waiting for hardware output latency. Tokens protect rapid voice reuse.
-		[voice scheduleBuffer:[doomAudioBuffers objectAtIndex:buffer-1] atTime:nil options:0 completionCallbackType:AVAudioPlayerNodeCompletionDataRendered completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
+		// Interrupt the buffer, not the player clock: stop/play on every short
+		// chainsaw/chaingun retrigger introduces hardware-output startup gaps.
+		[voice scheduleBuffer:[doomAudioBuffers objectAtIndex:buffer-1] atTime:nil options:AVAudioPlayerNodeBufferInterrupts completionCallbackType:AVAudioPlayerNodeCompletionDataRendered completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
 			(void)type; uint_fast64_t expected=ticket; atomic_compare_exchange_strong(&doomAudioVoiceTokens[slot],&expected,0);
-		}]; [voice play]; return NULL;
+		}]; if (!voice.isPlaying) { [voice play]; } return NULL;
 	}
 }
 char *doomAudioPlay(uint64_t buffer,int64_t source,double gain,double pan) {

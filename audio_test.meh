@@ -15,6 +15,7 @@ extern fn NativeDrainVoice(slot:int64) error
 extern fn NativeCheckReusedVoice(buffer:uint64) error
 extern fn NativeCheckVoiceParams(slot:int64, gain:float64, pan:float64) error
 extern fn NativeVoiceTicket(slot:int64) uint64
+extern fn NativeVoiceClock(slot:int64) int64
 extern fn NativeSuspendOutput()
 extern fn NativeCheckAudible() error
 fn testAudioPlayback(t:test.Tester) { e = NativeAudioChecks(); if e != nil { t.fail(e.str()); ret }; t.expect(true,"offline native playback, stereo panning, stopping and cleanup") }
@@ -173,7 +174,7 @@ fn testNativeChannelPolicy(t:test.Tester)
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }
 	pcm = bytes(44100 * 2); for i = 0; i < 44100; i += 1 { pcm[i * 2 + 1] = 64 }
 	buffer,e = audio.doomAudioLoad(pcm); if e != nil { output.Close(); t.fail(e.str()); ret }
-	for name = ["DOROPN","SAWIDL","TELEPT","PISTOL","ITEMUP"] { output.buffers[name] = buffer }
+	for name = ["DOROPN","SAWIDL","SAWFUL","TELEPT","PISTOL","ITEMUP"] { output.buffers[name] = buffer }
 	events = new([]engine.SoundEvent); for origin = 1; origin <= 8; origin += 1 { append(events,channelEvent("DOROPN",origin)) }
 	e = output.Play(events,new engine.Camera,8); if e != nil { output.Close(); t.fail(e.str()); ret }
 	active:int64 = 0; for slot = 0; slot < 16; slot += 1 { if audio.doomAudioVoicePlaying(slot) { active += 1 } }
@@ -196,5 +197,10 @@ fn testNativeChannelPolicy(t:test.Tester)
 	legacy = new engine.SoundEvent; legacy.Name = "PISTOL"; legacy.Source = 42; e = output.Play([legacy],new engine.Camera,8)
 	t.expect(e == nil and output.channels.Voices[0].Origin == 42,"existing positional events retain their source identity without setting the new local-origin field")
 	if audio.doomAudioPlayVoice(buffer,16,0.5,0) == nil { t.fail("native playback accepted an out-of-range voice index") }
+	output.Stop(); saw = channelEvent("SAWFUL",-1); e = output.Play([saw],new engine.Camera,8)
+	if e == nil { e = NativeCheckAudible() }; beforeClock = NativeVoiceClock(0)
+	if e == nil { e = output.Play([saw],new engine.Camera,8) }; if e == nil { e = NativeCheckAudible() }
+	if e != nil { output.Close(); t.fail(e.str()); ret }
+	t.expect(beforeClock >= 0 and NativeVoiceClock(0) > beforeClock,"repeated chainsaw attacks replace their buffer without resetting the running player clock")
 	output.Close()
 }

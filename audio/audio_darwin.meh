@@ -63,15 +63,16 @@ class Output
 	fn playSound(event:engine.SoundEvent, gain:float64, pan:float64) error
 	{
 		priority,ok = engine.SoundPriority(event.Name); if !ok { ret error("unknown sound effect " + event.Name) }
-		origin = eventOrigin(event); old = self.channels.Stop(origin); if old >= 0 { doomAudioStopVoice(old) }
-		slot = self.channels.Allocate(origin,priority); if slot < 0 { ret nil }; doomAudioStopVoice(slot)
+		origin = eventOrigin(event); old = self.channels.Stop(origin)
+		slot = self.channels.Allocate(origin,priority); if slot < 0 { ret nil }
+		if old >= 0 and old != slot { doomAudioStopVoice(old) }
 		buffer = self.buffers[event.Name]
 		if buffer == 0
 		{
-			sample,e = self.resources.Sound(event.Name); if e != nil { self.channels.Voices[slot] = nil; ret e }
-			buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { self.channels.Voices[slot] = nil; ret e }; self.buffers[event.Name] = buffer
+			sample,e = self.resources.Sound(event.Name); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; ret e }
+			buffer,e = doomAudioLoad(engine.SoundPCM(sample)); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil; ret e }; self.buffers[event.Name] = buffer
 		}
-		e = doomAudioPlayVoice(buffer,slot,gain,pan); if e != nil { self.channels.Voices[slot] = nil } else { self.channels.Voices[slot].Event = event }; ret e
+		e = doomAudioPlayVoice(buffer,slot,gain,pan); if e != nil { doomAudioStopVoice(slot); self.channels.Voices[slot] = nil } else { self.channels.Voices[slot].Event = event }; ret e
 	}
 	// Update keeps active positional voices attached to stable actor IDs. Sector
 	// sound origins keep their map midpoint; local/global voices stay centred.

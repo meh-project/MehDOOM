@@ -13,6 +13,11 @@ char *NativeCheckAudible(void) {
 	}
 }
 uint64_t NativeVoiceTicket(int64_t slot) { return slot>=0 && slot<16?atomic_load(&doomAudioVoiceTokens[slot]):0; }
+int64_t NativeVoiceClock(int64_t slot) {
+	if (slot<0 || slot>=16) { return -1; }
+	AVAudioTime *time=[doomAudioVoices[slot] playerTimeForNodeTime:doomAudioVoices[slot].lastRenderTime];
+	return time?time.sampleTime:-1;
+}
 char *NativeCheckVoiceParams(int64_t slot,double gain,double pan) {
 	if (slot<0 || slot>=16 || !doomAudioVoicePlaying(slot)) { return "expected active sound voice"; }
 	if (fabs(doomAudioVoices[slot].volume-gain)>0.000001) { return "native gain differs from integer sound volume"; }

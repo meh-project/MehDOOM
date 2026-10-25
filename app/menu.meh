@@ -107,8 +107,10 @@ class Menu
 		if event.Kind == window.KeyDown
 		{
 			if event.Code == 126 or event.Code == 125 { ret "PSTOP" }
+			if event.Code == 51 { ret "SWTCHN" }
 			if event.Code == 53 { if previous == MenuMain or self.Screen == MenuClosed { ret "SWTCHX" }; ret "SWTCHN" }
 			if previous == MenuSettings and (event.Code == 123 or event.Code == 124) { ret "STNMOV" }
+			if saveKeyCharacter(event.Code) >= 32 { ret "PSTOP" }
 		}
 		if previous == MenuSettings and self.Screen == MenuSettings
 		{
@@ -154,7 +156,8 @@ class Menu
 			}
 			if key == 45 or key == 53 { ret self.cancelConfirm(), true }; ret ActionNone, false
 		}
-		if key == 53
+		if key == 51 and self.Screen == MenuMain { ret ActionNone,false }
+		if key == 53 or key == 51
 		{
 			if self.Screen == MenuSkill and self.Episodes > 1 and !self.Commercial { self.Screen = MenuEpisode; self.Selected = self.Episode - 1; ret ActionNone,true }
 			if self.Screen == MenuSkill or self.Screen == MenuEpisode { self.Open(); ret ActionNone,true }
@@ -167,7 +170,21 @@ class Menu
 		{
 			direction:int64 = 1; if key == 123 { direction = -1 }; ret self.choose(direction), true
 		}
-		if key == 36 or key == 76 { ret self.choose(1), true }; ret ActionNone, false
+		if key == 36 or key == 76 { ret self.choose(1), true }
+		if (event.Modifiers & (window.Command | window.Option | window.Control)) == 0 and self.jumpAlpha(saveKeyCharacter(key)) { ret ActionNone,true }; ret ActionNone, false
+	}
+	fn jumpAlpha(character:int64) bool
+	{
+		keys = ""; if self.Screen == MenuMain { keys = "NOQL"; if self.HasGame { keys = "RNOQSL" } }
+		if self.Screen == MenuEpisode { keys = "KTIT" }; if self.Screen == MenuSkill { keys = "IHHUN" }
+		if self.Screen == MenuSettings { keys = "FIMAFFSMMGWFB" }; if self.Screen == MenuSave or self.Screen == MenuLoad { keys = "123456B" }
+		count = self.count(); if count <= 0 { ret false }
+		for step = 1; step <= count; step += 1
+		{
+			index = (self.Selected + step) % count
+			if index < len(keys) and int(keys[index]) == character { self.moveSelection(step); ret true }
+		}
+		ret false
 	}
 	fn moveSelection(direction:int64)
 	{
@@ -207,7 +224,7 @@ class Menu
 		if event.Repeat { ret ActionNone,false }
 		back = event.Kind == window.KeyDown and (event.Code == 53 or event.Code == 51)
 		advance = (event.Kind == window.KeyDown and (event.Code == 36 or event.Code == 76 or event.Code == 49 or event.Code == 124)) or (event.Kind == window.MouseDown and event.Code == 0)
-		if event.Kind == window.KeyDown and event.Code == 123 and self.HelpPage > 0 { self.HelpPage -= 1; ret ActionNone,true }
+		if event.Kind == window.KeyDown and (event.Code == 123 or event.Code == 51) and self.HelpPage > 0 { self.HelpPage -= 1; ret ActionNone,true }
 		if !back and !advance { ret ActionNone,false }; if advance { self.HelpPage += 1 }
 		if back or self.HelpPage >= len(self.HelpPages) { self.Screen = self.helpScreen; self.Selected = self.helpSelected; if self.Screen == MenuClosed and self.HasGame { ret ActionResume,true } }; ret ActionNone,true
 	}

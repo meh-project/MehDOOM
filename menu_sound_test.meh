@@ -34,6 +34,9 @@ fn testMenuResponseSounds(t:test.Tester)
 	checkMenuSound(t,preview,soundMenuKey(53),["SWTCHN"])
 	checkMenuSound(t,preview,soundMenuKey(53),["SWTCHX"])
 	preview.Menu.Confirm(app.ActionEndGame,"END GAME?"); checkMenuSound(t,preview,soundMenuKey(45),["SWTCHX"])
+	preview.Menu.Open(); checkMenuSound(t,preview,soundMenuKey(31),["PSTOP"])
+	checkMenuSound(t,preview,soundMenuKey(36),["PISTOL"])
+	checkMenuSound(t,preview,soundMenuKey(51),["SWTCHN"])
 }
 
 fn testShortcutSounds(t:test.Tester)

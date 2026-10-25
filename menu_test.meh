@@ -34,6 +34,29 @@ fn testMenuNavigation(t:test.Tester)
 	t.expect(action == app.ActionQuit, "pointer confirms quit")
 }
 
+fn testMenuBackspaceAndLetters(t:test.Tester)
+{
+	menu = new app.Menu(new app.Settings); menu.HasGame = true; menu.CanSave = true
+	for row = [[31,2],[37,5],[1,4],[45,1],[12,3],[15,0]]
+	{
+		action,changed = menu.Handle(menuKey(uint64(row[0]))); t.expect(changed and action == app.ActionNone and menu.Selected == row[1] and menu.Screen == app.MenuMain,"main menu letters select the corresponding visible item without activating it")
+	}
+	action,changed = menu.Handle(menuKey(51)); t.expect(!changed and menu.Screen == app.MenuMain,"Backspace leaves the root menu open")
+	menu.Screen = app.MenuSettings; menu.Selected = 0; menu.Scroll = 0
+	for expected = [4,5,11,0] { action,changed = menu.Handle(menuKey(3)); t.expect(changed and menu.Selected == expected and menu.Scroll <= expected and menu.Scroll + 8 > expected,"duplicate setting letters cycle and keep the selected row visible") }
+	action,changed = menu.Handle(menuKey(51)); t.expect(changed and menu.Screen == app.MenuMain,"Backspace returns from Options to the main menu")
+	menu.Screen = app.MenuEpisode; menu.Episodes = 4; menu.Selected = 0
+	for expected = [1,3,1] { action,changed = menu.Handle(menuKey(17)); t.expect(changed and menu.Selected == expected,"T cycles the original Shores/Thy Flesh episode shortcuts") }
+	menu.Screen = app.MenuSkill; menu.Selected = 0
+	for expected = [1,2,1] { action,changed = menu.Handle(menuKey(4)); t.expect(changed and menu.Selected == expected,"H cycles the original Hey/Hurt skill shortcuts") }
+	action,changed = menu.Handle(menuKey(51)); t.expect(changed and menu.Screen == app.MenuEpisode,"Backspace returns from skill selection to the episode menu")
+	menu.Screen = app.MenuSave; menu.Selected = 0; action,changed = menu.Handle(menuKey(23)); t.expect(changed and menu.Selected == 4 and !menu.EditingSave,"number keys select save slots without beginning name entry")
+	menu.EditingSave = true; menu.SaveText = "AB"; action,changed = menu.Handle(menuKey(51)); t.expect(changed and menu.SaveText == "A" and menu.EditingSave,"name-entry Backspace deletes text before menu navigation handles it")
+	menu.EditingSave = false; menu.Screen = app.MenuMain; menu.Selected = 0; event = menuKey(12); event.Modifiers = Command; action,changed = menu.Handle(event)
+	t.expect(!changed and menu.Selected == 0,"native command shortcuts do not move the menu selection")
+	menu.Help(["HELP2","HELP1"]); menu.HelpPage = 1; action,changed = menu.Handle(menuKey(51)); t.expect(changed and menu.HelpPage == 0 and menu.Screen == app.MenuHelp,"Backspace returns to the previous help page before leaving Help")
+}
+
 fn testMenuPalette(t:test.Tester)
 {
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; level.Name = "E1M1"

@@ -55,12 +55,52 @@ fn testConfirmationPointerBounds(t:test.Tester)
 		{
 			for yes = [false,true]
 			{
-				menu.Screen = app.MenuClosed; menu.Confirm(action,"QUICKSAVE OVER YOUR GAME NAMED\n\n'NAMED GAME'?\n\n(PRESS Y OR N.)"); _ = background.Resize(width); e = menu.Draw(background,resources); if e != nil { t.fail(e.str()); ret }; bounds = menu.confirmationChoices
+				menu.Screen = app.MenuClosed; menu.Confirm(action,app.QuickSavePrompt("NAMED GAME")); _ = background.Resize(width); e = menu.Draw(background,resources); if e != nil { t.fail(e.str()); ret }; bounds = menu.confirmationChoices
 				if len(bounds) != 6 { t.fail("missing confirmation choice bounds"); ret }
 				event = new Event; event.Kind = MouseDown; event.Code = 0; event.Y = float64(bounds[4]) / 320.0; event.X = float64(bounds[1]) / 320.0
 				selected,changed = menu.Handle(event); t.expect(!changed and selected == app.ActionNone,"clicking after the Y glyph does not confirm")
 				index:int64 = 2; if yes { index = 0 }; event.X = float64(bounds[index]) / 320.0; selected,changed = menu.Handle(event)
 				if yes { t.expect(changed and selected == action,"the visible Y glyph confirms the intended quick action") } else { t.expect(changed and selected == app.ActionResume and menu.Screen == app.MenuClosed,"the visible N glyph cancels and resumes the previous game") }
+			}
+		}
+	}
+}
+
+fn testOriginalConfirmationText(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_CONFIRMATION_MESSAGES_REFERENCE"); if !ok { t.skip("run bash tools/check-message-layout-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4 { t.fail("incomplete original confirmation messages"); ret }
+	for row = rows
+	{
+		parts = strings.Split(row,"\t"); if len(parts) != 2 { t.fail("invalid confirmation message columns"); ret }; expected = ""; lines = strings.Split(parts[1],"|")
+		for i = 0; i < len(lines); i += 1 { if i > 0 { expected += "\n" }; expected += lines[i] }
+		actual = app.NightmarePrompt(); if parts[0] == "ENDGAME" { actual = app.EndGamePrompt() }; if parts[0] == "QUICKSAVE" { actual = app.QuickSavePrompt("NAMED GAME") }; if parts[0] == "QUICKLOAD" { actual = app.QuickLoadPrompt("NAMED GAME") }; t.expect(actual == expected,"confirmation text and line breaks match the pinned header in HUD font case")
+	}
+}
+
+fn testNightmareAndEndGameDialogs(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = level; background = new engine.Framebuffer
+	for nightmare = [false,true]
+	{
+		for width = [320,426]
+		{
+			for yes = [false,true]
+			{
+				menu = new app.Menu(new app.Settings); menu.HasGame = true; menu.Screen = app.MenuClosed; text = app.EndGamePrompt(); menu.Confirm(app.ActionEndGame,text)
+				if nightmare { menu.Screen = app.MenuNightmare; text = app.NightmarePrompt() }
+				_ = background.Resize(width); e = menu.Draw(background,resources); if e != nil { t.fail(e.str()); ret }; expected = new engine.Framebuffer; _ = expected.Resize(width); expected.OriginX = (width - 320) / 2
+				lines,e = app.LayoutMessage(resources,text); if e == nil { e = app.drawMessageLines(expected,resources,lines) }; if e != nil { t.fail(e.str()); ret }; t.expect(binary.Equal(menu.Frame.Pixels,expected.Pixels),"dialog draws the original centred multiline message on classic and widescreen canvases")
+				bounds = menu.confirmationChoices; if len(bounds) != 6 { t.fail("missing dialog pointer bounds"); ret }; index:int64 = 2; if yes { index = 0 }
+				event = new Event; event.Kind = MouseDown; event.Code = 0; event.X = float64(bounds[index]) / 320.0; event.Y = float64(bounds[4]) / 320.0; action,changed = menu.Handle(event)
+				if yes
+				{
+					if nightmare { t.expect(changed and action == app.ActionNewGame and menu.Skill == 5,"clicking the original Y prompt selects Nightmare") } else { t.expect(changed and action == app.ActionEndGame,"clicking the original Y prompt confirms End Game") }
+				}
+				else
+				{
+					if nightmare { t.expect(changed and action == app.ActionNone and menu.Screen == app.MenuSkill and menu.Selected == 4,"clicking N returns to skill selection") } else { t.expect(changed and action == app.ActionResume and menu.Screen == app.MenuClosed,"clicking N returns to the running game") }
+				}
 			}
 		}
 	}

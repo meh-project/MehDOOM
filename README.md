@@ -493,6 +493,9 @@ multiline text. Each line is centred using the HUD font, with proportioned
 placement in widescreen. Mouse clicks on the displayed Y and N select the
 corresponding answer. Message layout and glyph drawing match 512 pinned C cases,
 including blank lines, unusual characters and the original long-line buffer rules.
+Nightmare and End Game confirmations use the same original text layout and
+clickable Y/N glyphs. Their text and both quick-action prompts match the compiled
+constants in the pinned header, including the unparenthesised `PRESS Y OR N.` footer.
 Quick-action confirmation cues run before saving or loading, as in the original
 deferred callbacks. Saves capture both random streams after those cues, and
 quickload does not advance the freshly restored cosmetic stream.

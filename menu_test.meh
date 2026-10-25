@@ -271,9 +271,10 @@ fn testEpisodeAndSkillSelection(t:test.Tester)
 	menu.Open(); menu.Episodes = 4; action,changed = menu.Handle(menuKey(36))
 	pointer = new Event; pointer.Kind = MouseDown; pointer.X = 80.0 / 320.0; pointer.Y = 85.0 / 320.0
 	action,changed = menu.Handle(pointer); t.expect(menu.Screen == app.MenuSkill and menu.StartMap == "E2M1","pointer hitboxes select the same episode rows as the original artwork")
-	pointer.Y = 133.0 / 320.0; action,changed = menu.Handle(pointer); pointer.X = 220.0 / 320.0; pointer.Y = 110.0 / 320.0; action,changed = menu.Handle(pointer)
-	t.expect(menu.Screen == app.MenuSkill and menu.Selected == 4,"pointer can cancel Nightmare confirmation")
 	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; frame = new engine.Framebuffer
+	pointer.Y = 133.0 / 320.0; action,changed = menu.Handle(pointer); e = menu.Draw(frame,resources); if e != nil { t.fail(e.str()); ret }; bounds = menu.confirmationChoices
+	pointer.X = float64(bounds[2]) / 320.0; pointer.Y = float64(bounds[4]) / 320.0; action,changed = menu.Handle(pointer)
+	t.expect(menu.Screen == app.MenuSkill and menu.Selected == 4,"pointer can cancel Nightmare confirmation at its displayed N glyph")
 	for screen = [app.MenuEpisode,app.MenuSkill,app.MenuNightmare] { menu.Screen = screen; menu.Selected = 0; e = menu.Draw(frame,resources); t.expect(e == nil,"new-game screens draw with checked fallback text when artwork is absent") }
 }
 

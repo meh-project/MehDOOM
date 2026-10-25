@@ -50,7 +50,7 @@ extend class Preview
 		{
 			self.menuSound("SWTCHN")
 			if !self.Menu.HasGame { self.menuSound("OOF"); ret true,false,nil }
-			self.Menu.Confirm(ActionEndGame,"END THE CURRENT GAME?"); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
+			self.Menu.Confirm(ActionEndGame,EndGamePrompt()); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
 		if key == 97 or key == 101
 		{
@@ -67,8 +67,8 @@ extend class Preview
 				self.quickSlot = -2; self.Menu.Screen = MenuSave; self.Menu.Selected = 0; changed,e = self.menuAction(ActionStorage); ret true,changed,e
 			}
 			if self.Store != nil { self.Menu.Slots = self.Store.Labels() }
-			action = ActionQuickSave; text = "QUICKSAVE OVER YOUR GAME NAMED"; if key == 101 { action = ActionQuickLoad; text = "DO YOU WANT TO QUICKLOAD THE GAME NAMED" }
-			self.Menu.Confirm(action,text + "\n\n'" + self.Menu.Slots[self.quickSlot] + "'?\n\n(PRESS Y OR N.)"); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
+			action = ActionQuickSave; text = QuickSavePrompt(self.Menu.Slots[self.quickSlot]); if key == 101 { action = ActionQuickLoad; text = QuickLoadPrompt(self.Menu.Slots[self.quickSlot]) }
+			self.Menu.Confirm(action,text); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
 		ret false,false,nil
 	}

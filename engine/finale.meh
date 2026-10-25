@@ -29,7 +29,7 @@ fn FinaleFor(game:Game, current:string, next:string) FinaleScript
 	texts = finaleTexts(); out = new FinaleScript; out.Text = texts[index]; out.Flat = flats[index]; out.Music = "READ_M"; out.Commercial = game.Commercial
 	if index < 4
 	{
-		art = ["CREDIT","VICTORY2","","ENDPIC"]; out.Art = art[index]; out.Bunny = index == 2; out.Music = "VICTOR"
+		art = ["HELP2","VICTORY2","","ENDPIC"]; if game.Episodes >= 4 { art[0] = "CREDIT" }; out.Art = art[index]; out.Bunny = index == 2; out.Music = "VICTOR"
 	}
 	out.Cast = index == 7; ret out
 }

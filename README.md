@@ -290,6 +290,8 @@ Finale tick and cast input behaviour match 16,384 pinned C states, including the
 DOOM II button guard, held inputs, direct world-done routing, automatic episode
 art and cast restart/wipe requests. Platform input checks cover use, fire and
 held weapon commands without relying on keyboard repeat.
+Episode one's ending uses HELP2 for shareware/registered DOOM and CREDIT for
+Ultimate Doom, matching their default executable versions.
 Finale text matches 512 images from the pinned C renderer with a synthetic font
 and tiled background, including reveal timing, variable glyph widths, blank
 character spacing, newlines and stopping the entire text at the right edge.

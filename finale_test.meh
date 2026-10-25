@@ -12,6 +12,11 @@ fn testFinaleRoutes(t:test.Tester)
 		t.expect(script != nil and len(script.Text) > 100 and script.Music == "VICTOR","episode endings select their original story and music")
 	}
 	t.expect(engine.FinaleFor(game,"E1M1","E1M2") == nil,"ordinary maps have no story screen")
+	for episodes = [1,3,4]
+	{
+		game.Episodes = episodes; script = engine.FinaleFor(game,"E1M8",""); expected = "HELP2"; if episodes == 4 { expected = "CREDIT" }
+		t.expect(script.Art == expected and !script.Bunny and !script.Cast,"episode-one artwork follows the default executable version: HELP2 before Ultimate, CREDIT in Ultimate")
+	}
 	game.Commercial = true
 	for pair = [["MAP06","MAP07"],["MAP11","MAP12"],["MAP20","MAP21"],["MAP30",""],["MAP15","MAP31"],["MAP31","MAP32"]]
 	{

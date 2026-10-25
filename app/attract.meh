@@ -9,11 +9,12 @@ class AttractShow
 	Session:engine.Session; World:engine.Renderer; Demo:engine.Demo
 	Stage:int64; Revision:int64; Page:string; Music:string; Paused:bool
 	ResetAudio:bool
+	ShowStatusBar:bool
 	resources:engine.Resources; game:engine.Game
 	remaining:int64; advancePending:bool
 	fn init(resources:engine.Resources, game:engine.Game) error
 	{
-		self.resources = resources; self.game = game; self.Stage = -1
+		self.resources = resources; self.game = game; self.Stage = -1; self.ShowStatusBar = true
 		ret self.advance(0)
 	}
 	fn advance(tic:int64) error
@@ -51,12 +52,13 @@ class AttractShow
 	{
 		if self.Demo == nil { ret nil }
 		s = self.Session; world = self.World; gear = s.Gear
-		e = world.SetViewHeight(168); if e != nil { ret e }
+		e = world.SetViewHeight(worldViewHeight(self.ShowStatusBar)); if e != nil { ret e }
 		e = world.SetWidth(width); if e != nil { ret e }; e = world.SetFieldOfView(fieldOfView); if e != nil { ret e }
 		world.ExtraLight = s.ExtraLight; world.FixedColormap = engine.PlayerColormap(gear); world.AnimationTick = s.Time - 1
 		if world.AnimationTick < 0 { world.AnimationTick = 0 }; e = world.RenderSession(s.Player.Camera(),s); if e != nil { ret e }
 		for state = [s.WeaponState,s.FlashState] { e = world.DrawWeaponPose(s.Catalog,state,s.WeaponY,s.WeaponX,gear.Invisible); if e != nil { ret e } }
-		world.Frame.OriginX = (width - 320) / 2; e = drawHUD(world.Frame,self.resources,gear,s.Face); if e != nil { ret e }
+		world.Frame.OriginX = (width - 320) / 2
+		if self.ShowStatusBar { e = drawHUD(world.Frame,self.resources,gear,s.Face); if e != nil { ret e } }
 		if message != "" { e = DrawText(world.Frame,self.resources,message,0,0); if e != nil { ret e } }
 		self.Frame = world.Frame; ret nil
 	}

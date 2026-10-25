@@ -94,6 +94,8 @@ fn testIWADAttractHUDSettings(t:test.Tester)
 	preview,e = openAttractPreview(path); if e != nil { t.fail(e.str()); ret }; entry,e = engine.TitleStage(preview.game,0); changed,e = preview.tickAttract(entry.Ticks + 2); if e != nil { t.fail(e.str()); ret }; _ = changed
 	preview.session.SetMessage("PLAYER TEXT"); preview.attract.Session.SetMessage("DEMO TEXT")
 	t.expect(preview.HUDMessage() == "DEMO TEXT","recorded HUD text comes from the active demo rather than the idle player world")
+	preview.Settings.ShowStatusBar = false; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.attract.World.ViewHeight == 200,"attract recordings honour the full-height view setting")
 	key = new Event; key.Kind = KeyDown; key.Code = 100; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }
 	t.expect(!preview.Settings.ShowMessages and preview.HUDMessage() == "MESSAGES OFF" and preview.hudNoticeTicks == 140,"F8 supplies forced feedback while ordinary recorded HUD messages are disabled")
 	visible = binary.Clone(preview.Frame.Pixels); preview.hudNoticeTicks = 0; changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }

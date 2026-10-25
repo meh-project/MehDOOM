@@ -12,15 +12,16 @@ class Settings
 	ShowFPS:bool
 	Fullscreen:bool
 	Widescreen:bool
+	ShowStatusBar:bool
 	FieldOfView:int64
 	Sensitivity:int64
 	SoundVolume:int64
 	MusicVolume:int64
 	ShowMessages:bool; Gamma:int64
-	fn init() { self.FreeLook = true; self.ShowMessages = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5; self.FieldOfView = 90 }
+	fn init() { self.FreeLook = true; self.ShowMessages = true; self.ShowStatusBar = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5; self.FieldOfView = 90 }
 	fn Encode() string
 	{
-		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\nfield_of_view {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen),self.FieldOfView)
+		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\nfield_of_view {}\nstatus_bar {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen),self.FieldOfView,settingBit(self.ShowStatusBar))
 	}
 	fn Save(path:string) error
 	{
@@ -64,6 +65,7 @@ fn ParseSettings(data:string) Settings, error
 		else if parts[0] == "fullscreen" { out.Fullscreen = value == 1 }
 		else if parts[0] == "widescreen" { out.Widescreen = value == 1 }
 		else if parts[0] == "show_messages" { out.ShowMessages = value == 1 }
+		else if parts[0] == "status_bar" { out.ShowStatusBar = value == 1 }
 		else { ret nil, error("unknown setting: " + parts[0]) }
 	}
 	ret out, nil

@@ -74,6 +74,13 @@ fn testGameplayViewHeight(t:test.Tester)
 	preview.viewportWidth = 426; e = preview.world.SetWidth(426); if e != nil { t.fail(e.str()); ret }; preview.Settings.FieldOfView = 140; e = preview.world.SetFieldOfView(140)
 	changed,e = preview.redraw(); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.world.centerY == 84 and preview.Frame.Width == 426 and preview.Frame.OriginX == 53,"widescreen and FoV preserve the status-bar view height and centred HUD")
+	time = preview.session.Time; key = new Event; key.Kind = KeyDown; key.Code = 24; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }
+	t.expect(!preview.Settings.ShowStatusBar and preview.SettingsDirty and preview.world.ViewHeight == 200 and preview.world.centerY == 100 and preview.session.Time == time,"plus expands the world to the full height without advancing gameplay")
+	key.Code = 48; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.automap.Active and preview.world.ViewHeight == 168 and !preview.Settings.ShowStatusBar,"automap retains its status bar independently of the gameplay view preference")
+	key.Code = 27; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }; t.expect(!preview.Settings.ShowStatusBar,"minus remains an automap zoom key")
+	key.Code = 48; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }; t.expect(preview.world.ViewHeight == 200,"closing automap restores the full-height world")
+	key.Code = 27; changed,e = preview.Handle(key); if e != nil { t.fail(e.str()); ret }; t.expect(preview.Settings.ShowStatusBar and preview.world.ViewHeight == 168,"minus restores the status-bar view")
 }
 
 fn testActorViewHeightClipping(t:test.Tester)

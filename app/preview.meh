@@ -385,6 +385,7 @@ class Preview
 		if !self.Menu.HasGame and self.attract != nil
 		{
 			message = ""; if self.attract.Demo != nil { message = self.HUDMessage() }
+			self.attract.ShowStatusBar = self.Settings.ShowStatusBar
 			e = self.attract.Draw(self.viewportWidth,self.Settings.FieldOfView,message); if e != nil { ret false,e }; base = self.attract.Frame
 		}
 		if self.finale != nil
@@ -397,7 +398,7 @@ class Preview
 		}
 		else if self.Menu.HasGame
 		{
-			e = self.world.SetViewHeight(168); if e != nil { ret false,e }
+			e = self.world.SetViewHeight(worldViewHeight(self.Settings.ShowStatusBar or self.automap.Active)); if e != nil { ret false,e }
 			self.world.ExtraLight = self.session.ExtraLight
 			self.world.AnimationTick = self.session.Time - 1; if self.world.AnimationTick < 0 { self.world.AnimationTick = 0 }
 			gear = self.session.Gear; self.world.FixedColormap = engine.PlayerColormap(gear)
@@ -415,7 +416,7 @@ class Preview
 				e = self.automap.DrawMarks(base,self.resources); if e != nil { ret false,e }
 				e = DrawAutomapTitle(base,self.resources,self.game,self.current); if e != nil { ret false,e }
 			}
-			e = drawHUD(base,self.resources,self.session.Gear,self.session.Face); if e != nil { ret false,e }
+			if self.Settings.ShowStatusBar or self.automap.Active { e = drawHUD(base,self.resources,self.session.Gear,self.session.Face); if e != nil { ret false,e } }
 			message = self.HUDMessage()
 			e = DrawText(base, self.resources, message, 0, 0); if e != nil { ret false, e }
 			if self.paused

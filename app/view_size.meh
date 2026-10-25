@@ -1,0 +1,17 @@
+@mod app
+@inc window
+
+fn worldViewHeight(statusBar:bool) int64 { if statusBar { ret 168 }; ret 200 }
+
+extend class Preview
+{
+	fn changeViewSize(key:uint64) bool,bool,error
+	{
+		if self.Menu.Screen != MenuClosed or self.automap.Active or self.intermission != nil or self.finale != nil or self.wipe != nil { ret false,false,nil }
+		if !self.Menu.HasGame and (self.attract == nil or self.attract.Demo == nil) { ret false,false,nil }
+		show = key == 27 or key == 78
+		if self.Settings.ShowStatusBar == show { ret true,false,nil }
+		self.Settings.ShowStatusBar = show; self.SettingsDirty = true; self.menuSound("STNMOV")
+		changed,e = self.redraw(); ret true,changed,e
+	}
+}

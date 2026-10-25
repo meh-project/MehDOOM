@@ -563,6 +563,10 @@ Field of View adjusts the world view from 90 to 160 degrees in five-degree steps
 these angles are measured at 4:3, with widescreen adding horizontal coverage.
 The default 90 degrees preserves the classic projection. HUD, menus and weapon
 artwork retain their size as the world view widens.
+Status Bar can be disabled to extend the 3D view to all 200 rows. Press `+` (or
+`=`) to expand the view and `-` to restore the bar; keypad equivalents also work.
+The preference is saved and applies to attract recordings too. Automap keeps the
+status bar visible and uses these keys for zoom as usual.
 With always run enabled, Shift walks.
 Use Up/Down to select,
 Left/Right or Enter to change a setting, and Escape to return; mouse selection

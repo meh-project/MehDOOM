@@ -91,7 +91,7 @@ class Renderer
 	// SetFieldOfView changes world projection while keeping overlay artwork proportioned.
 	fn SetFieldOfView(degrees:int64) error
 	{
-		if degrees < 90 or degrees > 120 { ret error("field of view must be between 90 and 120 degrees") }
+		if degrees < 90 or degrees > 140 { ret error("field of view must be between 90 and 140 degrees") }
 		if degrees != self.Projection.FieldOfView { self.Projection.SetFieldOfView(degrees); self.centerY = -1 }
 		ret nil
 	}

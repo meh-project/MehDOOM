@@ -10,7 +10,7 @@ fn testFieldOfViewProjection(t:test.Tester)
 	for width = [320,426,568]
 	{
 		classic.SetWidth(width); projection.SetWidth(width); previous = classic.ClipAngle
-		for degrees = [95,100,105,110,115,120]
+		for degrees = [95,100,105,110,115,120,125,130,135,140]
 		{
 			projection.SetFieldOfView(degrees)
 			t.expect(projection.ClipAngle > previous and projection.FocalLength < classic.FocalLength,"increasing field of view expands viewing rays")
@@ -35,7 +35,7 @@ fn testFieldOfViewRendering(t:test.Tester)
 		e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }
 		view = engine.PlayerStartCamera(level); view.Pitch = 17 * engine.FracUnit
 		e = renderer.Render(view); if e != nil { t.fail(e.str()); ret }; original = binary.Clone(renderer.Frame.Pixels)
-		for degrees = [100,110,120,90]
+		for degrees = [100,110,120,130,140,90]
 		{
 			e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
 			for angle = 0; angle < 8; angle += 1 { view.Angle = angle * engine.Angle90 / 2; e = renderer.Render(view); if e != nil { t.fail(e.str()); ret } }
@@ -43,7 +43,7 @@ fn testFieldOfViewRendering(t:test.Tester)
 		view.Angle = engine.PlayerStartCamera(level).Angle; e = renderer.Render(view)
 		t.expect(e == nil and binary.Equal(original,renderer.Frame.Pixels),"changing and restoring field of view preserves the original pitched scene")
 	}
-	t.expect(renderer.SetFieldOfView(89) != nil and renderer.SetFieldOfView(121) != nil and renderer.Projection.FieldOfView == 90,"invalid field of view leaves the renderer intact")
+	t.expect(renderer.SetFieldOfView(89) != nil and renderer.SetFieldOfView(141) != nil and renderer.Projection.FieldOfView == 90,"invalid field of view leaves the renderer intact")
 }
 
 fn testIWADFieldOfView(t:test.Tester)
@@ -58,7 +58,7 @@ fn testIWADFieldOfView(t:test.Tester)
 		for width = [320,426,568]
 		{
 			e = renderer.SetWidth(width); if e != nil { t.fail(e.str()); ret }
-			for degrees = [90,105,120]
+			for degrees = [90,105,120,130,140]
 			{
 				e = renderer.SetFieldOfView(degrees); if e != nil { t.fail(e.str()); ret }
 				for angle = 0; angle < 8; angle += 1 { view = session.Player.Camera(); view.Angle = angle * engine.Angle90 / 2; e = renderer.RenderActors(view,session.Actors,session.Catalog); if e != nil { t.fail(e.str()); ret } }

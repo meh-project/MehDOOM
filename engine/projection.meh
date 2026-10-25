@@ -44,7 +44,7 @@ class Projection
 	// Field of view is measured horizontally at the classic 4:3 aspect ratio.
 	fn SetFieldOfView(degrees:int64)
 	{
-		self.FieldOfView = clamp(degrees,90,120); self.FocalLength = 160 * FracUnit
+		self.FieldOfView = clamp(degrees,90,140); self.FocalLength = 160 * FracUnit
 		if self.FieldOfView != 90
 		{
 			index = 2048 + self.FieldOfView * 8192 / 720

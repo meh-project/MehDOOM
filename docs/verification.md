@@ -33,6 +33,21 @@ These are smoke checks, not complete campaign playthroughs or all-map/input
 acceptance. The earlier detailed native profiles remain below as historical
 records.
 
+## Current headless integration checks
+
+After the menu, audio and boss-cube fixes, a combined pass of ten existing test
+files completed without failures:
+
+| Area | Existing files |
+| --- | --- |
+| Launch and controls | `options_test.meh`, `settings_test.meh`, `input_test.meh` |
+| Simulation | `combat_test.meh`, `actors_test.meh`, `floors_test.meh`, `ceilings_test.meh` |
+| Saved worlds | `save_test.meh` |
+| Menus | `menu_test.meh`, `shortcuts_test.meh` |
+
+This pass uses synthetic fixtures. IWAD-dependent cases skip without their
+environment variables; real-WAD and desktop results are recorded separately.
+
 ## Current campaign presentation checks
 
 After the fullscreen and weapon-input changes on 25 October 2026, the existing

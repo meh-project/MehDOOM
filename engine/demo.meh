@@ -1,0 +1,53 @@
+@mod engine
+@inc binary
+
+// Checked translation of Chocolate Doom 3.1.1 G_DoPlayDemo/G_ReadDemoTiccmd.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+class DemoCommand { Input:TicInput; Buttons:int64 }
+class Demo
+{
+	Skill:int64; Map:string; Ticks:int64; LongTics:bool
+	data:[]byte; at:int64; end:int64; stride:int64
+	fn Reset() { self.at = 13 }
+	fn Next() DemoCommand,bool
+	{
+		if self.at >= self.end { ret nil,false }
+		command = new DemoCommand; input = new TicInput; input.Recorded = true
+		input.Forward = int(self.data[self.at]); if input.Forward >= 128 { input.Forward -= 256 }
+		input.Side = int(self.data[self.at + 1]); if input.Side >= 128 { input.Side -= 256 }
+		if self.LongTics { input.Turn = s16(self.data,self.at + 2) }
+		else { input.Turn = int(self.data[self.at + 2]) << 8; if input.Turn >= 32768 { input.Turn -= 65536 } }
+		command.Buttons = int(self.data[self.at + self.stride - 1]); self.at += self.stride
+		if (command.Buttons & 128) == 0
+		{
+			input.Fire = (command.Buttons & 1) != 0; input.Use = (command.Buttons & 2) != 0
+			if (command.Buttons & 4) != 0 { input.Weapon = ((command.Buttons >> 3) & 7) + 1 }
+		}; command.Input = input; ret command,true
+	}
+}
+
+// DecodeDemo accepts the original single-player 1.9 and longtics streams.
+// Validate the whole command stream before it can drive the simulation.
+fn DecodeDemo(data:[]byte, game:Game, context:string) Demo,error
+{
+	if len(data) < 14 { ret nil,error(context + ": truncated demo header or end marker") }
+	if data[0] != 109 and data[0] != 111 { ret nil,error(context + ": unsupported demo version " + int(data[0]).str()) }
+	if data[1] > 4 { ret nil,error(context + ": invalid demo skill") }
+	episode = int(data[2]); map = int(data[3]); name = ""
+	if game.Commercial
+	{
+		if episode != 1 or map < 1 or map > 32 { ret nil,error(context + ": invalid DOOM II demo map") }; name = "MAP"; if map < 10 { name += "0" }; name += map.str()
+	}
+	else
+	{
+		if episode < 1 or episode > game.Episodes or map < 1 or map > 9 { ret nil,error(context + ": invalid DOOM demo map") }; name = "E" + episode.str() + "M" + map.str()
+	}
+	for i = 4; i <= 8; i += 1 { if data[i] != 0 { ret nil,error(context + ": unsupported multiplayer or modified demo options") } }
+	if data[9] != 1 or data[10] != 0 or data[11] != 0 or data[12] != 0 { ret nil,error(context + ": expected a single-player demo") }
+	stride:int64 = 4; if data[0] == 111 { stride = 5 }; at:int64 = 13
+	for at < len(data) and data[at] != 128 { if !hasBytes(data,at,stride) { ret nil,error(context + ": truncated demo command") }; at += stride }
+	if at >= len(data) { ret nil,error(context + ": missing demo end marker") }
+	out = new Demo; out.Skill = int(data[1]) + 1; out.Map = name; out.LongTics = data[0] == 111; out.stride = stride; out.end = at; out.Ticks = (at - 13) / stride
+	out.data = binary.Clone(data[0:at + 1]); out.Reset(); ret out,nil
+}

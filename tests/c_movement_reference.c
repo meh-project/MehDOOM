@@ -40,11 +40,20 @@ static void P_RemoveMobj(mobj_t *mo) { (void)mo; abort(); }
 static void P_ExplodeMissile(mobj_t *mo) { (void)mo; abort(); }
 #include "player-reference.inc"
 
-int main(void)
+int main(int argc,char **argv)
 {
 	sector_t sector={0}; subsector_t sub={&sector};
 	mobj_t mo={0}; player_t player={0};
 	mo.player=&player; mo.state=&states[S_PLAY]; mo.subsector=&sub; mo.ceilingz=128*FRACUNIT; player.mo=&mo;
+	if(argc>1) {
+		for(int n=0;n<4096;n++) {
+			mo.angle=(uint32_t)n*0x9e3779b9u;mo.momx=mo.momy=0;mo.z=n%3==0?FRACUNIT:0;
+			player.cmd.forwardmove=n%255-127;player.cmd.sidemove=(n*17)%256-128;player.cmd.angleturn=(n*127)%65536-32768;
+			angle_t before=mo.angle;P_MovePlayer(&player);
+			printf("%d %d %d %d %u %d %d %d %u\n",n,player.cmd.forwardmove,player.cmd.sidemove,player.cmd.angleturn,before,mo.z,mo.momx,mo.momy,mo.angle);
+		}
+		return 0;
+	}
 	int turnheld=0;
 	for (int tick=0;tick<210;tick++) {
 		int forward=0,side=0,turn=0,run=0;

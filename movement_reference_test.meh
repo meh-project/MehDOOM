@@ -33,3 +33,19 @@ fn testMovementReference(t:test.Tester)
 	}
 	t.expect(tick == 210, "complete six-second movement and friction reference sequence")
 }
+
+fn testRecordedMovementReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_RECORDED_MOVEMENT_REFERENCE"); if !ok { t.skip("run bash tools/check-movement-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete recorded movement reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = resources; session = new engine.Session(level,new engine.Tables); p = session.Player
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 9 { t.fail("invalid recorded movement columns"); ret }; values = new([]int64)
+		for part = parts { value,valid = parseInt(part); if !valid { t.fail("invalid recorded movement integer"); ret }; append(values,value) }
+		input = new engine.TicInput; input.Recorded = true; input.Forward = values[1]; input.Side = values[2]; input.Turn = values[3]
+		p.Angle = values[4]; p.Z = values[5]; p.MomX = 0; p.MomY = 0; p.Input(input,0)
+		if p.MomX != values[6] or p.MomY != values[7] or p.Angle != values[8] { t.fail("recorded P_MovePlayer differs from C case " + values[0].str()); ret }
+	}
+	t.expect(true,"4096 recorded command cases match signed movement, turn wrapping and grounded/airborne thrust in P_MovePlayer")
+}

@@ -23,4 +23,5 @@ perl -0777 -e '
 cc -O0 -fwrapv -I "$work" -I reference/chocolate-doom/src \
 	tests/c_movement_reference.c -o "$work/oracle"
 "$work/oracle" > "$work/samples.txt"
-MEHDOOM_MOVEMENT_REFERENCE="$work/samples.txt" mehc test movement_reference_test.meh
+"$work/oracle" recorded > "$work/recorded.txt"
+MEHDOOM_MOVEMENT_REFERENCE="$work/samples.txt" MEHDOOM_RECORDED_MOVEMENT_REFERENCE="$work/recorded.txt" mehc test movement_reference_test.meh

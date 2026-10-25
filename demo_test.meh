@@ -1,0 +1,82 @@
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+
+fn demoHeader(version:int64) []byte
+{
+	data = bytes(13); data[0] = byte(version); data[1] = 3; data[2] = 1; data[3] = 1; data[9] = 1; ret data
+}
+fn demoGame() engine.Game { game = new engine.Game; game.Episodes = 4; ret game }
+
+fn testDemoReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_DEMO_REFERENCE"); if !ok { t.skip("run bash tools/check-demo-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 4096 { t.fail("incomplete demo reference"); ret }
+	for row = rows
+	{
+		parts = strings.Split(row," "); if len(parts) != 12 { t.fail("invalid demo reference columns"); ret }; values = new([]int64)
+		for part = parts { value,valid = parseInt(part); if !valid { t.fail("invalid demo reference integer"); ret }; append(values,value) }
+		fixture = demoHeader(values[0]); for i = 1; i <= values[10]; i += 1 { append(fixture,byte(values[i])) }; append(fixture,128)
+		demo,e = engine.DecodeDemo(fixture,demoGame(),"fixture: DEMO1"); if e != nil { t.fail(e.str()); ret }; command,ok = demo.Next()
+		if !ok or command.Input.Forward != values[6] or command.Input.Side != values[7] or command.Input.Turn != values[8] or command.Buttons != values[9] or !command.Input.Recorded { t.fail("decoded tic command differs from C: " + row); ret }
+		input = command.Input; special = (command.Buttons & 128) != 0; weapon:int64 = 0; if !special and (command.Buttons & 4) != 0 { weapon = ((command.Buttons >> 3) & 7) + 1 }
+		if input.Fire != (!special and (command.Buttons & 1) != 0) or input.Use != (!special and (command.Buttons & 2) != 0) or input.Weapon != weapon { t.fail("demo buttons were not mapped to gameplay controls"); ret }
+		command,ok = demo.Next(); if ok or command != nil or demo.Ticks != 1 or values[11] != 1 { t.fail("demo end marker differs from C"); ret }
+	}
+	t.expect(true,"4096 C commands match signed movement/turns, short/longtics, raw button bits, end markers and gameplay button mapping")
+}
+
+fn testDemoValidation(t:test.Tester)
+{
+	good = demoHeader(109); for value = [255,128,128,3,128] { append(good,byte(value)) }
+	demo,e = engine.DecodeDemo(good,demoGame(),"fixture: DEMO1"); if e != nil { t.fail(e.str()); ret }; good[13] = 128; command,ok = demo.Next()
+	t.expect(ok and command.Input.Forward == -1 and command.Input.Side == -128 and command.Input.Turn == -32768 and demo.Skill == 4 and demo.Map == "E1M1","demo decoding owns its data and retains signed boundaries and header metadata")
+	demo.Reset(); again,ok = demo.Next(); t.expect(ok and again.Input.Turn == command.Input.Turn,"reset replays the checked stream from its first command")
+	for edit = [[0,108],[1,5],[2,0],[2,5],[3,0],[3,10],[4,1],[5,1],[6,1],[7,1],[8,1],[9,0],[10,1],[11,1],[12,1]]
+	{
+		bad = binary.Clone(good); bad[edit[0]] = byte(edit[1]); decoded,e = engine.DecodeDemo(bad,demoGame(),"fixture: DEMO1"); t.expect(e != nil and decoded == nil,"reject unsupported versions/options, invalid maps/skills and multiplayer headers")
+	}
+	for tail = [new([]byte),[byte(1),byte(2)],[byte(1),byte(2),byte(3),byte(0)]]
+	{
+		bad = binary.Concat(demoHeader(109),tail); decoded,e = engine.DecodeDemo(bad,demoGame(),"fixture: DEMO1"); t.expect(e != nil and decoded == nil,"reject incomplete commands or missing markers")
+	}
+	empty = demoHeader(109); append(empty,128); append(empty,7); decoded,e = engine.DecodeDemo(empty,demoGame(),"fixture: DEMO1"); t.expect(e == nil and decoded.Ticks == 0,"the first end marker terminates the stream, including trailing bytes as in C")
+	game = demoGame(); game.Commercial = true; commercial = demoHeader(109); commercial[3] = 32; append(commercial,128); decoded,e = engine.DecodeDemo(commercial,game,"fixture: DEMO1")
+	t.expect(e == nil and decoded.Map == "MAP32","commercial demo headers use the DOOM II map namespace")
+	commercial[3] = 33; decoded,e = engine.DecodeDemo(commercial,game,"fixture: DEMO1"); t.expect(e != nil and decoded == nil,"reject invalid DOOM II demo map references")
+}
+
+fn testIWADRecordedDemoSimulation(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for complete built-in demo command streams"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	count:int64 = 3; if !game.Commercial and game.Episodes == 4 { count = 4 }
+	for number = 1; number <= count; number += 1
+	{
+		name = "DEMO" + number.str(); data,e = wad.Require(name); if e != nil { t.fail(e.str()); ret }; demo,e = engine.DecodeDemo(data,game,wad.Path + ": " + name); if e != nil { t.fail(e.str()); ret }
+		level,e = resources.LoadLevel(demo.Map); if e != nil { t.fail(e.str()); ret }; s = new engine.Session(level,new engine.Tables); s.ConfigureGame(demo.Skill,game.Commercial); map = new engine.Automap(level,s.tables); resumed:engine.SavedGame
+		ticks:int64 = 0; fire:int64 = 0; use:int64 = 0; sounds:int64 = 0
+		for
+		{
+			command,ok = demo.Next(); if !ok { break }; if (command.Buttons & 128) != 0 { t.fail(name + " contains an unhandled special command"); ret }
+			if command.Input.Fire { fire += 1 }; if command.Input.Use { use += 1 }; _ = s.Tick(command.Input); events = s.TakeAudioEvents(); sounds += len(events)
+			if resumed != nil
+			{
+				_ = resumed.Session.Tick(command.Input); other = resumed.Session.TakeAudioEvents(); if len(events) != len(other) { t.fail(name + " audio continuation differs after reload"); ret }
+				for i = 0; i < len(events); i += 1 { if events[i].Name != other[i].Name or events[i].Source != other[i].Source or events[i].X != other[i].X or events[i].Y != other[i].Y or events[i].Stop != other[i].Stop { t.fail(name + " ordered sound state differs after reload"); ret } }
+			}
+			ticks += 1
+			if ticks == demo.Ticks / 2
+			{
+				encoded,e = s.SaveGame(wad.Identity(),false,map); if e != nil { t.fail(e.str()); ret }; resumed,e = engine.DecodeSave(encoded,wad); if e != nil { t.fail(e.str()); ret }
+			}
+		}
+		if resumed == nil or ticks != demo.Ticks or s.Time != ticks { t.fail(name + " did not consume its complete recording in a live level"); ret }
+		first,e = s.SaveGame(wad.Identity(),false,map); if e != nil { t.fail(e.str()); ret }; second,e = resumed.Session.SaveGame(wad.Identity(),false,resumed.Automap); if e != nil { t.fail(e.str()); ret }
+		t.expect(binary.Equal(first,second) and fire > 0 and use > 0 and sounds > 0,name + " drives movement, combat and use for the entire recording and continues identically after reload")
+		println("recorded {} {}: {} ticks, {} fire commands, {} use commands, {} sound events; midpoint reload continuation",name,demo.Map,ticks,fire,use,sounds)
+	}
+}

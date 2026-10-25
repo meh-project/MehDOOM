@@ -5,7 +5,9 @@
 // 2005–2014 Simon Howard. Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
 // TicInput is one platform-independent input sample for a 35 Hz simulation tick.
-struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64; Fire:bool; Weapon:int64 }
+// Recorded commands carry signed byte movement and signed 16-bit turning;
+// ordinary input carries directional keys and is scaled here as before.
+struct TicInput { Forward:int64; Side:int64; Turn:int64; Run:bool; Use:bool; MouseTurn:int64; MousePitch:int64; Fire:bool; Weapon:int64; Recorded:bool }
 
 // Player owns the fixed-point single-player movement state.
 class Player
@@ -56,13 +58,17 @@ class Player
 		if self.Reaction > 0 { self.Reaction -= 1; self.calcHeight(time); ret }
 		if input.Turn != 0 { self.turnHeld += 1 } else { self.turnHeld = 0 }
 		turn:int64 = 640; if input.Run { turn = 1280 }; if self.turnHeld < 6 { turn = 320 }
-		if !lunge { self.Angle = Angle(self.Angle + clamp(input.Turn, -1, 1) * turn * FracUnit + input.MouseTurn) }
-		self.Pitch = clamp(self.Pitch + input.MousePitch, -50 * FracUnit, 50 * FracUnit)
+		delta = clamp(input.Turn, -1, 1) * turn * FracUnit + input.MouseTurn
+		if input.Recorded { delta = input.Turn * FracUnit; self.turnHeld = 0 }
+		if !lunge { self.Angle = Angle(self.Angle + delta) }
+		if !input.Recorded { self.Pitch = clamp(self.Pitch + input.MousePitch, -50 * FracUnit, 50 * FracUnit) }
 		if self.Z <= self.Floor
 		{
 			forward:int64 = 25; side:int64 = 24; if input.Run { forward = 50; side = 40 }
+			forward *= clamp(input.Forward,-1,1); side *= clamp(input.Side,-1,1)
+			if input.Recorded { forward = input.Forward; side = input.Side }
 			if lunge { self.thrust(self.Angle,100 * 2048) }
-			else { self.thrust(self.Angle, clamp(input.Forward, -1, 1) * forward * 2048); self.thrust(self.Angle - Angle90, clamp(input.Side, -1, 1) * side * 2048) }
+			else { self.thrust(self.Angle,forward * 2048); self.thrust(self.Angle - Angle90,side * 2048) }
 		}
 		self.calcHeight(time)
 	}

@@ -23,6 +23,13 @@ with actor, weapon and HUD rendering plus encountered sound and map-music checks
 All 136 combinations reach a mid-run save and continue identically after reload,
 including ordered audio events and saved world/exploration state. These runs
 cover 47,600 scripted ticks plus their resumed continuations.
+Checked single-player demo decoding supports original 1.9 and longtics command
+streams. All seven built-in recordings in the supplied IWADs drive the headless
+simulation for 16,415 ticks, including fire/use commands and ordered audio events,
+and continue identically after midpoint reloads. Command decoding matches 4,096
+pinned C cases; another 4,096 cases verify recorded movement and turning.
+Connecting playback to the title/credit/demo cycle remains unfinished; these
+checks do not establish exact DOS demo synchronisation.
 Movement runs at 35 Hz with thrust, friction, wall sliding, steps and gravity.
 Dead player bodies retain the original quarter height and can be flattened by
 closing ceilings. Corpse clipping, step-edge friction and signed movement
@@ -604,6 +611,7 @@ Headless engine checks:
 ```sh
 mehc test primitives_test.meh
 mehc test options_test.meh
+MEHDOOM_TEST_IWAD="/path/to/DOOM.WAD" mehc test demo_test.meh
 mehc test wad_test.meh
 mehc test resources_test.meh
 mehc test renderer_test.meh
@@ -666,6 +674,7 @@ bash tools/check-reference.sh
 bash tools/check-level-completion-reference.sh
 bash tools/check-render-reference.sh
 bash tools/check-movement-reference.sh
+bash tools/check-demo-reference.sh
 bash tools/check-player-body-reference.sh
 bash tools/check-player-state-reference.sh
 bash tools/check-platform-reference.sh

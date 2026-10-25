@@ -65,8 +65,9 @@ extend class Preview
 				if key == 101 { changed,e = self.shortcutStatus("CHOOSE A QUICKSAVE SLOT FIRST"); ret true,changed,e }
 				self.quickSlot = -2; self.Menu.Screen = MenuSave; self.Menu.Selected = 0; changed,e = self.menuAction(ActionStorage); ret true,changed,e
 			}
-			action = ActionQuickSave; text = "QUICKSAVE SLOT "; if key == 101 { action = ActionQuickLoad; text = "QUICKLOAD SLOT " }
-			self.Menu.Confirm(action,text + (self.quickSlot + 1).str() + "?"); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
+			if self.Store != nil { self.Menu.Slots = self.Store.Labels() }
+			action = ActionQuickSave; text = "QUICKSAVE OVER YOUR GAME NAMED"; if key == 101 { action = ActionQuickLoad; text = "DO YOU WANT TO QUICKLOAD THE GAME NAMED" }
+			self.Menu.Confirm(action,text + "\n\n'" + self.Menu.Slots[self.quickSlot] + "'?\n\n(PRESS Y OR N.)"); self.releaseInput(); changed,e = self.redraw(); ret true,changed,e
 		}
 		ret false,false,nil
 	}

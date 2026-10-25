@@ -468,6 +468,11 @@ Dead players can save and quicksave while still in a level, matching the origina
 menu rules. Loading retains the death state; Enter or E performs the usual restart.
 F6 at the title plays the original refusal cue without opening a menu. During
 intermissions and finales it leaves the current screen and quicksave slot intact.
+Quicksave and quickload confirmations name the stored game using the original
+multiline text. Each line is centred using the HUD font, with proportioned
+placement in widescreen. Mouse clicks on the displayed Y and N select the
+corresponding answer. Message layout and glyph drawing match 512 pinned C cases,
+including blank lines, unusual characters and the original long-line buffer rules.
 Confirming Quit plays the original game-specific farewell sound, selected by
 the global tick counter, then waits 1.5 seconds before closing. Gameplay and menu
 input stop during the wait; the pointer is released immediately. The response
@@ -672,6 +677,7 @@ bash tools/check-automap-reference.sh
 bash tools/check-automap-marks-reference.sh
 bash tools/check-map-titles-reference.sh
 bash tools/check-quit-reference.sh
+bash tools/check-message-layout-reference.sh
 bash tools/check-sector-effects-reference.sh
 bash tools/check-missile-reference.sh
 bash tools/check-actor-motion-reference.sh

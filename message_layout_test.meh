@@ -1,0 +1,67 @@
+@dot window
+@testinc app
+@testinc engine
+@inc testsupport
+@inc test
+@inc os
+@inc strings
+@inc binary
+@impl objc windowOpen "window/window.m"
+
+fn messageHexDigit(b:byte) int64 { if b >= 48 and b <= 57 { ret int(b) - 48 }; if b >= 97 and b <= 102 { ret int(b) - 87 }; ret -1 }
+fn messageReferenceText(hex:string) string,error
+{
+	if hex == "-" { ret "",nil }; if len(hex) % 2 != 0 { ret "",error("invalid message hex length") }; out = bytes(len(hex) / 2)
+	for i = 0; i < len(out); i += 1 { high = messageHexDigit(hex[i * 2]); low = messageHexDigit(hex[i * 2 + 1]); if high < 0 or low < 0 { ret "",error("invalid message hex digit") }; out[i] = byte(high * 16 + low) }
+	ret str(out,0,len(out)),nil
+}
+
+fn testMessageLayoutReference(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_MESSAGE_LAYOUT_REFERENCE"); if !ok { t.skip("run bash tools/check-message-layout-reference.sh"); ret }
+	data,e = os.Readfile(path); if e != nil { t.fail(e.str()); ret }; rows = strings.Split(strings.Trim(data),"\n"); if len(rows) != 512 { t.fail("incomplete message layout reference"); ret }
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = level
+	actual = new engine.Framebuffer; expected = new engine.Framebuffer
+	for step = 0; step < 512; step += 1
+	{
+		parts = strings.Split(rows[step]," "); if len(parts) < 4 { t.fail("invalid message columns"); ret }; height,valid = parseInt(parts[1]); if !valid { t.fail("invalid font height"); ret }; count,valid = parseInt(parts[3]); if !valid or len(parts) != 4 + count * 3 { t.fail("invalid glyph call count"); ret }
+		for code = 33; code <= 95; code += 1
+		{
+			patch = new engine.Patch; patch.Width = 1 + (code * 17 + step) % 9; patch.Height = height; patch.Left = code % 3 - 1; patch.Top = code % 2
+			patch.Pixels = bytes(patch.Width * height); patch.Mask = bytes(len(patch.Pixels)); for i = 0; i < len(patch.Pixels); i += 1 { patch.Pixels[i] = byte(code); patch.Mask[i] = 1 }; resources.patches["STCFN0" + code.str()] = patch
+		}
+		text,e = messageReferenceText(parts[2]); if e != nil { t.fail(e.str()); ret }; lines,e = app.LayoutMessage(resources,text); if e != nil { t.fail(e.str()); ret }
+		for width = [320,426]
+		{
+			_ = actual.Resize(width); _ = expected.Resize(width); actual.OriginX = (width - 320) / 2; expected.OriginX = actual.OriginX; actual.Clear(13); expected.Clear(13)
+			for call = 0; call < count; call += 1
+			{
+				code,valid = parseInt(parts[4 + call * 3]); x,valid = parseInt(parts[5 + call * 3]); y,valid = parseInt(parts[6 + call * 3]); if !valid { t.fail("invalid glyph call"); ret }
+				patch,e = resources.Patch("STCFN0" + code.str()); if e != nil { t.fail(e.str()); ret }; expected.DrawPatch(patch,x,y)
+			}
+			e = app.drawMessageLines(actual,resources,lines); if e != nil { t.fail(e.str()); ret }
+			if !binary.Equal(actual.Pixels,expected.Pixels) { t.fail("message pixels differ from C at step " + step.str() + " width " + width.str()); ret }
+		}
+	}
+	t.expect(true,"512 C messages match centring, font metrics, blank lines, case conversion, unknown characters and long-line buffer behaviour at two canvas widths")
+}
+
+fn testConfirmationPointerBounds(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }; _ = level; menu = new app.Menu(new app.Settings); menu.HasGame = true; background = new engine.Framebuffer
+	for action = [app.ActionQuickSave,app.ActionQuickLoad]
+	{
+		for width = [320,426]
+		{
+			for yes = [false,true]
+			{
+				menu.Screen = app.MenuClosed; menu.Confirm(action,"QUICKSAVE OVER YOUR GAME NAMED\n\n'NAMED GAME'?\n\n(PRESS Y OR N.)"); _ = background.Resize(width); e = menu.Draw(background,resources); if e != nil { t.fail(e.str()); ret }; bounds = menu.confirmationChoices
+				if len(bounds) != 6 { t.fail("missing confirmation choice bounds"); ret }
+				event = new Event; event.Kind = MouseDown; event.Code = 0; event.Y = float64(bounds[4]) / 320.0; event.X = float64(bounds[1]) / 320.0
+				selected,changed = menu.Handle(event); t.expect(!changed and selected == app.ActionNone,"clicking after the Y glyph does not confirm")
+				index:int64 = 2; if yes { index = 0 }; event.X = float64(bounds[index]) / 320.0; selected,changed = menu.Handle(event)
+				if yes { t.expect(changed and selected == action,"the visible Y glyph confirms the intended quick action") } else { t.expect(changed and selected == app.ActionResume and menu.Screen == app.MenuClosed,"the visible N glyph cancels and resumes the previous game") }
+			}
+		}
+	}
+}

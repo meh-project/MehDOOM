@@ -44,6 +44,7 @@ class Menu
 	saveWidths:[]int64
 	Episodes:int64; Commercial:bool; Episode:int64; Skill:int64; StartMap:string
 	ConfirmText:string; ConfirmAction:int64; returnScreen:int64; returnSelected:int64
+	confirmationChoices:[]int64
 	HelpPages:[]string; HelpPage:int64; helpScreen:int64; helpSelected:int64
 	animation:float64
 	skull:int64
@@ -131,6 +132,13 @@ class Menu
 			x = event.X * 320.0; y = event.Y * 320.0
 			if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare or self.Screen == MenuConfirm
 			{
+				if self.quickConfirmation()
+				{
+					if event.Kind != window.MouseDown or event.Code != 0 or len(self.confirmationChoices) != 6 { ret ActionNone,false }; bounds = self.confirmationChoices
+					if y < float64(bounds[4]) or y >= float64(bounds[5]) { ret ActionNone,false }
+					if x >= float64(bounds[0]) and x < float64(bounds[1]) { ret self.confirmGame(),true }
+					if x >= float64(bounds[2]) and x < float64(bounds[3]) { ret self.cancelConfirm(),true }; ret ActionNone,false
+				}
 				if event.Kind != window.MouseDown or event.Code != 0 or y < 104.0 or y >= 120.0 { ret ActionNone, false }
 				if x >= 38.0 and x < 158.0 { ret self.confirmGame(), true }
 				if x >= 174.0 and x < 310.0 { ret self.cancelConfirm(), true }; ret ActionNone, false
@@ -213,8 +221,9 @@ class Menu
 	fn Confirm(action:int64, text:string)
 	{
 		if self.Screen != MenuConfirm { self.returnScreen = self.Screen; self.returnSelected = self.Selected }
-		self.ConfirmAction = action; self.ConfirmText = text; self.Screen = MenuConfirm
+		self.ConfirmAction = action; self.ConfirmText = text; self.Screen = MenuConfirm; self.confirmationChoices = new([]int64)
 	}
+	fn quickConfirmation() bool { ret self.Screen == MenuConfirm and (self.ConfirmAction == ActionQuickSave or self.ConfirmAction == ActionQuickLoad) }
 	fn Help(pages:[]string)
 	{
 		self.helpScreen = self.Screen; self.helpSelected = self.Selected; self.HelpPages = pages; self.HelpPage = 0; self.Screen = MenuHelp
@@ -311,6 +320,7 @@ class Menu
 		if self.Screen == MenuEpisode or self.Screen == MenuSkill { ret self.drawGameChoices(resources) }
 		if self.Screen == MenuQuit or self.Screen == MenuRestart or self.Screen == MenuNightmare or self.Screen == MenuConfirm
 		{
+			if self.quickConfirmation() { bounds,e = DrawConfirmation(self.Frame,resources,self.ConfirmText); self.confirmationChoices = bounds; ret e }
 			text = "QUIT DOOM?"; if self.Screen == MenuRestart { text = "START A NEW GAME?" }
 			if self.Screen == MenuConfirm { text = self.ConfirmText }
 			if self.Screen == MenuNightmare

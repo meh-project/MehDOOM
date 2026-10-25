@@ -1,0 +1,62 @@
+@mod app
+@inc engine
+
+// Translated from Chocolate Doom 3.1.1 M_Drawer and M_WriteText in m_menu.c.
+// Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
+// Meh translation (2026). GPL-2.0-or-later; see LICENSE.
+struct MessageLine { Text:string; X:int64; Y:int64 }
+
+fn messageCharacter(code:int64) int64 { if code >= 97 and code <= 122 { ret code - 32 }; ret code }
+fn messageLineWidth(resources:engine.Resources, text:string) int64,error
+{
+	width:int64 = 0
+	for b = strbytes(text)
+	{
+		code = messageCharacter(int(b)); if code < 33 or code > 95 { width += 4; continue }
+		patch,e = resources.Patch("STCFN0" + code.str()); if e != nil { ret 0,e }; width += patch.Width
+	}; ret width,nil
+}
+
+fn LayoutMessage(resources:engine.Resources, text:string) []MessageLine,error
+{
+	lines = new([]MessageLine); font,e = resources.Patch("STCFN033"); if e != nil { ret lines,e }
+	end = len(text); for i = 0; i < end; i += 1 { if text[i] == 0 { end = i; break } }
+	height = font.Height; for i = 0; i < end; i += 1 { if text[i] == 10 { height += font.Height } }
+	y = 100 - height / 2; start:int64 = 0
+	for start < end
+	{
+		stop = start; for stop < end and text[stop] != 10 { stop += 1 }
+		limit = stop; if limit - start > 79 { limit = start + 79 }
+		line = new MessageLine; line.Text = text[start:limit]; width,e = messageLineWidth(resources,line.Text); if e != nil { ret lines,e }
+		line.X = 160 - width / 2; line.Y = y; append(lines,line); y += font.Height
+		// A newline skips the rest of an overlong line; without one, the
+		// original 80-byte buffer continues it as another displayed line.
+		if stop < end { start = stop + 1 } else { start = limit }
+	}; ret lines,nil
+}
+
+fn drawMessageLines(frame:engine.Framebuffer, resources:engine.Resources, lines:[]MessageLine) error
+{
+	for line = lines
+	{
+		x = line.X
+		for b = strbytes(line.Text)
+		{
+			code = messageCharacter(int(b)); if code < 33 or code > 95 { x += 4; continue }
+			patch,e = resources.Patch("STCFN0" + code.str()); if e != nil { ret e }
+			if x + patch.Width > 320 { break }; frame.DrawPatch(patch,x,line.Y); x += patch.Width
+		}
+	}; ret nil
+}
+
+// DrawConfirmation returns the Y/N glyph bounds for pointer activation. All
+// coordinates use the same classic canvas as the keyboard-driven message.
+fn DrawConfirmation(frame:engine.Framebuffer, resources:engine.Resources, text:string) []int64,error
+{
+	lines,e = LayoutMessage(resources,text); if e != nil { ret nil,e }
+	if len(lines) == 0 or lines[len(lines) - 1].Text != "(PRESS Y OR N.)" { ret nil,error("confirmation is missing its Y/N prompt") }
+	e = drawMessageLines(frame,resources,lines); if e != nil { ret nil,e }; last = lines[len(lines) - 1]
+	yes,e = messageLineWidth(resources,"(PRESS "); if e != nil { ret nil,e }; no,e = messageLineWidth(resources,"(PRESS Y OR "); if e != nil { ret nil,e }
+	yesPatch,e = resources.Patch("STCFN089"); if e != nil { ret nil,e }; noPatch,e = resources.Patch("STCFN078"); if e != nil { ret nil,e }; font,e = resources.Patch("STCFN033"); if e != nil { ret nil,e }
+	ret [last.X + yes,last.X + yes + yesPatch.Width,last.X + no,last.X + no + noPatch.Width,last.Y,last.Y + font.Height],nil
+}

@@ -9,9 +9,18 @@ class PacketReader
 {
 	Data:[]byte; Limit:int64
 	at:int64; body:int64; segment:int64; segments:int64; page:int64; pageEnd:int64
+	crcTable:[]int64
 	serial:int64; sequence:int64; started:bool; ended:bool; continued:bool
 	Granule:int64; EOS:bool
-	fn init(data:[]byte, limit:int64) { self.Data = data; self.Limit = limit }
+	fn init(data:[]byte, limit:int64)
+	{
+		self.Data = data; self.Limit = limit; self.crcTable = new([]int64)
+		for i = 0; i < 256; i += 1
+		{
+			crc = i << 24
+			for bit = 0; bit < 8; bit += 1 { if (crc & 2147483648) != 0 { crc = (crc << 1) ^ 79764919 } else { crc <<= 1 }; crc &= 4294967295 }; append(self.crcTable,crc)
+		}
+	}
 	fn SinglePacketPage() bool { ret self.segments == 1 and !self.continued }
 	fn pageRead() error
 	{
@@ -37,8 +46,7 @@ class PacketReader
 		expected,_ = binary.U32LE(d,at + 22); crc:int64 = 0
 		for i = at; i < end; i += 1
 		{
-			value = int(d[i]); if i >= at + 22 and i < at + 26 { value = 0 }; crc ^= value << 24
-			for bit = 0; bit < 8; bit += 1 { if (crc & 2147483648) != 0 { crc = (crc << 1) ^ 79764919 } else { crc <<= 1 }; crc &= 4294967295 }
+			value = int(d[i]); if i >= at + 22 and i < at + 26 { value = 0 }; crc = ((crc << 8) ^ self.crcTable[((crc >> 24) & 255) ^ value]) & 4294967295
 		}
 		if crc != expected { ret error("ogg: CRC mismatch") }
 		self.page = at; self.body = body; self.segment = 0; self.segments = count; self.pageEnd = end; self.at = end

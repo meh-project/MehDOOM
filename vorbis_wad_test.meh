@@ -1,0 +1,21 @@
+@inc vorbis
+@inc engine
+@inc os
+@inc test
+
+fn testOptionalVorbisArchive(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_VORBIS_WAD"); if !ok { t.skip("set MEHDOOM_VORBIS_WAD for installed extras.wad"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; tracks:int64 = 0; frames:int64 = 0
+	for index = 0; index < wad.Count(); index += 1
+	{
+		data,e = wad.Read(index); if e != nil { t.fail(e.str()); ret }; if !vorbis.IsVorbis(data) { continue }; entry,e = wad.Entry(index)
+		decoder,e = new vorbis.Decoder(data); if e != nil { t.fail(entry.Name + ": " + e.str()); continue }; count:int64 = 0
+		for
+		{
+			pcm,done,e = decoder.Read(); if e != nil { t.fail(entry.Name + ": " + e.str()); break }; if done { break }; count += len(pcm) / decoder.Info.Channels
+		}
+		t.expect(count == decoder.Info.Frames,entry.Name + " complete Vorbis decode"); tracks += 1; frames += count
+		println("{}: {} Hz, {} channels, {} frames",entry.Name,decoder.Info.Rate,decoder.Info.Channels,count)
+	}; t.expect(tracks > 0,"archive contains Vorbis tracks"); println("decoded {} tracks, {} frames",tracks,frames)
+}

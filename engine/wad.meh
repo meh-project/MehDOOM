@@ -7,7 +7,7 @@
 // Copyright (C) 1993–1996 Id Software, Inc.; 2005–2014 Simon Howard.
 // Meh translation (2026). GPL-2.0-or-later; see LICENSE.
 
-const MaxWADBytes:int64 = 268435456
+const MaxWADBytes:int64 = 1073741824
 
 struct Lump
 {
@@ -88,7 +88,7 @@ fn name8(data:[]byte, at:int64) string
 // ParseWAD checks every directory range before publishing the archive.
 fn ParseWAD(data:[]byte, path:string) WAD, error
 {
-	if len(data) < 12 or len(data) > MaxWADBytes { ret nil, error(path + ": invalid WAD size (expected 12 bytes to 256 MiB)") }
+	if len(data) < 12 or len(data) > MaxWADBytes { ret nil, error(path + ": invalid WAD size (expected 12 bytes to 1 GiB)") }
 	signature = str(data, 0, 4)
 	if signature != "IWAD" and signature != "PWAD" { ret nil, error(path + ": expected IWAD or PWAD signature") }
 	count = u32(data, 4); directory = u32(data, 8)
@@ -117,7 +117,7 @@ fn OpenWAD(path:string) WAD, error
 	fd, e = os.OpenFd(path, "r", 0)
 	if e != nil { ret nil, error(path + ": " + e.str()) }
 	size, e = os.Seek(fd, 0, 2)
-	if e == nil and (size < 12 or size > MaxWADBytes) { e = error("invalid WAD size (expected 12 bytes to 256 MiB)") }
+	if e == nil and (size < 12 or size > MaxWADBytes) { e = error("invalid WAD size (expected 12 bytes to 1 GiB)") }
 	if e == nil { position, seekError = os.Seek(fd, 0, 0); e = seekError }
 	data = bytes(0)
 	if e == nil

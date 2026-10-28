@@ -22,6 +22,25 @@ fn testFileSnapshot(t:test.Tester)
 	t.expect(e == nil and binary.Equal(loaded, payload), "bounded file snapshot retains bytes across all chunks")
 }
 
+fn testLargeWADSnapshot(t:test.Tester)
+{
+	// A sparse fixture exercises the former 256 MiB limit without a large write.
+	offset:int64 = 268435456
+	header = testsupport.Archive(["TAIL"],[strbytes("end")])
+	_ = binary.PutU32LE(header,8,offset + 3)
+	_ = binary.PutU32LE(header,15,offset)
+	file,path,e = os.CreateTemp("","mehdoom-large-wad-*",0o600); if e != nil { t.fail(e.str()); ret }
+	_,e = file.write(header[0:12])
+	if e == nil { _,e = file.seek(offset,0) }
+	if e == nil { _,e = file.write(header[12:len(header)]) }
+	closeError = file.close()
+	if e != nil or closeError != nil { t.fail("write sparse WAD fixture"); _ = os.Remove(path); ret }
+	wad,e = engine.OpenWAD(path); _ = os.Remove(path)
+	if e != nil { t.fail(e.str()); ret }
+	loaded,e = wad.Require("TAIL")
+	t.expect(e == nil and str(loaded) == "end","archives beyond 256 MiB retain directory offsets and lump bytes")
+}
+
 fn testWAD(t:test.Tester)
 {
 	data = testsupport.Archive(["E1M1", "TEST", "test"], [bytes(0), strbytes("first"), strbytes("last")])

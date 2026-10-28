@@ -179,5 +179,5 @@ remain separate entries with their original indices and offsets.
 - Export previews as PNG, WAV or MIDI, or export the exact raw lump bytes.
 
 WADs without PLAYPAL use a labelled greyscale preview. The viewer reads IWADs and
-PWADs without modifying them; exports use a separate save dialogue and atomic
-replacement.
+PWADs up to 1 GiB without modifying them; exports use a separate save dialogue
+and atomic replacement.

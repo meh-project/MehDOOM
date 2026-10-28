@@ -111,7 +111,6 @@ class Browser
 	}
 	fn Handle(event:window.Event) bool,error
 	{
-		if event.Kind == window.Activation and event.Code == 0 { self.stopAudio() }
 		consumed,changed,e = self.UI.Handle(event); if e != nil { ret false,e }
 		for
 		{

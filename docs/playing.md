@@ -175,8 +175,11 @@ remain separate entries with their original indices and offsets.
 
 - Preview patches, flats, palettes, light maps, textures and classic maps.
 - Use Textures for composite walls, Palette to cycle PLAYPAL, and Hex for bytes.
-- Select sound or music and click Play; Stop or focus loss silences it.
+- Select DOOM sound or MUS/MIDI music and click Play; Stop silences it.
+- Ogg, FLAC and WAV entries are recognised for export; playback is unavailable.
 - Export previews as PNG, WAV or MIDI, or export the exact raw lump bytes.
+  Raw audio exports use `.mus`, `.mid`, `.ogg`, `.flac` or `.wav` when recognised;
+  other raw lumps use `.lmp`. MUS preview exports are converted to MIDI.
 
 WADs without PLAYPAL use a labelled greyscale preview. The viewer reads IWADs and
 PWADs up to 1 GiB without modifying them; exports use a separate save dialogue

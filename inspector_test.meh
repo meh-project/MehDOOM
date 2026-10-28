@@ -31,6 +31,30 @@ fn testInspectorExports(t:test.Tester)
 	t.expect(inspector.Hex(strbytes("ABC"),16) == "00000000  41 42 43                                         ABC\n","hex preview shows offsets, bytes and readable text")
 }
 
+fn testInspectorAudioFormats(t:test.Tester)
+{
+	mus = bytes(17); mus[0] = 77; mus[1] = 85; mus[2] = 83; mus[3] = 26
+	_ = binary.PutU16LE(mus,4,1); _ = binary.PutU16LE(mus,6,16); mus[16] = 96
+	score,e = engine.DecodeMusic(mus,"fixture"); if e != nil { t.fail(e.str()); ret }
+	payloads = [mus,score.MIDI,strbytes("OggS"),strbytes("fLaC"),strbytes("RIFF0000WAVE"),strbytes("RIFF0000AVI "),strbytes("MTh"),bytes(0)]
+	names = ["D_MUS","D_MIDI","H_OGG","DSFLAC","DSWAVE","OTHER","SHORT","EMPTY"]
+	extensions = [".mus",".mid",".ogg",".flac",".wav",".lmp",".lmp",".lmp"]
+	kinds = ["Music","Music","Ogg audio","FLAC audio","WAV audio","Binary","Binary","Binary"]
+	data = testsupport.Archive(names,payloads)
+	file,path,e = os.CreateTemp("","wadinspect-formats-*",0o600); if e != nil { t.fail(e.str()); ret }
+	_,e = file.write(data); closeError = file.close()
+	if e != nil or closeError != nil { t.fail("write audio-format fixture"); _ = os.Remove(path); ret }
+	archive,e = new inspector.Archive(path); _ = os.Remove(path); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < len(payloads); i += 1
+	{
+		preview,e = archive.Preview(i,false,0); if e != nil { t.fail(e.str()); continue }
+		t.expect(preview.Kind == kinds[i] and preview.RawExtension() == extensions[i],names[i] + " identifies the format and raw export extension")
+		exported,e = preview.Export(); expected = payloads[i]; extension = extensions[i]
+		if i == 0 { expected = score.MIDI; extension = ".mid" }
+		t.expect(e == nil and binary.Equal(exported,expected) and preview.Extension() == extension,names[i] + " export extension matches its bytes")
+	}
+}
+
 fn testIWADInspector(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for real previews"); ret }

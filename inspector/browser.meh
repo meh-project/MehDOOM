@@ -105,7 +105,7 @@ class Browser
 	}
 	fn export(raw:bool) error
 	{
-		if self.Preview == nil { ret nil }; extension = self.Preview.Extension(); if raw { extension = ".lmp" }
+		if self.Preview == nil { ret nil }; extension = self.Preview.Extension(); if raw { extension = self.Preview.RawExtension() }
 		path = inspectorSavePath(self.Preview.Name + extension); if path == "" { ret nil }; data = self.Preview.Raw; e:error
 		if !raw { data,e = self.Preview.Export(); if e != nil { ret e } }; e = self.Archive.Export(path,data); if e == nil { self.Status.SetText("Exported " + path) }; ret e
 	}

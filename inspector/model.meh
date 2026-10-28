@@ -80,6 +80,12 @@ class Archive
 			out.Text += "\nMIDI preview and export"
 			if out.Score.Ticks > 0 { out.Text += format("\n{} MUS events; {:.2f} seconds at 140 Hz",out.Score.Events,float64(out.Score.Ticks) / 140.0) }; ret out,nil
 		}
+		extension = out.RawExtension()
+		if extension == ".ogg" or extension == ".flac" or extension == ".wav"
+		{
+			out.Kind = "Ogg audio"; if extension == ".flac" { out.Kind = "FLAC audio" }; if extension == ".wav" { out.Kind = "WAV audio" }
+			out.Text += "\n" + out.Kind + " — export original audio; playback unavailable"; ret out,nil
+		}
 		if len(entry.Name) >= 2 and entry.Name[0:2] == "DS"
 		{
 			sound,e = engine.DecodeSound(data,self.WAD.Path + ": " + entry.Name); out.Sound = sound; if e != nil { ret nil,e }; out.Kind = "Sound"
@@ -116,7 +122,20 @@ class Preview
 	Image:image.Image
 	Sound:engine.SoundSample
 	Score:engine.MusicScore
-	fn Extension() string { if self.Sound != nil { ret ".wav" }; if self.Score != nil { ret ".mid" }; if self.Image != nil { ret ".png" }; ret ".lmp" }
+	fn RawExtension() string
+	{
+		if len(self.Raw) >= 4
+		{
+			signature = str(self.Raw[0:4])
+			if signature == "MThd" { ret ".mid" }
+			if str(self.Raw[0:3]) == "MUS" and self.Raw[3] == 26 { ret ".mus" }
+			if signature == "OggS" { ret ".ogg" }
+			if signature == "fLaC" { ret ".flac" }
+			if signature == "RIFF" and len(self.Raw) >= 12 and str(self.Raw[8:12]) == "WAVE" { ret ".wav" }
+		}
+		ret ".lmp"
+	}
+	fn Extension() string { if self.Sound != nil { ret ".wav" }; if self.Score != nil { ret ".mid" }; if self.Image != nil { ret ".png" }; ret self.RawExtension() }
 	fn Export() []byte,error
 	{
 		if self.Sound != nil { ret waveFile(self.Sound),nil }; if self.Score != nil { ret self.Score.MIDI,nil }

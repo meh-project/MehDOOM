@@ -122,7 +122,11 @@ fn OpenWAD(path:string) WAD, error
 	data = bytes(0)
 	if e == nil
 	{
-		data = bytes(size); at:int64 = 0
+		data = bytes(size)
+		// Regular files normally fill this bounded buffer in one kernel read.
+		// Retain the checked short-read path without copying every archive byte.
+		at,readError = os.Read(fd,data); e = readError
+		if e == nil and at <= 0 { e = error("file truncated while reading WAD") }
 		chunk = bytes(65536)
 		for at < size and e == nil
 		{

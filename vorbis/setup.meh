@@ -19,7 +19,7 @@ fn readFloor(b:Bits, books:[]Book) Floor,error
 	if f.Kind == 0
 	{
 		f.Order = b.Read(8); f.Rate = b.Read(16); f.Bark = b.Read(16); f.AmpBits = b.Read(6); f.AmpDB = b.Read(8); count = b.Read(4) + 1
-		if f.Order == 0 or f.Rate == 0 or f.Bark == 0 or f.AmpBits > 32 { ret nil,error("vorbis: invalid floor 0 parameters") }
+		if f.Order == 0 or f.Rate == 0 or f.Bark == 0 { ret nil,error("vorbis: invalid floor 0 parameters") }
 		f.Books = ints(count,0)
 		for i = 0; i < count; i += 1 { book = b.Read(8); if book >= len(books) or len(books[book].Values) == 0 { ret nil,error("vorbis: invalid floor 0 book") }; f.Books[i] = book }
 	}

@@ -34,10 +34,11 @@ class Decoder
 {
 	Info:Info
 	data:[]byte; reader:ogg.PacketReader; setup:Setup; packetLimit:int64
-	transforms:[]Transform; previous:[][]float32; previousN:int64; emitted:int64; skip:int64; leading:int64; done:bool; failed:error
+	transforms:[]Transform; previous:[][]float32; previousN:int64; emitted:int64; skip:int64; leading:int64; opened:bool; done:bool; failed:error
 	fn init(data:[]byte) error { ret self.Open(data,DefaultPacketLimit,DefaultMemoryLimit) }
 	fn Open(data:[]byte, packetLimit:int64, memoryLimit:int64) error
 	{
+		self.opened = false; self.failed = error("vorbis: decoder is not open")
 		if packetLimit < 1 or packetLimit > DefaultPacketLimit or memoryLimit < 1 or memoryLimit > DefaultMemoryLimit { ret error("vorbis: invalid decoder limits") }
 		budget = new Budget; budget.Limit = memoryLimit
 		// Reserve packet growth capacity plus all bounded block, floor, mapping,
@@ -68,7 +69,7 @@ class Decoder
 			}
 			if self.reader.EOS { if g < 0 { ret error("vorbis: EOS requires a granule position") }; info.Frames = g }
 		}
-		if audioPackets == 0 or info.Frames < 0 { ret error("vorbis: missing audio packets or EOS") }; ret self.Reset()
+		if audioPackets == 0 or info.Frames < 0 { ret error("vorbis: missing audio packets or EOS") }; self.opened = true; ret self.Reset()
 	}
 	fn packetMode(b:Bits) Mode,bool,bool,error
 	{
@@ -79,6 +80,7 @@ class Decoder
 	}
 	fn Reset() error
 	{
+		if !self.opened { ret error("vorbis: decoder is not open") }
 		self.reader = new ogg.PacketReader(self.data,self.packetLimit)
 		for i = 0; i < 3; i += 1 { p,done,e = self.reader.Next(); if e != nil { ret e } }
 		self.previous = nil; self.previousN = 0; self.emitted = 0; self.skip = self.leading; self.done = false; self.failed = nil; ret nil

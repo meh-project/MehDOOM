@@ -13,7 +13,7 @@ fn ieee(v:int64) float64
 fn testVorbisReference(t:test.Tester)
 {
 	dir,ok = os.Getenv("MEHDOOM_VORBIS_REFERENCE"); if !ok { t.skip("set MEHDOOM_VORBIS_REFERENCE to pinned libvorbis PCM"); ret }
-	for name = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2"]
+	for name = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2","floor0-even"]
 	{
 		encoded,e = os.Readfile("tests/vorbis/" + name + ".ogg"); if e != nil { t.fail(e.str()); ret }
 		decoder,e = new vorbis.Decoder(strbytes(encoded)); if e != nil { t.fail(name + ": " + e.str()); continue }
@@ -54,8 +54,8 @@ fn repairPage(data:[]byte, at:int64)
 }
 fn testVorbisFixtures(t:test.Tester)
 {
-	names = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2"]
-	lengths = [2683,16017,64017,14717,115,115,115,115]
+	names = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2","floor0-even"]
+	lengths = [2683,16017,64017,14717,115,115,115,115,115]
 	for i = 0; i < len(names); i += 1
 	{
 		data = fixture(t,names[i]); decoder,e = new vorbis.Decoder(data); if e != nil { t.fail(names[i] + ": " + e.str()); continue }; total:int64 = 0; first = new([]float32)
@@ -91,4 +91,26 @@ fn testVorbisMalformed(t:test.Tester)
 	packet = bytes(9); packet[0] = 66; packet[1] = 67; packet[2] = 86; packet[3] = 1; packet[5] = 255; packet[6] = 255; packet[7] = 255
 	b = new vorbis.Bits(packet); book,e = vorbis.readBook(b,budget); t.expect(e != nil,"reject oversized codebook before allocation")
 	t.expect(!vorbis.IsVorbis(strbytes("OggS")) and vorbis.IsVorbis(original),"Ogg magic alone does not identify Vorbis")
+}
+
+fn testVorbisAudioFailure(t:test.Tester)
+{
+	data = fixture(t,"floor0-residue0"); at:int64 = 0
+	for page = 0; page < 3; page += 1 { segments = int(data[at + 26]); end = at + 27 + segments; for i = 0; i < segments; i += 1 { end += int(data[at + 27 + i]) }; at = end }
+	body = at + 27 + int(data[at + 26]); data[body + 1] |= 1; repairPage(data,at)
+	d,e = new vorbis.Decoder(data); if e != nil { t.fail(e.str()); ret }
+	pcm,done,e = d.Read(); t.expect(e != nil and !done,"invalid audio codeword fails safely after valid setup")
+	pcm,done,repeated = d.Read(); t.expect(repeated != nil and repeated.str() == e.str(),"decoder error remains sticky")
+	resetError = d.Reset(); pcm,done,e = d.Read(); t.expect(resetError == nil and e != nil,"reset returns to the beginning of malformed audio")
+}
+
+fn testVorbisWideFloorAmplitude(t:test.Tester)
+{
+	floor = new vorbis.Floor; floor.Kind = 0; floor.Order = 1; floor.AmpBits = 63; floor.AmpDB = 60; floor.Books = [0]
+	book = new vorbis.Book; book.Dim = 1; book.Values = [float32(1)]; book.symbols = [-1,0]; book.left = [1,-1]; book.right = [-1,-1]
+	packet = bytes(9); packet[0] = 45; bits = new vorbis.Bits(packet); memo = vorbis.floorRead(floor,bits,[book])
+	t.expect(!bits.Failed and memo != nil and memo.Amp > 0 and len(memo.LSP) == 1,"floor 0 supports all 63 amplitude bits without signed-shift overflow")
+	data = fixture(t,"mono"); decoder,e = new vorbis.Decoder(data); if e != nil { t.fail(e.str()); ret }
+	e = decoder.Open(data,1,vorbis.DefaultMemoryLimit); pcm,done,readError = decoder.Read(); t.expect(e != nil and readError != nil and !done,"failed reopen cannot expose partially configured decoder state")
+	e = decoder.Reset(); t.expect(e != nil,"reset rejects a decoder whose open failed")
 }

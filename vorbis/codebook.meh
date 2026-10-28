@@ -25,7 +25,7 @@ fn readBook(b:Bits, budget:Budget) Book,error
 	book = new Book; book.Dim = b.Read(16); book.Entries = b.Read(24)
 	if book.Dim == 0 or book.Entries == 0 { ret nil,error("vorbis: empty codebook") }
 	// Reserve worst-case tree storage, lengths and values before any allocation.
-	e = budget.Take(book.Entries * 128 + 1024); if e != nil { ret nil,e }
+	e = budget.Take(book.Entries * 128 + 2048); if e != nil { ret nil,e }
 	lengths = ints(book.Entries,0)
 	if b.Read(1) != 0
 	{

@@ -9,7 +9,7 @@ fn floorRead(f:Floor, b:Bits, books:[]Book) FloorMemo
 	if f.Kind == 0
 	{
 		raw = b.Read(f.AmpBits); if raw == 0 { ret nil }; m = new FloorMemo
-		m.Amp = float32(float64(raw) / float64((int64(1) << f.AmpBits) - 1) * float64(f.AmpDB)); index = b.Read(ilog(len(f.Books)))
+		maximum:int64 = 9223372036854775807; if f.AmpBits < 63 { maximum = (int64(1) << f.AmpBits) - 1 }; m.Amp = float32(float64(raw) / float64(maximum) * float64(f.AmpDB)); index = b.Read(ilog(len(f.Books)))
 		if index >= len(f.Books) { b.Failed = true; ret nil }; book = books[f.Books[index]]; m.LSP = floats(f.Order); at:int64 = 0; last = float32(0)
 		for at < f.Order and !b.Failed
 		{

@@ -37,13 +37,23 @@ class Stream
 	completion:chan[bool]; running:bool
 	fn Start(decoder:take vorbis.Decoder, looping:bool) error
 	{
-		self.Stop(); generation,e = doomStreamOpen(decoder.Info.Rate,decoder.Info.Channels); if e != nil { ret e }
+		self.Stop(); if runtime.WorkerCount() < 2 { ret error("music: streaming requires at least two Meh workers") }; generation,e = doomStreamOpen(decoder.Info.Rate,decoder.Info.Channels); if e != nil { ret e }
 		self.completion = new(chan[bool],1)
 		worker = co streamWorker(move(decoder),generation,looping,self.completion); detach(worker); runtime.DispatchPending(); self.running = true; ret nil
 	}
 	fn Error() error { if !self.running { ret nil }; ret doomStreamError() }
 	fn Stop()
 	{
-		if !self.running { ret }; doomStreamCancel(); _ = <-self.completion; self.running = false; doomStreamDispose()
+		if !self.running { ret }; doomStreamCancel(); completion = self.completion
+		// AppKit callers must remain on their original OS thread. A blocking
+		// channel receive parks the UI coroutine and can resume it on a worker.
+		for
+		{
+			select
+			{
+				case <-completion: { self.running = false; doomStreamDispose(); ret }
+				default: { sleep(1) }
+			}
+		}
 	}
 }

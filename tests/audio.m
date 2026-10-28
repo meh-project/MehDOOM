@@ -139,3 +139,4 @@ bool NativePreviewStreamActive(void) {
 	DoomStream *stream=atomic_load(&doomStream);
 	return doomAudioEngine.isRunning && stream && atomic_load(&stream->active) && !atomic_load(&stream->cancelled) && !atomic_load(&stream->failed);
 }
+bool NativeAudioOnMainThread(void) { return [NSThread isMainThread]; }

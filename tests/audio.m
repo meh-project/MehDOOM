@@ -135,3 +135,7 @@ char *NativeRenderStream(bool audible,bool stereo) {
 		return NULL;
 	}
 }
+bool NativePreviewStreamActive(void) {
+	DoomStream *stream=atomic_load(&doomStream);
+	return doomAudioEngine.isRunning && stream && atomic_load(&stream->active) && !atomic_load(&stream->cancelled) && !atomic_load(&stream->failed);
+}

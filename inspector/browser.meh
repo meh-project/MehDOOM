@@ -52,7 +52,7 @@ class Browser
 	}
 	fn enabled()
 	{
-		self.Play.Base().SetEnabled(self.Preview != nil and (self.Preview.Sound != nil or self.Preview.Score != nil))
+		self.Play.Base().SetEnabled(self.Preview != nil and (self.Preview.Sound != nil or self.Preview.Score != nil or self.Preview.Vorbis != nil))
 		self.Stop.Base().SetEnabled(self.player != nil)
 		self.Export.Base().SetEnabled(self.Preview != nil); self.Raw.Base().SetEnabled(self.Preview != nil and !self.Textures)
 		self.HexButton.Base().SetEnabled(self.Preview != nil and !self.Textures)
@@ -88,7 +88,7 @@ class Browser
 		self.Preview = preview; self.Heading.SetText(preview.Name + " — " + preview.Kind); self.enabled()
 		text = preview.Text
 		if !self.Archive.PaletteFromWAD and (preview.Kind == "Patch" or preview.Kind == "Flat" or preview.Kind == "Wall texture" or preview.Kind == "Light maps") { text += "\nGreyscale preview: no PLAYPAL in this archive" }
-		if self.HexMode or (preview.Image == nil and preview.Sound == nil and preview.Score == nil) { text += "\n\n" + Hex(preview.Raw,4096) }
+		if self.HexMode or (preview.Image == nil and preview.Sound == nil and preview.Score == nil and preview.Vorbis == nil) { text += "\n\n" + Hex(preview.Raw,4096) }
 		if self.HexMode { e = self.Picture.Set(self.canvas,nil) } else { e = self.Picture.Set(self.canvas,preview.Image) }
 		if e == nil { e = self.Details.SetText(text) }
 		self.Status.SetText(format("{} — {} resources shown",self.Archive.WAD.Path,len(self.Rows))); ret e
@@ -101,6 +101,7 @@ class Browser
 		e:error
 		if self.Preview.Sound != nil { e = self.player.PlaySound(self.Preview.Sound,self.Selected) }
 		else if self.Preview.Score != nil { e = self.player.PlayMusic(self.Preview.Score) }
+		else if self.Preview.Vorbis != nil { e = self.player.PlayVorbis(self.Preview.Raw) }
 		self.enabled(); ret e
 	}
 	fn export(raw:bool) error
@@ -111,6 +112,7 @@ class Browser
 	}
 	fn Handle(event:window.Event) bool,error
 	{
+		if self.player != nil { playbackError = self.player.Error(); if playbackError != nil { self.Status.SetText(playbackError.str()); self.stopAudio(); eprintln(playbackError.str()) } }
 		consumed,changed,e = self.UI.Handle(event); if e != nil { ret false,e }
 		for
 		{
@@ -132,7 +134,7 @@ class Browser
 				self.Palette = (self.Palette + 1) % (len(self.Archive.Palette) / 768); self.PaletteButton.SetText("Palette " + self.Palette.str())
 				for i = 0; i < len(self.Rows); i += 1 { if self.Rows[i] == self.Selected { e = self.Select(i); break } }
 			}
-			if e != nil { self.Status.SetText(e.str()); e = nil }
+			if e != nil { self.Status.SetText(e.str()); eprintln("inspector: " + e.str()); e = nil }
 		}
 		if event.Kind == window.ViewportChanged { changed = true }; ret changed,nil
 	}

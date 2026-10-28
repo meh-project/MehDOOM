@@ -10,7 +10,7 @@ extern fn doomStreamError() error
 extern fn doomStreamCancel()
 extern fn doomStreamDispose()
 
-fn streamWorker(decoder:vorbis.Decoder, generation:uint64, looping:bool, completion:chan[bool])
+fn streamWorker(decoder:take vorbis.Decoder, generation:uint64, looping:bool, completion:chan[bool])
 {
 	defer { completion <- true }
 	for doomStreamCurrent(generation)
@@ -35,7 +35,7 @@ fn streamWorker(decoder:vorbis.Decoder, generation:uint64, looping:bool, complet
 class Stream
 {
 	completion:chan[bool]; running:bool
-	fn Start(decoder:vorbis.Decoder, looping:bool) error
+	fn Start(decoder:take vorbis.Decoder, looping:bool) error
 	{
 		self.Stop(); generation,e = doomStreamOpen(decoder.Info.Rate,decoder.Info.Channels); if e != nil { ret e }
 		self.completion = new(chan[bool],1)

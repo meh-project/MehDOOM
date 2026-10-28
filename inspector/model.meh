@@ -4,6 +4,7 @@
 @inc strings
 @inc canvaspng
 @inc binary
+@inc vorbis
 @inc os
 
 // Archive preserves directory indices, including duplicate lump names.
@@ -83,6 +84,12 @@ class Archive
 		extension = out.RawExtension()
 		if extension == ".ogg" or extension == ".flac" or extension == ".wav"
 		{
+			if extension == ".ogg" and vorbis.IsVorbis(data)
+			{
+				out.Kind = "Vorbis audio"; decoder,decodeError = new vorbis.Decoder(data)
+				if decodeError != nil { out.Text += "\nVorbis I — " + decodeError.str() + "\nExport original audio"; ret out,nil }
+				out.Vorbis = decoder.Info; out.Text += format("\nVorbis I, {} channels, {} Hz\n{} frames, {:.3f} seconds\nPlay preview or export original Ogg",out.Vorbis.Channels,out.Vorbis.Rate,out.Vorbis.Frames,float64(out.Vorbis.Frames) / float64(out.Vorbis.Rate)); ret out,nil
+			}
 			out.Kind = "Ogg audio"; if extension == ".flac" { out.Kind = "FLAC audio" }; if extension == ".wav" { out.Kind = "WAV audio" }
 			out.Text += "\n" + out.Kind + " — export original audio; playback unavailable"; ret out,nil
 		}
@@ -122,6 +129,7 @@ class Preview
 	Image:image.Image
 	Sound:engine.SoundSample
 	Score:engine.MusicScore
+	Vorbis:vorbis.Info
 	fn RawExtension() string
 	{
 		if len(self.Raw) >= 4

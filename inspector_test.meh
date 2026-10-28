@@ -74,3 +74,18 @@ fn testInspectorSourceProtection(t:test.Tester)
 	e = archive.Export(path,strbytes("lump data")); t.expect(e != nil,"export cannot overwrite its source WAD")
 	data,e = os.Readfile(path); t.expect(e == nil and binary.Equal(strbytes(data),original),"rejected export leaves the archive byte-for-byte intact"); _ = os.Remove(path)
 }
+
+fn testInspectorVorbis(t:test.Tester)
+{
+	encoded,e = os.Readfile("tests/vorbis/stereo.ogg"); if e != nil { t.fail(e.str()); ret }; raw = strbytes(encoded)
+	data = testsupport.Archive(["O_TRACK","H_BAD","OTHER"],[raw,raw[0:len(raw) - 1],strbytes("OggS")])
+	file,path,e = os.CreateTemp("","wadinspect-vorbis-*",0o600); if e != nil { t.fail(e.str()); ret }; _,e = file.write(data); _ = file.close()
+	archive,e = new inspector.Archive(path); _ = os.Remove(path); if e != nil { t.fail(e.str()); ret }
+	preview,e = archive.Preview(0,false,0); if e != nil { t.fail(e.str()); ret }
+	t.expect(preview.Kind == "Vorbis audio" and preview.Vorbis != nil,"identify Vorbis from packet")
+	t.expect(preview.Vorbis.Channels == 2 and preview.Vorbis.Rate == 48000 and preview.Vorbis.Frames == 16017,"display source metadata and duration")
+	exported,e = preview.Export(); t.expect(e == nil and preview.Extension() == ".ogg" and binary.Equal(raw,exported),"Vorbis preview export preserves original bytes")
+	preview,e = archive.Preview(1,false,0); t.expect(e == nil and preview.Vorbis == nil,"corrupt Vorbis has no Play capability")
+	exported,e = preview.Export(); t.expect(e == nil and binary.Equal(exported,raw[0:len(raw) - 1]),"corrupt Ogg remains exportable")
+	preview,e = archive.Preview(2,false,0); t.expect(e == nil and preview.Kind == "Ogg audio" and preview.Vorbis == nil,"Ogg signature is not enough to claim Vorbis")
+}

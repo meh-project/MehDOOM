@@ -1,10 +1,12 @@
-@inc inspector
+@testinc inspector
 @inc window
 @inc os
 @inc test
+@inc testsupport
 @impl objc windowOpen "tests/inspector.m"
-@impl objc doomAudioOpen "audio/audio.m"
+@impl objc doomAudioOpen "tests/audio.m"
 @impl objc inspectorPickWAD "inspector/picker.m"
+extern fn NativePreviewStreamActive() bool
 extern fn NativeInspectorSnapshot(handle:uint64, path:string) error
 
 fn testInspectorBrowser(t:test.Tester)
@@ -28,4 +30,18 @@ fn testInspectorBrowser(t:test.Tester)
 		e = browser.Search.SetText("NO_SUCH_LUMP"); if e == nil { e = browser.Refresh() }; if e == nil { e = browser.Draw() }; if e != nil { t.fail(e.str()) } else { t.expect(len(browser.Rows) == 0 and browser.Preview == nil and !browser.Export.Base().Enabled,"empty filters clear the preview and disable export") }
 	}
 	if browser != nil { browser.Close() }; application.Close()
+}
+
+fn testInspectorVorbisBackground(t:test.Tester)
+{
+	encoded,e = os.Readfile("tests/vorbis/stereo.ogg"); if e != nil { t.fail(e.str()); ret }
+	data = testsupport.Archive(["O_TRACK"],[strbytes(encoded)]); file,path,e = os.CreateTemp("","inspector-vorbis-*.wad",0o600)
+	if e != nil { t.fail(e.str()); ret }; _,e = file.write(data); _ = file.close(); defer { _ = os.Remove(path) }
+	application,e = new window.Application("Vorbis inspector checks",1100,760,false); if e != nil { t.fail(e.str()); ret }; defer { application.Close() }
+	canvas,e = application.Canvas(); if e != nil { t.fail(e.str()); ret }; browser,e = new inspector.Browser(canvas); if e != nil { t.fail(e.str()); ret }; defer { browser.Close() }
+	e = browser.SetPath(path); if e != nil { t.fail(e.str()); ret }; t.expect(browser.Play.Base().Enabled,"Vorbis selection enables existing Play control")
+	e = browser.playAudio(); if e != nil { t.fail(e.str()); ret }; sleep(40)
+	event = new window.Event; event.Kind = window.Activation; event.Code = 0; _,e = browser.Handle(event)
+	t.expect(e == nil and NativePreviewStreamActive(),"preview continues when inspector loses focus")
+	browser.stopAudio(); t.expect(!NativePreviewStreamActive(),"existing Stop cancels preview worker")
 }

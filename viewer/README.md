@@ -12,3 +12,9 @@ the parent workspace.
 
 See the [viewer guide](../docs/playing.md#wad-viewer) and
 [build guide](../docs/building.md).
+
+Vorbis I mono/stereo entries have Play/Stop previews, source-rate/channel details
+and granule-derived duration. Playback continues in the background. Ogg exports
+preserve the original bytes, including malformed or unsupported streams. FLAC
+and WAV remain export-only. Ogg framing and Vorbis decoding are independent Meh
+modules; see [decoder provenance](../vorbis/README.md).

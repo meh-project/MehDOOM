@@ -26,3 +26,9 @@ motion as event 16, preserving the existing event numbers.
 The C reference source copy in `reference/` is unmodified, excluded from Git and
 used only for translation and comparison. The running game must not link the
 C gameplay or renderer implementations.
+
+The independent `ogg` container and `vorbis` decoder modules translate decoding
+algorithms from Xiph libogg 1.3.6 and libvorbis 1.3.7. Their BSD notices are retained
+in `ogg/COPYING` and `vorbis/COPYING`; pinned source archive hashes and translation
+references are in `vorbis/README.md`. Native Xiph libraries are test oracles only
+and are not linked by either application. Synthetic audio fixtures are CC0.

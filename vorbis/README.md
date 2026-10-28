@@ -25,7 +25,7 @@ pre/post rotations. Granules trim initial padding and the final block.
 
 References: `libvorbis/lib/{info,sharedbook,codebook,floor0,floor1,res0,mapping0,
 block,lsp,mdct}.c`, `libogg/src/{framing,bitwise}.c`. Retained BSD notices are in
-[COPYING](COPYING) and [COPYING.ogg](COPYING.ogg).
+[COPYING](COPYING) and [Ogg COPYING](../ogg/COPYING).
 
 ## Verification
 

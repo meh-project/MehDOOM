@@ -1,8 +1,8 @@
-@mod vorbis
+@mod ogg
 @inc binary
 
 const DefaultPacketLimit:int64 = 16777216
-const DefaultMemoryLimit:int64 = 67108864
+
 
 // PacketReader checks one logical Ogg stream without retaining a packet index.
 class PacketReader
@@ -12,6 +12,7 @@ class PacketReader
 	serial:int64; sequence:int64; started:bool; ended:bool; continued:bool
 	Granule:int64; EOS:bool
 	fn init(data:[]byte, limit:int64) { self.Data = data; self.Limit = limit }
+	fn SinglePacketPage() bool { ret self.segments == 1 and !self.continued }
 	fn pageRead() error
 	{
 		d = self.Data; at = self.at

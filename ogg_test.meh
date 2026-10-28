@@ -1,0 +1,27 @@
+@testinc ogg
+@inc binary
+@inc test
+
+fn page(payload:[]byte, flags:int64, sequence:int64, granule:int64, continued:bool) []byte
+{
+	segments = len(payload) / 255 + 1; if continued { segments = len(payload) / 255 }
+	d = bytes(27 + segments); for i = 0; i < 4; i += 1 { d[i] = strbytes("OggS")[i] }; d[5] = byte(flags); d[26] = byte(segments)
+	_ = binary.PutU32LE(d,6,granule & 4294967295); _ = binary.PutU32LE(d,10,(granule >> 32) & 4294967295); _ = binary.PutU32LE(d,14,42); _ = binary.PutU32LE(d,18,sequence)
+	for i = 0; i < segments; i += 1 { d[27 + i] = byte(255); if i == segments - 1 and !continued { d[27 + i] = byte(len(payload) % 255) } }
+	d = binary.Concat(d,payload); crc:int64 = 0
+	for value = d { crc ^= int(value) << 24; for bit = 0; bit < 8; bit += 1 { if (crc & 2147483648) != 0 { crc = (crc << 1) ^ 79764919 } else { crc <<= 1 }; crc &= 4294967295 } }
+	_ = binary.PutU32LE(d,22,crc); ret d
+}
+fn testOggContainer(t:test.Tester)
+{
+	// Container packets deliberately contain no audio codec headers.
+	first = page(strbytes("container payload"),2,0,0,false); second = page(bytes(255),0,1,-1,true); third = page(strbytes("tail"),5,2,17,false)
+	r = new ogg.PacketReader(binary.Concat(binary.Concat(first,second),third),1024)
+	p,done,e = r.Next(); t.expect(e == nil and !done and str(p) == "container payload" and r.SinglePacketPage(),"codec-independent packet")
+	p,done,e = r.Next(); t.expect(e == nil and !done and len(p) == 259 and r.Granule == 17 and r.EOS,"continued packet carries final page granule")
+	p,done,e = r.Next(); t.expect(e == nil and done,"explicit checked EOS")
+	r = new ogg.PacketReader(binary.Concat(first,second),1024); p,done,e = r.Next(); p,done,e = r.Next(); t.expect(e != nil,"missing continuation/EOS fails")
+	r = new ogg.PacketReader(binary.Concat(first,third),1024); p,done,e = r.Next(); p,done,e = r.Next(); t.expect(e != nil,"page sequence gap fails")
+	bad = binary.Clone(first); bad[len(bad) - 1] ^= 1; r = new ogg.PacketReader(bad,1024); p,done,e = r.Next(); t.expect(e != nil,"CRC mismatch fails independently of codec")
+	r = new ogg.PacketReader(first,8); p,done,e = r.Next(); t.expect(e != nil,"packet limit applies before append")
+}

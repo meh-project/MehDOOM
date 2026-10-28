@@ -1,12 +1,13 @@
 @mod vorbis
 @inc binary
+@inc ogg
 
 class Info { Channels:int64; Rate:int64; Frames:int64; SmallBlock:int64; LargeBlock:int64 }
 fn header(packet:[]byte, kind:int64) bool { ret len(packet) >= 7 and int(packet[0]) == kind and str(packet[1:7]) == "vorbis" }
 // IsVorbis identifies the codec by its complete identification packet.
 fn IsVorbis(data:[]byte) bool
 {
-	r = new PacketReader(data,DefaultPacketLimit); p,done,e = r.Next(); ret e == nil and !done and header(p,1)
+	r = new ogg.PacketReader(data,DefaultPacketLimit); p,done,e = r.Next(); ret e == nil and !done and header(p,1)
 }
 fn identify(packet:[]byte) Info,error
 {
@@ -32,7 +33,7 @@ fn comment(packet:[]byte) error
 class Decoder
 {
 	Info:Info
-	data:[]byte; reader:PacketReader; setup:Setup; packetLimit:int64
+	data:[]byte; reader:ogg.PacketReader; setup:Setup; packetLimit:int64
 	transforms:[]Transform; previous:[][]float32; previousN:int64; emitted:int64; skip:int64; leading:int64; done:bool; failed:error
 	fn init(data:[]byte) error { ret self.Open(data,DefaultPacketLimit,DefaultMemoryLimit) }
 	fn Open(data:[]byte, packetLimit:int64, memoryLimit:int64) error
@@ -42,9 +43,9 @@ class Decoder
 		// Reserve packet growth capacity plus all bounded block, floor, mapping,
 		// residue and FFT scratch (including temporary allocation growth).
 		e = budget.Take(packetLimit * 2 + 8388608); if e != nil { ret e }
-		self.data = data; self.packetLimit = packetLimit; self.reader = new PacketReader(data,packetLimit)
+		self.data = data; self.packetLimit = packetLimit; self.reader = new ogg.PacketReader(data,packetLimit)
 		p,done,e = self.reader.Next(); if e != nil { ret e }; info,e = identify(p); if e != nil { ret e }; self.Info = info
-		if self.reader.segments != 1 or self.reader.continued { ret error("vorbis: identification header must occupy its own page") }
+		if !self.reader.SinglePacketPage() { ret error("vorbis: identification header must occupy its own page") }
 		p,done,e = self.reader.Next(); if e != nil { ret e }; e = comment(p); if e != nil { ret e }
 		p,done,e = self.reader.Next(); if e != nil { ret e }; setup,e = readSetup(p,info.Channels,budget); if e != nil { ret e }; self.setup = setup
 		self.transforms = [new Transform(info.SmallBlock),new Transform(info.LargeBlock)]
@@ -78,7 +79,7 @@ class Decoder
 	}
 	fn Reset() error
 	{
-		self.reader = new PacketReader(self.data,self.packetLimit)
+		self.reader = new ogg.PacketReader(self.data,self.packetLimit)
 		for i = 0; i < 3; i += 1 { p,done,e = self.reader.Next(); if e != nil { ret e } }
 		self.previous = nil; self.previousN = 0; self.emitted = 0; self.skip = self.leading; self.done = false; self.failed = nil; ret nil
 	}

@@ -1,6 +1,9 @@
 @mod vorbis
 @inc math
 
+const DefaultPacketLimit:int64 = 16777216
+const DefaultMemoryLimit:int64 = 67108864
+
 class Bits
 {
 	Data:[]byte; At:int64; Failed:bool

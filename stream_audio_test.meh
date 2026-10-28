@@ -1,0 +1,37 @@
+@inc test
+@testinc audio
+@inc vorbis
+@inc os
+@link darwin framework Foundation
+@link darwin framework CoreFoundation
+@impl objc NativeRenderStream "tests/audio.m"
+extern fn NativeRenderStream(audible:bool, stereo:bool) error
+extern fn NativeStreamGeneration() uint64
+extern fn NativeStreamBuffered() int64
+extern fn NativeStreamRead() int64
+extern fn NativeSuspendOutput()
+
+fn waitBuffered(minimum:int64) bool
+{
+	for i = 0; i < 1000; i += 1 { if NativeStreamBuffered() >= minimum { ret true }; sleep(2) }; ret false
+}
+fn testStreamedVorbis(t:test.Tester)
+{
+	e = audio.doomAudioOpen(true); if e != nil { t.fail(e.str()); ret }; stream = new audio.Stream
+	defer { stream.Stop(); audio.doomAudioClose() }
+	for name = ["stereo","mono"]
+	{
+		data,e = os.Readfile("tests/vorbis/" + name + ".ogg"); if e != nil { t.fail(e.str()); ret }; decoder,e = new vorbis.Decoder(strbytes(data)); if e != nil { t.fail(e.str()); ret }
+		e = stream.Start(decoder,true); if e != nil { t.fail(e.str()); ret }; generation = NativeStreamGeneration(); ready = waitBuffered(16384); t.expect(ready,"worker fills bounded ring")
+		e = audio.doomMusicControl(0.5,true); if e != nil { t.fail(e.str()); ret }
+		e = NativeRenderStream(true,name == "stereo"); if e != nil { t.fail(e.str()) }
+		e = audio.doomMusicControl(0.3,false); before = NativeStreamRead(); e = NativeRenderStream(false,false); if e != nil { t.fail(e.str()) }
+		t.expect(before == NativeStreamRead(),"pause preserves playback position")
+		e = audio.doomMusicControl(0.2,true); t.expect(e == nil and NativeStreamGeneration() == generation,"volume and resume retain generation")
+		NativeSuspendOutput(); e = audio.doomMusicControl(0.2,true); if e != nil { t.fail(e.str()) }
+		for loop = 0; loop < 6; loop += 1 { ready = waitBuffered(8192); t.expect(ready,"looping worker replenishes ring"); e = NativeRenderStream(true,name == "stereo"); if e != nil { t.fail(e.str()); break } }
+		t.expect(NativeStreamRead() > 44100 and NativeStreamBuffered() <= 65536,"complete-stream looping with bounded storage")
+		stream.Stop(); t.expect(!audio.doomStreamCurrent(generation) and NativeStreamGeneration() == 0,"Stop discards old generation and joins worker")
+		e = NativeRenderStream(false,false); if e != nil { t.fail(e.str()) }
+	}
+}

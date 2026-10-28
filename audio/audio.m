@@ -70,6 +70,7 @@ static char *doomAudioFailure(NSString *operation,NSError *error) {
 }
 void doomAudioStop(void);
 static char *doomAudioEnsureRunning(void);
+#include "stream.m"
 #include "music.m"
 static char *doomAudioEnsureRunning(void) {
 	if (!doomAudioEngine) { return "sound: output is closed"; }
@@ -101,7 +102,7 @@ void doomAudioClose(void) {
 	// Quiesce the render callback before disposing its sequencer/AudioToolbox
 	// graph. Releasing the sequence with live hardware IO can deadlock StopIO.
 	[doomMusicSequence stop]; doomAudioStop(); [doomAudioEngine stop];
-	doomMusicClose();
+	doomMusicClose(); doomStreamClose();
 	for (int i=0;i<16;i++) { [doomAudioVoices[i] release]; doomAudioVoices[i]=nil; }
 	[doomAudioEngine release]; doomAudioEngine=nil;
 	[doomAudioBuffers release]; doomAudioBuffers=nil; [doomAudioFormat release]; doomAudioFormat=nil;
@@ -123,7 +124,7 @@ char *doomAudioOpen(bool manual) {
 				[doomAudioEngine connect:doomAudioVoices[i] to:doomAudioEngine.mainMixerNode format:doomAudioFormat];
 			}
 			NSError *error=nil;
-			doomMusicInitialise();
+			doomMusicInitialise(); doomStreamInitialise();
 			if (manual) {
 				AVAudioFormat *format=[[[AVAudioFormat alloc] initStandardFormatWithSampleRate:44100 channels:2] autorelease];
 				if (![doomAudioEngine enableManualRenderingMode:AVAudioEngineManualRenderingModeOffline format:format maximumFrameCount:4096 error:&error]) { doomAudioClose(); return doomAudioFailure(@"configure offline output",error); }

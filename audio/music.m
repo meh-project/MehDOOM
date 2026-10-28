@@ -90,6 +90,10 @@ char *doomMusicLoad(meh_list *midi) {
 char *doomMusicControl(double volume,bool active) {
 	@autoreleasepool {
 		if (!isfinite(volume) || volume<0 || volume>1) { return "music: invalid volume"; }
+		if (atomic_load(&doomStream)) {
+			if (active) { char *error=doomAudioEnsureRunning(); if (error) { return error; } }
+			return doomStreamControl(volume,active);
+		}
 		if (!doomMusicSequence) { return NULL; }
 		if (active) { char *error=doomAudioEnsureRunning(); if (error) { return error; } }
 		doomMusicMixer.outputVolume=active?(float)volume:0;

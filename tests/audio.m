@@ -114,3 +114,24 @@ char *NativeAudioChecks(void) {
 		doomAudioClose(); return error;
 	}
 }
+
+uint64_t NativeStreamGeneration(void) { DoomStream *s=atomic_load(&doomStream); return s?s->generation:0; }
+int64_t NativeStreamBuffered(void) { DoomStream *s=atomic_load(&doomStream); return s?(int64_t)(atomic_load(&s->write)-atomic_load(&s->read)):0; }
+int64_t NativeStreamRead(void) { DoomStream *s=atomic_load(&doomStream); return s?(int64_t)atomic_load(&s->read):0; }
+char *NativeRenderStream(bool audible,bool stereo) {
+	@autoreleasepool {
+		AVAudioPCMBuffer *buffer=[[[AVAudioPCMBuffer alloc] initWithPCMFormat:doomAudioEngine.manualRenderingFormat frameCapacity:1024] autorelease];
+		double energy=0,difference=0;
+		for(int attempt=0;attempt<8;attempt++) {
+			NSError *error=nil;
+			if ([doomAudioEngine renderOffline:1024 toBuffer:buffer error:&error]==AVAudioEngineManualRenderingStatusError) { return doomAudioFailure(@"render streamed music",error); }
+			for(AVAudioFrameCount i=0;i<buffer.frameLength;i++) {
+				float l=buffer.floatChannelData[0][i],r=buffer.floatChannelData[1][i]; energy+=fabs(l)+fabs(r); difference+=fabs(l-r);
+			}
+		}
+		if (audible && energy<1) { return "streamed music rendered silence"; }
+		if (!audible && energy>0.001) { return "paused or stopped music remained audible"; }
+		if (stereo && difference<1) { return "streamed music lost independent stereo channels"; }
+		return NULL;
+	}
+}

@@ -45,6 +45,8 @@ Both applications use Meh’s `args` parser, with generated `--help` output.
 | `--nomonsters` | Omit map-spawned monsters |
 | `--fast` | Faster monster attacks and fireballs |
 | `--respawn` | Enable corpse respawns on any skill |
+| `--music-wad FILE` | Alternate soundtrack archive; defaults to Original |
+| `--music-prefix` (`D_`, `O_`, `H_`) | Override the initial soundtrack choice |
 | `--check` | Validate the selected map without opening a window |
 
 ## Controls and settings
@@ -57,7 +59,10 @@ Both applications use Meh’s `args` parser, with generated `--help` output.
 - **Save:** F2/F3 open save/load; F6/F9 quicksave/quickload.
 
 Options includes free look, invert mouse, sensitivity, always run, fullscreen,
-FPS, sound/music volume, messages, gamma, widescreen and field of view.
+FPS, sound/music volume, soundtrack, messages, gamma, widescreen and field of view.
+Classic music remains the default. Original, Remixed and Custom use the `O_`,
+`H_` and `D_` tracks in an external archive; `extras.wad` is discovered beside
+the IWAD when needed. Missing or invalid replacements fall back to classic music.
 Disable Status Bar for a full-height view, or use `+`/`−` during gameplay.
 
 The [playing guide](docs/playing.md) covers all controls, saves, cheats, options

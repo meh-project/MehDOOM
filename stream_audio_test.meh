@@ -2,10 +2,14 @@
 @testinc audio
 @inc vorbis
 @inc os
+@testinc engine
+@inc testsupport
+@inc binary
 @link darwin framework Foundation
 @link darwin framework CoreFoundation
 @impl objc NativeRenderStream "tests/audio.m"
 extern fn NativeRenderStream(audible:bool, stereo:bool) error
+extern fn NativeAudioOnMainThread() bool
 extern fn NativeStreamGeneration() uint64
 extern fn NativeStreamBuffered() int64
 extern fn NativeStreamRead() int64
@@ -31,7 +35,42 @@ fn testStreamedVorbis(t:test.Tester)
 		NativeSuspendOutput(); e = audio.doomMusicControl(0.2,true); if e != nil { t.fail(e.str()) }
 		for loop = 0; loop < 6; loop += 1 { ready = waitBuffered(8192); t.expect(ready,"looping worker replenishes ring"); e = NativeRenderStream(true,name == "stereo"); if e != nil { t.fail(e.str()); break } }
 		t.expect(NativeStreamRead() > 44100 and NativeStreamBuffered() <= 65536,"complete-stream looping with bounded storage")
-		stream.Stop(); t.expect(!audio.doomStreamCurrent(generation) and NativeStreamGeneration() == 0,"Stop discards old generation and joins worker")
+		stream.Stop(); t.expect(NativeAudioOnMainThread(),"Stop preserves the UI OS thread while waiting for a live worker"); t.expect(!audio.doomStreamCurrent(generation) and NativeStreamGeneration() == 0,"Stop discards old generation and joins worker")
 		e = NativeRenderStream(false,false); if e != nil { t.fail(e.str()) }
 	}
+}
+
+fn testSoundtrackPlayback(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	mus = bytes(16); mus[0] = 77; mus[1] = 85; mus[2] = 83; mus[3] = 26; _ = binary.PutU16LE(mus,6,16)
+	for value = [144,188,100,129,12,0,60,96] { append(mus,byte(value)) }; _ = binary.PutU16LE(mus,4,len(mus) - 16)
+	wad,e = engine.ParseWAD(testsupport.Archive(["D_TRACK"],[mus]),"fixture.wad"); if e != nil { t.fail(e.str()); ret }; resources.wad = wad
+	stereo,e = os.Readfile("tests/vorbis/stereo.ogg"); mono,e = os.Readfile("tests/vorbis/mono.ogg")
+	external,e = engine.ParseWAD(testsupport.Archive(["O_TRACK","H_TRACK","D_TRACK"],[strbytes(stereo),strbytes(mono),strbytes("bad replacement")]),"extras.wad")
+	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }; defer { output.Close(); t.expect(NativeAudioOnMainThread(),"source changes and shutdown preserve the UI thread") }; output.Resolver.External = external
+	e = output.Music("TRACK",5,true); t.expect(e == nil and NativeStreamGeneration() == 0,"Classic retains MIDI playback")
+	output.Soundtrack = 1; e = output.Music("TRACK",5,true); if e != nil { t.fail(e.str()); ret }; t.expect(waitBuffered(8192),"Original streams Vorbis")
+	first = NativeStreamGeneration(); e = output.Music("TRACK",2,false); e = output.Music("TRACK",7,true)
+	t.expect(e == nil and NativeStreamGeneration() == first,"pause/resume and volume do not reload source")
+	output.Soundtrack = 2; e = output.Music("TRACK",5,true); if e != nil { t.fail(e.str()); ret }; t.expect(waitBuffered(8192),"Remixed changes source immediately")
+	t.expect(NativeStreamGeneration() != first and !audio.doomStreamCurrent(first),"track identity discards stale worker after soundtrack change")
+	output.Soundtrack = 3; e = output.Music("TRACK",5,true); t.expect(e != nil and !output.MusicError and NativeStreamGeneration() == 0,"unsupported Custom track reports fallback while MIDI plays")
+	e = output.Music("TRACK",5,true); t.expect(e == nil,"fallback diagnostic is deduplicated")
+	output.Soundtrack = 0; e = output.Music("TRACK",5,true); t.expect(e == nil,"switch back to Classic")
+}
+
+fn testLateVorbisFallback(t:test.Tester)
+{
+	level,resources,e = testsupport.Room(); if e != nil { t.fail(e.str()); ret }
+	mus = bytes(16); mus[0] = 77; mus[1] = 85; mus[2] = 83; mus[3] = 26; _ = binary.PutU16LE(mus,6,16)
+	for value = [144,188,100,129,12,0,60,96] { append(mus,byte(value)) }; _ = binary.PutU16LE(mus,4,len(mus) - 16)
+	wad,e = engine.ParseWAD(testsupport.Archive(["D_TRACK"],[mus]),"fixture.wad"); if e != nil { t.fail(e.str()); ret }; resources.wad = wad
+	data,e = os.Readfile("tests/vorbis/stereo.ogg"); external,e = engine.ParseWAD(testsupport.Archive(["O_TRACK"],[strbytes(data)]),"extras.wad")
+	output,e = new audio.Output(resources,true); if e != nil { t.fail(e.str()); ret }; defer { output.Close() }; output.Resolver.External = external; output.Soundtrack = 1
+	e = output.Music("TRACK",5,true); if e != nil { t.fail(e.str()); ret }; t.expect(waitBuffered(8192),"replacement begins streaming before late failure")
+	audio.doomStreamFail(NativeStreamGeneration(),"fixture: invalid late audio codeword")
+	e = output.Music("TRACK",5,true); t.expect(e != nil and !output.MusicError and NativeStreamGeneration() == 0,"late decoder error cancels worker and falls back to MIDI")
+	e = output.Music("TRACK",5,true); t.expect(e == nil,"late decode failure is reported once")
+	t.expect(NativeAudioOnMainThread(),"late-error fallback retains main-thread affinity")
 }

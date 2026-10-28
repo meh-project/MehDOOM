@@ -211,8 +211,11 @@ fn testMusicOptionsScroll(t:test.Tester)
 	for i = 0; i < 16; i += 1 { action,changed = menu.Handle(menuKey(124)) }; t.expect(settings.FieldOfView == 160,"field of view stops at 160 degrees")
 	for i = 0; i < 16; i += 1 { action,changed = menu.Handle(menuKey(123)) }; t.expect(settings.FieldOfView == 90,"field of view stops at the classic 90 degrees")
 	action,changed = menu.Handle(menuKey(125)); action,changed = menu.Handle(menuKey(36)); t.expect(!settings.ShowStatusBar and action == app.ActionSetting,"settings expose the status-bar toggle after field of view")
-	action,changed = menu.Handle(menuKey(125)); action,changed = menu.Handle(menuKey(36)); t.expect(menu.Selected == 13 and action == app.ActionOpenEndGame,"Options exposes the End Game confirmation action")
-	action,changed = menu.Handle(menuKey(125)); t.expect(menu.Scroll == 7 and menu.Selected == 14,"settings keep Back above the footer")
+	action,changed = menu.Handle(menuKey(125)); action,changed = menu.Handle(menuKey(36)); t.expect(menu.Selected == 13 and settings.Soundtrack == 1 and action == app.ActionSetting,"Options appends the saved soundtrack choice")
+	action,changed = menu.Handle(menuKey(123)); t.expect(settings.Soundtrack == 0,"soundtrack left arrow returns to Classic")
+	action,changed = menu.Handle(menuKey(123)); t.expect(settings.Soundtrack == 3,"soundtrack cycles backwards to Custom")
+	action,changed = menu.Handle(menuKey(125)); action,changed = menu.Handle(menuKey(36)); t.expect(menu.Selected == 14 and action == app.ActionOpenEndGame,"Options exposes the End Game confirmation action")
+	action,changed = menu.Handle(menuKey(125)); t.expect(menu.Scroll == 8 and menu.Selected == 15,"settings keep Back above the footer")
 	action,changed = menu.Handle(menuKey(36)); t.expect(menu.Screen == app.MenuMain and menu.Scroll == 0,"Back returns to the main menu and resets scrolling")
 }
 

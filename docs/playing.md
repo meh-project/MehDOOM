@@ -90,12 +90,27 @@ releases held controls.
 | Show FPS | Display the rate of presented frames |
 | Messages / Gamma | Toggle messages and adjust brightness |
 | Sound Volume / Music Volume | Adjust independently; zero mutes |
+| Soundtrack | Classic, Original, Remixed or Custom; changes apply immediately |
 
 HUD, menus and weapon artwork keep their proportions in widescreen. The automap
 always retains its status bar, and `+`/`−` zoom it instead of resizing the view.
 
-Sound effects and looping MIDI music use native macOS playback. An audio-device
-failure is reported while allowing the game to continue.
+Sound effects, looping MIDI scores and streamed Vorbis music use native macOS
+playback. An audio-device failure is reported while allowing the game to continue.
+
+Classic uses IWAD `D_` scores and remains the default, including for old settings.
+Original selects external `O_` tracks, Remixed selects `H_`, and Custom selects
+external `D_`. The game discovers `extras.wad` beside the IWAD when an alternate
+soundtrack is needed. Use `--music-wad FILE` to choose another archive (and
+initially select Original), or `--music-prefix D_`, `O_` or `H_` to override the
+saved choice at launch. A prefix without a path uses discovered `extras.wad`.
+Later menu changes take effect immediately and save normally.
+
+Replacements resolve by exact name first, then aliases whose original IWAD scores
+are byte-identical. Missing, unsupported or corrupt tracks fall back to the IWAD
+score with a diagnostic. Music cheats use the selected soundtrack. Vorbis I
+mono/stereo at 8–192 kHz is supported. Music loops the complete stream; tagged
+loop regions, arbitrary seeking, FLAC playback and WAV music playback are deferred.
 
 ## Automap
 
@@ -175,8 +190,9 @@ remain separate entries with their original indices and offsets.
 
 - Preview patches, flats, palettes, light maps, textures and classic maps.
 - Use Textures for composite walls, Palette to cycle PLAYPAL, and Hex for bytes.
-- Select DOOM sound or MUS/MIDI music and click Play; Stop silences it.
-- Ogg, FLAC and WAV entries are recognised for export; playback is unavailable.
+- Select DOOM sound, MUS/MIDI music or supported Vorbis and click Play; Stop silences it.
+- Vorbis previews show source channels, sample rate and duration, and continue in the background.
+- FLAC and WAV entries remain export-only. Malformed or unsupported Ogg remains available for raw export.
 - Export previews as PNG, WAV or MIDI, or export the exact raw lump bytes.
   Raw audio exports use `.mus`, `.mid`, `.ogg`, `.flac` or `.wav` when recognised;
   other raw lumps use `.lmp`. MUS preview exports are converted to MIDI.

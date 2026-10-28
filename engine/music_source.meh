@@ -1,0 +1,97 @@
+@mod engine
+@inc vorbis
+@inc binary
+@inc os
+
+const SoundtrackClassic:int64 = 0
+const SoundtrackOriginal:int64 = 1
+const SoundtrackRemixed:int64 = 2
+const SoundtrackCustom:int64 = 3
+fn SoundtrackName(choice:int64) string
+{
+	names = ["CLASSIC","ORIGINAL","REMIXED","CUSTOM"]; if choice < 0 or choice >= len(names) { ret names[0] }; ret names[choice]
+}
+fn SoundtrackPrefix(choice:int64) string { if choice == SoundtrackOriginal { ret "O_" }; if choice == SoundtrackRemixed { ret "H_" }; ret "D_" }
+fn SoundtrackChoice(prefix:string) int64 { if prefix == "H_" { ret SoundtrackRemixed }; if prefix == "D_" { ret SoundtrackCustom }; ret SoundtrackOriginal }
+class MusicSource
+{
+	Label:string; Warning:string; Lump:string
+	Score:MusicScore; Data:[]byte; Info:vorbis.Info
+}
+// MusicResolver shares classic-name/alias resolution between gameplay and
+// cheats. Cached sources contain encoded bytes or MIDI, never decoded PCM.
+class MusicResolver
+{
+	IWAD:WAD; External:WAD; ExternalPath:string; Unavailable:string
+	discovered:bool
+	cache:map[string]MusicSource; failures:map[string]string; diagnostics:map[string]bool
+	fn init(wad:WAD)
+	{
+		self.IWAD = wad; self.cache = new(map[string]MusicSource); self.failures = new(map[string]string); self.diagnostics = new(map[string]bool)
+	}
+	// Configure validates explicit paths at launch. Automatic discovery remains
+	// optional so unavailable replacement archives never prevent classic play.
+	fn Configure(path:string, explicit:bool) error
+	{
+		self.External = nil; self.Unavailable = ""; self.discovered = false; self.cache = new(map[string]MusicSource); self.failures = new(map[string]string)
+		if path == "" { path = os.PathJoin(os.Dir(self.IWAD.Path),"extras.wad") }; self.ExternalPath = path
+		if !explicit { ret nil }; self.discovered = true
+		wad,e = OpenWAD(path)
+		if e != nil { ret e }; self.External = wad; ret nil
+	}
+	fn discover()
+	{
+		if self.External != nil or self.discovered { ret }; self.discovered = true; wad,e = OpenWAD(self.ExternalPath)
+		if e != nil { self.Unavailable = e.str() } else { self.External = wad }
+	}
+	fn Key(name:string, choice:int64) string { ret format("{}:{}:{}",choice,self.ExternalPath,name) }
+	fn Diagnostic(message:string) bool { if message == "" or self.diagnostics[message] { ret false }; self.diagnostics[message] = true; ret true }
+	fn Reject(name:string, choice:int64, message:string) { key = self.Key(name,choice); self.failures[key] = message; delete(self.cache,key) }
+	fn Classic(name:string) MusicSource,error
+	{
+		data,e = self.IWAD.Require("D_" + name); if e != nil { ret nil,e }; score,e = DecodeMusic(data,self.IWAD.Path + ": D_" + name); if e != nil { ret nil,e }
+		s = new MusicSource; s.Label = "CLASSIC D_" + name; s.Lump = "D_" + name; s.Score = score; ret s,nil
+	}
+	fn replacementName(name:string, prefix:string) string
+	{
+		exact = prefix + name; if self.External.Find(exact) >= 0 { ret exact }
+		classic,e = self.IWAD.Require("D_" + name); if e != nil { ret "" }
+		for i = 0; i < self.IWAD.Count(); i += 1
+		{
+			entry,e = self.IWAD.Entry(i); if len(entry.Name) < 3 or entry.Name[0:2] != "D_" or entry.Size != len(classic) or self.IWAD.Find(entry.Name) != i { continue }
+			candidate = prefix + entry.Name[2:len(entry.Name)]; if self.External.Find(candidate) < 0 { continue }
+			data,e = self.IWAD.Read(i); if e == nil and binary.Equal(data,classic) { ret candidate }
+		}; ret ""
+	}
+	fn Resolve(name:string, choice:int64) MusicSource,error
+	{
+		if choice < 0 or choice > 3 { ret nil,error("music: invalid soundtrack choice") }; key = self.Key(name,choice); cached = self.cache[key]; if cached != nil { ret cached,nil }
+		if choice == SoundtrackClassic { source,e = self.Classic(name); if e == nil { self.cache[key] = source }; ret source,e }
+		self.discover()
+		warning = self.failures[key]; source:MusicSource
+		if warning == ""
+		{
+			if self.External == nil { warning = "replacement archive unavailable: " + self.ExternalPath; if self.Unavailable != "" { warning += ": " + self.Unavailable } }
+			else
+			{
+				lump = self.replacementName(name,SoundtrackPrefix(choice))
+				if lump == "" { warning = "missing replacement " + SoundtrackPrefix(choice) + name }
+				else
+				{
+					data,e = self.External.Require(lump)
+					if e == nil
+					{
+						source = new MusicSource; source.Lump = lump; source.Data = data; source.Label = SoundtrackName(choice) + " " + lump
+						if vorbis.IsVorbis(data) { decoder,decodeError = new vorbis.Decoder(data); e = decodeError; if e == nil { source.Info = decoder.Info } }
+						else { score,scoreError = DecodeMusic(data,self.ExternalPath + ": " + lump); e = scoreError; source.Score = score }
+					}
+					if e != nil { warning = self.ExternalPath + ": " + lump + ": " + e.str(); source = nil }
+				}
+			}
+		}
+		if source == nil
+		{
+			s,e = self.Classic(name); if e != nil { ret nil,e }; source = s; source.Warning = warning + "; using IWAD D_" + name; source.Label = "CLASSIC FALLBACK D_" + name
+		}; self.cache[key] = source; ret source,nil
+	}
+}

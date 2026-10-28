@@ -36,3 +36,29 @@ fn testLoadGameOptions(t:test.Tester)
 		options,e = engine.ParseOptions(commandLine); t.expect(e != nil,"reject invalid or conflicting startup-load options")
 	}
 }
+
+fn testSoundtrackOptions(t:test.Tester)
+{
+	for prefix = ["D_","O_","H_"]
+	{
+		o,e = engine.ParseOptions(["-i","doom.wad","--music-prefix",prefix]); t.expect(e == nil and o.MusicPrefixSet and o.MusicPrefix == prefix and !o.MusicWADSet,"prefix without path uses discovery")
+	}
+	o,e = engine.ParseOptions(["-i","doom.wad","--music-wad","music with spaces.wad"]); t.expect(e == nil and o.MusicWADSet and !o.MusicPrefixSet and o.MusicWAD == "music with spaces.wad","path alone selects Original at launch")
+	for extra = [["--music-wad"],["--music-wad="],["--music-prefix"],["--music-prefix","X_"],["--music-prefix","o_"]]
+	{
+		arguments = ["-i","doom.wad"]; for value = extra { append(arguments,value) }; o,e = engine.ParseOptions(arguments); t.expect(e != nil,"reject incomplete or invalid soundtrack options")
+	}
+}
+
+fn testSoundtrackLaunchPrecedence(t:test.Tester)
+{
+	for saved = [0,1,2,3]
+	{
+		o,e = engine.ParseOptions(["-i","doom.wad"]); t.expect(e == nil and engine.InitialSoundtrack(o,saved) == saved,"saved soundtrack persists without overrides")
+		o,e = engine.ParseOptions(["-i","doom.wad","--music-wad","alternate.wad"]); t.expect(e == nil and engine.InitialSoundtrack(o,saved) == 1,"explicit archive alone initially selects Original")
+		for prefix = ["O_","H_","D_"]
+		{
+			o,e = engine.ParseOptions(["-i","doom.wad","--music-wad","alternate.wad","--music-prefix",prefix]); t.expect(e == nil and engine.InitialSoundtrack(o,saved) == engine.SoundtrackChoice(prefix),"explicit prefix overrides saved selection and archive default")
+		}
+	}
+}

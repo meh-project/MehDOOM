@@ -94,3 +94,34 @@ minimise/restore and clean shutdown.
 [Verification records](verification.md) retain the detailed historical results,
 reference command catalogue and native profiles. Consult them when investigating
 a specific discrepancy; they are not the default development checklist.
+
+## Native Vorbis checks
+
+Ogg framing and Vorbis decoding are independent local modules. No native codec
+is linked by either executable. Their BSD notices and pinned provenance are in
+[ogg](../ogg/README.md) and [vorbis](../vorbis/README.md).
+
+```sh
+mehc test ogg_test.meh
+mehc test vorbis_test.meh
+tools/check-vorbis-reference.sh
+mehc test music_source_test.meh
+mehc test stream_audio_test.meh
+```
+
+The reference script requires test-only libvorbis 1.3.7 and libogg 1.3.6. Fixtures
+include mono/stereo, odd/even floor 0, floor 1, all residue types, silence,
+continued packets, block transitions and granule trimming. Limits, truncation,
+CRC, invalid codebooks and unsupported layouts are checked separately.
+
+An optional non-audio check decodes every Vorbis entry in an installed archive:
+
+```sh
+MEHDOOM_VORBIS_WAD="/path/to/extras.wad" mehc test vorbis_wad_test.meh
+```
+
+For disjoint parallel runs, set `MEHDOOM_VORBIS_SHARDS=N` (1–16) and run one
+process for each `MEHDOOM_VORBIS_SHARD` from 0 to N−1. Proprietary input stays
+outside Git. Native runtime checks accept `MEHDOOM_NATIVE_SOUNDTRACK=1`, `2` or
+`3` for Original, Remixed or Custom. Run native checks serially when other audio
+applications share the output interface.

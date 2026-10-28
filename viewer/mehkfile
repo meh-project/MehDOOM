@@ -7,5 +7,7 @@ fn targets()
 	b.Source("main.meh")
 	b.Framework("AppKit")
 	p.Document("README.md")
+	p.Document("ogg/COPYING")
+	p.Document("vorbis/COPYING")
 	mehk.AddProject(p)
 }

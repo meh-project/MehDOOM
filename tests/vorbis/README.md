@@ -12,3 +12,6 @@ The oracle reads these through libvorbis independently of the Meh implementation
 `floor0-even.ogg` covers even floor-0 order (two coefficients) with residue 1;
 the other floor-0 fixtures use odd order. The optional final generator argument
 selects floor-0 order.
+`floor1-leading.ogg` groups the first two audio packets on one page with an
+initial granule offset, trimming 16 leading frames as well as the final 13.
+The optional argument following order selects that initial trim.

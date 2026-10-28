@@ -6,10 +6,13 @@
 fn testOptionalVorbisArchive(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_VORBIS_WAD"); if !ok { t.skip("set MEHDOOM_VORBIS_WAD for installed extras.wad"); ret }
-	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; tracks:int64 = 0; frames:int64 = 0
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; tracks:int64 = 0; frames:int64 = 0; ordinal:int64 = 0
+	shards:int64 = 1; shard:int64 = 0
+	value,set = os.Getenv("MEHDOOM_VORBIS_SHARDS"); if set { shards,valid = parseInt(value); if !valid or shards < 1 or shards > 16 { t.fail("shards must be 1–16"); ret } }
+	value,set = os.Getenv("MEHDOOM_VORBIS_SHARD"); if set { shard,valid = parseInt(value); if !valid or shard < 0 or shard >= shards { t.fail("invalid shard index"); ret } }
 	for index = 0; index < wad.Count(); index += 1
 	{
-		data,e = wad.Read(index); if e != nil { t.fail(e.str()); ret }; if !vorbis.IsVorbis(data) { continue }; entry,e = wad.Entry(index)
+		data,e = wad.Read(index); if e != nil { t.fail(e.str()); ret }; if !vorbis.IsVorbis(data) { continue }; selected = ordinal % shards == shard; ordinal += 1; if !selected { continue }; entry,e = wad.Entry(index)
 		decoder,e = new vorbis.Decoder(data); if e != nil { t.fail(entry.Name + ": " + e.str()); continue }; count:int64 = 0
 		for
 		{

@@ -5,6 +5,7 @@
 struct Options
 {
 	IWAD:string
+	MusicWAD:string; MusicPrefix:string; MusicWADSet:bool; MusicPrefixSet:bool
 	Skill:int64
 	Warp:[]int64
 	Check:bool
@@ -18,6 +19,8 @@ fn OptionsParser() args.ArgParser
 {
 	parser = new args.ArgParser("doom", "Play DOOM and DOOM II in Meh")
 	parser.addStr("i","iwad","Path to a DOOM or DOOM II IWAD",""); parser.required("iwad")
+	parser.addStr("","music-wad","Alternate soundtrack WAD (default: extras.wad beside IWAD)","")
+	parser.addStr("","music-prefix","Initial soundtrack prefix: D_, O_ or H_","")
 	parser.addInt("s","skill","Skill level, 1..5",3)
 	parser.addStr("l","loadgame","Start from a local save slot, 1..6","")
 	parser.addStr("w","warp","Start at EPISODE MAP (DOOM) or MAP (DOOM II)","")
@@ -37,6 +40,10 @@ fn ParseOptions(commandLine:[]string) Options, error
 	out.Help = parser.wantHelp(); if out.Help { ret out,nil }
 	out.IWAD = parser.getStr("iwad")
 	if out.IWAD == "" or out.IWAD[0] == 45 { ret out,error("--iwad requires a file path") }
+	out.MusicWADSet = parser.wasSet("music-wad"); out.MusicPrefixSet = parser.wasSet("music-prefix")
+	out.MusicWAD = parser.getStr("music-wad"); out.MusicPrefix = parser.getStr("music-prefix")
+	if out.MusicWADSet and (out.MusicWAD == "" or out.MusicWAD[0] == 45) { ret out,error("--music-wad requires a file path") }
+	if out.MusicPrefixSet and out.MusicPrefix != "D_" and out.MusicPrefix != "O_" and out.MusicPrefix != "H_" { ret out,error("--music-prefix must be D_, O_ or H_") }
 	skill,e = parser.getInt("skill"); if e != nil { ret out,e }
 	if skill < 1 or skill > 5 { ret out,error("--skill must be between 1 and 5") }; out.Skill = skill
 	out.Check = parser.getBool("check"); out.NoMonsters = parser.getBool("nomonsters")
@@ -87,4 +94,11 @@ fn StartMap(options:Options, game:Game) string, error
 	if len(options.Warp) != 2 or options.Warp[0] > game.Episodes or options.Warp[1] > 9
 	{ ret "", error(format("DOOM --warp requires an episode (1–{}) and map (1–9)", game.Episodes)) }
 	ret format("E{}M{}", options.Warp[0], options.Warp[1]), nil
+}
+
+// InitialSoundtrack applies launch overrides after saved settings are loaded.
+fn InitialSoundtrack(options:Options, saved:int64) int64
+{
+	if options.MusicPrefixSet { ret SoundtrackChoice(options.MusicPrefix) }
+	if options.MusicWADSet { ret SoundtrackOriginal }; ret saved
 }

@@ -1429,3 +1429,45 @@ the renderer test uses representative maps. Set `MEHDOOM_RENDER_DUMP` to an
 existing directory to export starting-view PNGs without opening a window.
 
 </details>
+
+## Native Ogg Vorbis support — 28 October 2026
+
+Independent `ogg` and `vorbis` Meh modules build without native codecs, DOOM or
+GUI/audio hardware dependencies. Ten CC0 fixtures cover mono/stereo, 8/44.1/48/
+192 kHz, odd/even floor 0, floor 1, residues 0/1/2, silence, short/long transitions,
+packet continuation and EOS trimming. The temporary libvorbis 1.3.7/libogg 1.3.6
+oracle agrees on channels, rates and exact frame counts. Worst sample error was
+`1.26668e-5`; worst RMS error was `4.19968e-6`, below the required `1e-4`/`1e-5`.
+Framing, CRC, truncation, unsupported layouts, allocation limits, invalid audio
+codewords, sticky errors, reset and failed reopen checks pass.
+
+All 131 Vorbis entries in the installed external `extras.wad` decoded to their
+exact EOS lengths: 1,071,876,927 source frames. Eight disjoint non-audio shards
+completed successfully. Proprietary archive data stays outside Git.
+
+Offline native checks pass for bounded buffering, mono rate conversion, stereo
+preservation, full-stream looping, pause/resume, volume without restart, stale
+worker cancellation, device-engine restart, late-error MIDI fallback and clean
+shutdown. Existing MIDI/effect checks and inspector browser/background Play/Stop
+checks also pass. Resolver, launch precedence, old settings, soundtrack menu
+scrolling, aliases, missing/invalid-track fallback and diagnostic deduplication
+are covered by focused checks.
+
+The initial desktop run exposed a shutdown deadlock: a blocking channel receive
+could resume the UI coroutine on a worker, leaving AppKit cleanup waiting for the
+main thread. A nonblocking completion poll now preserves the caller's OS thread;
+regression checks assert main-thread affinity after Stop, source changes and
+late-error fallback. Large archive loading also now reads directly into its
+bounded destination, retaining the existing short-read fallback.
+
+After those fixes, the native E1M1 run with the Remixed Vorbis soundtrack, effects
+and Metal presentation passed the existing strict timing check: 1,049 ticks over
+30.004 seconds (34.96 Hz), 1,048 presentations and 53 effect starts, with a clean
+window exit. A preceding 15-second run under the parallel decoder load measured
+34.82 Hz and narrowly failed that check; the threshold was retained.
+
+During earlier concurrent audio use, the Scarlett USB output stopped while HDMI
+and internal output remained functional. Restarting the system audio service
+restored playback. The precise device/service interaction was not established;
+this is separate from the sampled AppKit shutdown deadlock. Later native checks
+ran serially and completed without another system-audio failure.

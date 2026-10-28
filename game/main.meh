@@ -27,6 +27,8 @@ fn main()
 	resources, e = new engine.Resources(wad)
 	if e == nil { e = resources.ValidateMap(level) }
 	if e != nil { eprintln("doom: " + e.str()); exit(1) }
+	resolver = new engine.MusicResolver(wad); e = resolver.Configure(options.MusicWAD,options.MusicWADSet)
+	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	if options.Check
 	{
 		println("{} {}: {} vertices, {} lines, {} sectors, {} things", game.Title, mapName, len(level.Vertices), len(level.Lines), len(level.Sectors), len(level.Things))
@@ -43,12 +45,14 @@ fn main()
 		if settingsError != nil { eprintln("doom: " + settingsError.str()) }; preview.Configure(settings)
 		preview.Store = new app.SaveStore(wad,os.PathJoin(os.Dir(settingsPath),"saves"))
 	}
+	preview.Settings.Soundtrack = engine.InitialSoundtrack(options,preview.Settings.Soundtrack)
 	if options.LoadSlot > 0 { e = preview.StartSaved(options.LoadSlot - 1) }
 	else if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("doom: " + e.str()); exit(1) }
 	sound, soundError = new audio.Output(resources,false)
 	if soundError != nil { eprintln("doom: " + soundError.str()) }
+	if sound != nil { sound.Resolver = resolver; sound.Soundtrack = preview.Settings.Soundtrack }
 	canvas, e = app.Canvas()
 	texture:Texture
 	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
@@ -64,8 +68,10 @@ fn main()
 		sounds = preview.TakeAudioEvents()
 		if sound != nil
 		{
+			soundtrackChanged = sound.Soundtrack != preview.Settings.Soundtrack; sound.Soundtrack = preview.Settings.Soundtrack
 			musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())
-			if musicError != nil { eprintln("doom: " + musicError.str()) }
+			if soundtrackChanged { preview.Menu.Status = sound.MusicStatus }
+			if musicError != nil { eprintln("doom: " + musicError.str()); preview.Menu.Status = sound.MusicStatus }
 			if preview.AudioReset { sound.Stop() }; preview.AudioReset = false
 			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
 			if soundError != nil { eprintln("doom: " + soundError.str()) }

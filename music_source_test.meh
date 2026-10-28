@@ -1,0 +1,47 @@
+@testinc engine
+@inc testsupport
+@inc binary
+@inc os
+@inc test
+
+fn tinyScore() []byte
+{
+	data = bytes(17); data[0] = 77; data[1] = 85; data[2] = 83; data[3] = 26; _ = binary.PutU16LE(data,4,1); _ = binary.PutU16LE(data,6,16); data[16] = 96; ret data
+}
+fn testMusicResolver(t:test.Tester)
+{
+	classic = tinyScore(); other = binary.Clone(classic); other[8] = 1
+	wad,e = engine.ParseWAD(testsupport.Archive(["D_FIRST","D_ALIAS","D_OTHER"],[classic,classic,other]),"iwad.wad"); if e != nil { t.fail(e.str()); ret }
+	encoded,e = os.Readfile("tests/vorbis/stereo.ogg"); if e != nil { t.fail(e.str()); ret }
+	external,e = engine.ParseWAD(testsupport.Archive(["O_ALIAS","H_FIRST","D_FIRST","O_OTHER"],[strbytes(encoded),strbytes(encoded),classic,strbytes("OggSbroken")]),"extras.wad"); if e != nil { t.fail(e.str()); ret }
+	r = new engine.MusicResolver(wad); r.External = external; r.ExternalPath = external.Path
+	for choice = [0,1,2,3]
+	{
+		source,e = r.Resolve("FIRST",choice); if e != nil { t.fail(e.str()); continue }
+		if choice == 0 or choice == 3 { t.expect(source.Score != nil and source.Info == nil,"classic/custom can resolve MIDI score") }
+		else { expected = "O_ALIAS"; if choice == 2 { expected = "H_FIRST" }; t.expect(source.Info != nil and source.Lump == expected,"external exact name or byte-identical alias") }
+	}
+	source,e = r.Resolve("OTHER",1); t.expect(e == nil and source.Score != nil and source.Warning != "","unsupported replacement falls back to IWAD")
+	source,e = r.Resolve("OTHER",2); t.expect(e == nil and source.Score != nil and source.Warning != "","missing replacement falls back to IWAD")
+	r.Reject("FIRST",2,"bad audio packet"); source,e = r.Resolve("FIRST",2); t.expect(e == nil and source.Score != nil and source.Warning != "","worker decode error rejects cached source and selects IWAD")
+	t.expect(r.Diagnostic(source.Warning) and !r.Diagnostic(source.Warning),"diagnostics are deduplicated across track changes")
+	t.expect(r.Key("FIRST",0) != r.Key("FIRST",1),"playback identity includes soundtrack selection")
+	r = new engine.MusicResolver(wad); e = r.Configure("/nonexistent/mehdoom-test-music.wad",true); t.expect(e != nil,"explicit invalid music path fails launch")
+	e = r.Configure("/nonexistent/mehdoom-test-music.wad",false); source,e = r.Resolve("FIRST",1); t.expect(e == nil and source.Score != nil,"unavailable automatic archive retains classic playback")
+}
+fn testMusicExactName(t:test.Tester)
+{
+	classic = tinyScore(); wad,e = engine.ParseWAD(testsupport.Archive(["D_FIRST","D_ALIAS"],[classic,classic]),"iwad.wad")
+	ext,e = engine.ParseWAD(testsupport.Archive(["O_ALIAS","O_FIRST"],[classic,strbytes("bad exact track")]),"extras.wad")
+	r = new engine.MusicResolver(wad); r.External = ext; source,e = r.Resolve("FIRST",1)
+	t.expect(e == nil and source.Score != nil and source.Lump == "D_FIRST" and source.Warning != "","corrupt exact name falls back rather than silently choosing another version")
+}
+
+fn testMusicAliasUsesEffectiveEntry(t:test.Tester)
+{
+	classic = tinyScore(); other = binary.Clone(classic); other[8] = 1
+	wad,e = engine.ParseWAD(testsupport.Archive(["D_FIRST","D_ALIAS","D_ALIAS"],[classic,classic,other]),"iwad.wad")
+	external,e = engine.ParseWAD(testsupport.Archive(["O_ALIAS"],[classic]),"extras.wad")
+	r = new engine.MusicResolver(wad); r.External = external; source,e = r.Resolve("FIRST",1)
+	t.expect(e == nil and source.Lump == "D_FIRST" and source.Warning != "","aliases honour the last effective IWAD directory entry")
+}

@@ -33,6 +33,12 @@ fn profileNativeRuntime(resources:engine.Resources, game:engine.Game, name:strin
 	// profile never captures the pointer. Audio runs at low volume.
 	application,e = new Application("MehDOOM native runtime check",960,720,true); if e != nil { ret nil,e }
 	output,e = new audio.Output(resources,false); if e != nil { closeNativeRuntime(application,nil,nil); ret nil,e }
+	selectedSoundtrack,alternate = os.Getenv("MEHDOOM_NATIVE_SOUNDTRACK")
+	if alternate
+	{
+		choice,valid = parseInt(selectedSoundtrack); if !valid or choice < 1 or choice > 3 { closeNativeRuntime(application,output,nil); ret nil,error("MEHDOOM_NATIVE_SOUNDTRACK must be 1–3") }
+		e = output.Resolver.Configure("",false); if e != nil { closeNativeRuntime(application,output,nil); ret nil,e }; output.Soundtrack = choice
+	}
 	canvas,e = application.Canvas(); texture:Texture
 	if e == nil { texture,e = canvas.UploadPixels(320,200,preview.Frame.RGBA) }; if e == nil { e = preview.Draw(canvas,texture) }
 	if e == nil { e = output.Music(preview.MusicTrack(),settings.MusicVolume,true) }; if e == nil { e = application.StartFrames() }

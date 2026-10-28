@@ -1,5 +1,6 @@
 @mod audio
 @inc engine
+@inc vorbis
 @link darwin framework AVFAudio
 @link darwin framework AudioToolbox
 
@@ -28,7 +29,9 @@ class Output
 	buffers:map[string]uint64
 	failedSounds:map[string]bool
 	open:bool
-	musicName:string
+	musicKey:string
+	Resolver:engine.MusicResolver; Soundtrack:int64; MusicStatus:string
+	stream:Stream
 	musicScores:map[string]engine.MusicScore
 	MusicError:bool
 	musicLoaded:bool; invalidMusic:bool
@@ -36,7 +39,7 @@ class Output
 	channels:engine.SoundChannels
 	fn init(resources:engine.Resources, manual:bool) error
 	{
-		self.resources = resources; self.tables = new engine.Tables; self.buffers = new(map[string]uint64)
+		self.resources = resources; self.Resolver = new engine.MusicResolver(resources.wad); self.stream = new Stream; self.tables = new engine.Tables; self.buffers = new(map[string]uint64)
 		self.musicScores = new(map[string]engine.MusicScore)
 		self.failedSounds = new(map[string]bool)
 		self.channels = new engine.SoundChannels
@@ -116,21 +119,36 @@ class Output
 	}
 	fn Music(name:string, volume:int64, active:bool) error
 	{
-		if !self.open or name == "" { ret nil }
-		if self.musicName != name
+		if !self.open or name == "" { ret nil }; key = self.Resolver.Key(name,self.Soundtrack)
+		if self.musicKey != key
 		{
-			self.musicName = name; self.MusicError = false; self.musicLoaded = false; self.invalidMusic = false; self.musicFailureText = ""
+			_ = doomMusicControl(0,false); self.stream.Stop(); self.musicKey = key; self.MusicError = false; self.musicLoaded = false; self.invalidMusic = false; self.musicFailureText = ""
 		}
-		if self.invalidMusic { ret nil }
+		if self.invalidMusic { ret nil }; warning:string
+		streamError = self.stream.Error()
+		if streamError != nil { self.Resolver.Reject(name,self.Soundtrack,streamError.str()); self.stream.Stop(); self.musicLoaded = false }
 		if !self.musicLoaded
 		{
 			score = self.musicScores[name]; e:error
-			if score == nil { score,e = self.resources.Music(name); if e != nil { self.invalidMusic = true; ret self.musicFailure(e) }; self.musicScores[name] = score }
-			e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) }
-			self.musicLoaded = true
+			if self.Soundtrack == engine.SoundtrackClassic
+			{
+				if score == nil { score,e = self.resources.Music(name); if e != nil { self.invalidMusic = true; ret self.musicFailure(e) }; self.musicScores[name] = score }; self.MusicStatus = "CLASSIC D_" + name
+			}
+			else
+			{
+				source,sourceError = self.Resolver.Resolve(name,self.Soundtrack); if sourceError != nil { self.invalidMusic = true; ret self.musicFailure(sourceError) }
+				self.MusicStatus = source.Label; warning = source.Warning; score = source.Score
+				if source.Info != nil
+				{
+					decoder,decodeError = new vorbis.Decoder(source.Data)
+					if decodeError == nil { e = self.stream.Start(decoder,true) } else { e = decodeError }; if e != nil { ret self.musicFailure(e) }
+				}
+			}
+			if score != nil { e = doomMusicLoad(score.MIDI); if e != nil { ret self.musicFailure(e) } }; self.musicLoaded = true
 		}
 		e = doomMusicControl(float64(volume) / 10.0,active); if e != nil { ret self.musicFailure(e) }
-		self.MusicError = false; self.musicFailureText = ""; ret nil
+		self.MusicError = false; self.musicFailureText = ""
+		if self.Resolver.Diagnostic(warning) { self.MusicStatus += " (FALLBACK)"; ret error(warning) }; ret nil
 	}
-	fn Close() { if self.open { doomAudioClose(); self.channels.Clear(); self.open = false } }
+	fn Close() { if self.open { self.stream.Stop(); doomAudioClose(); self.channels.Clear(); self.open = false } }
 }

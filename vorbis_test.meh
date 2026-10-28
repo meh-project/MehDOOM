@@ -13,7 +13,7 @@ fn ieee(v:int64) float64
 fn testVorbisReference(t:test.Tester)
 {
 	dir,ok = os.Getenv("MEHDOOM_VORBIS_REFERENCE"); if !ok { t.skip("set MEHDOOM_VORBIS_REFERENCE to pinned libvorbis PCM"); ret }
-	for name = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2","floor0-even"]
+	for name = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2","floor0-even","floor1-leading"]
 	{
 		encoded,e = os.Readfile("tests/vorbis/" + name + ".ogg"); if e != nil { t.fail(e.str()); ret }
 		decoder,e = new vorbis.Decoder(strbytes(encoded)); if e != nil { t.fail(name + ": " + e.str()); continue }
@@ -54,8 +54,8 @@ fn repairPage(data:[]byte, at:int64)
 }
 fn testVorbisFixtures(t:test.Tester)
 {
-	names = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2","floor0-even"]
-	lengths = [2683,16017,64017,14717,115,115,115,115,115]
+	names = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2","floor0-even","floor1-leading"]
+	lengths = [2683,16017,64017,14717,115,115,115,115,115,99]
 	for i = 0; i < len(names); i += 1
 	{
 		data = fixture(t,names[i]); decoder,e = new vorbis.Decoder(data); if e != nil { t.fail(names[i] + ": " + e.str()); continue }; total:int64 = 0; first = new([]float32)

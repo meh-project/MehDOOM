@@ -31,3 +31,13 @@ fn testSettingsFiles(t:test.Tester)
 	data, e = os.Readfile(path); t.expect(e == nil and data == "broken settings", "failed save preserves the existing destination")
 	_ = os.Remove(path)
 }
+
+fn testSoundtrackSettings(t:test.Tester)
+{
+	for choice = [0,1,2,3]
+	{
+		s = new app.Settings; s.Soundtrack = choice; loaded,e = app.ParseSettings(s.Encode()); t.expect(e == nil and loaded.Soundtrack == choice,"soundtrack preference round-trips")
+	}
+	old,e = app.ParseSettings("mehdoom-settings 1\nmusic_volume 7\n"); t.expect(e == nil and old.Soundtrack == 0 and old.MusicVolume == 7,"old settings load Classic")
+	for value = [-1,4] { s,e = app.ParseSettings("mehdoom-settings 1\nsoundtrack " + value.str() + "\n"); t.expect(e != nil,"reject invalid saved soundtrack") }
+}

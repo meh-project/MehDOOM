@@ -133,11 +133,11 @@ fn testEndGameConfirmation(t:test.Tester)
 	changed,e = preview.Handle(shortcutKey(98))
 	changed,e = preview.Handle(shortcutKey(122)); changed,e = preview.Handle(shortcutKey(53)); changed,e = preview.Handle(shortcutKey(45))
 	t.expect(e == nil and preview.Menu.Screen == app.MenuClosed and preview.session == original and preview.WantsCapture(),"help and cancelling confirmation preserve the running session and return to gameplay")
-	changed,e = preview.Handle(shortcutKey(53)); preview.Menu.Selected = 2; changed,e = preview.Handle(shortcutKey(36)); preview.Menu.Selected = 13; preview.Menu.Scroll = 6
+	changed,e = preview.Handle(shortcutKey(53)); preview.Menu.Selected = 2; changed,e = preview.Handle(shortcutKey(36)); preview.Menu.Selected = 14; preview.Menu.Scroll = 7
 	pointer = new Event; pointer.Kind = MouseDown; pointer.Code = 0; pointer.X = 80.0 / 320.0; pointer.Y = 166.0 / 320.0; changed,e = preview.Handle(pointer)
 	t.expect(e == nil and preview.Menu.Screen == app.MenuConfirm and preview.Menu.ConfirmAction == app.ActionEndGame,"Options End Game opens the shared confirmation through its pointer target")
 	changed,e = preview.Handle(shortcutKey(45))
-	t.expect(e == nil and preview.Menu.Screen == app.MenuSettings and preview.Menu.Selected == 13 and preview.session == original,"cancelling menu End Game restores Options and retains the current game")
+	t.expect(e == nil and preview.Menu.Screen == app.MenuSettings and preview.Menu.Selected == 14 and preview.session == original,"cancelling menu End Game restores Options and retains the current game")
 	changed,e = preview.Handle(shortcutKey(36)); changed,e = preview.Handle(shortcutKey(16)); if e != nil { t.fail(e.str()); ret }
 	t.expect(!preview.Menu.HasGame and preview.Menu.Screen == app.MenuClosed and !preview.WantsCapture() and !preview.paused,"confirming end game returns to the title with the pointer restored")
 	time = preview.session.Time; changed,e = preview.Handle(shortcutFrame()); t.expect(e == nil and preview.session.Time == time,"title does not continue simulating the abandoned game")

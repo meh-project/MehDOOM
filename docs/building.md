@@ -54,7 +54,8 @@ file. Both applications support `--help` and the short IWAD option `-i`.
 | `engine/` | Platform-independent game simulation, resources and software renderer |
 | `app/` | Game menus, controls, settings and presentation |
 | `inspector/` | Graphical WAD browser |
-| `audio/` | Native sound and music playback |
+| `audio/` | Bounded native playback and source-rate conversion |
+| `ogg/`, `vorbis/` | Independent Meh container framing and audio decoding |
 | `window/`, `gui/`, `canvaspng/` | Shared local Gooey framework sources |
 | `testsupport/`, `tests/`, root `*_test.meh` | Shared fixtures and existing checks |
 | `tools/` | Import tools and optional reference checks |

@@ -17,11 +17,12 @@ class Settings
 	Sensitivity:int64
 	SoundVolume:int64
 	MusicVolume:int64
+	Soundtrack:int64
 	ShowMessages:bool; Gamma:int64
 	fn init() { self.FreeLook = true; self.ShowMessages = true; self.ShowStatusBar = true; self.Sensitivity = 5; self.SoundVolume = 8; self.MusicVolume = 5; self.FieldOfView = 90 }
 	fn Encode() string
 	{
-		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\nfield_of_view {}\nstatus_bar {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen),self.FieldOfView,settingBit(self.ShowStatusBar))
+		ret format("mehdoom-settings 1\nfree_look {}\ninvert_mouse {}\nalways_run {}\nshow_fps {}\nfullscreen {}\nsensitivity {}\nsound_volume {}\nmusic_volume {}\nshow_messages {}\ngamma {}\nwidescreen {}\nfield_of_view {}\nstatus_bar {}\nsoundtrack {}\n", settingBit(self.FreeLook), settingBit(self.InvertMouse), settingBit(self.AlwaysRun), settingBit(self.ShowFPS), settingBit(self.Fullscreen), self.Sensitivity,self.SoundVolume,self.MusicVolume,settingBit(self.ShowMessages),self.Gamma,settingBit(self.Widescreen),self.FieldOfView,settingBit(self.ShowStatusBar),self.Soundtrack)
 	}
 	fn Save(path:string) error
 	{
@@ -51,6 +52,7 @@ fn ParseSettings(data:string) Settings, error
 		value, ok = parseInt(parts[1]); if !ok { ret nil, error("invalid setting value: " + line) }
 		if parts[0] == "sound_volume" { if value < 0 or value > 10 { ret nil,error("sound volume must be between 0 and 10") }; out.SoundVolume = value; continue }
 		if parts[0] == "music_volume" { if value < 0 or value > 10 { ret nil,error("music volume must be between 0 and 10") }; out.MusicVolume = value; continue }
+		if parts[0] == "soundtrack" { if value < 0 or value > 3 { ret nil,error("soundtrack must be between 0 and 3") }; out.Soundtrack = value; continue }
 		if parts[0] == "gamma" { if value < 0 or value > 4 { ret nil,error("gamma must be between 0 and 4") }; out.Gamma = value; continue }
 		if parts[0] == "field_of_view" { if value < 90 or value > 160 { ret nil,error("field of view must be between 90 and 160 degrees") }; out.FieldOfView = value; continue }
 		if parts[0] == "sensitivity"

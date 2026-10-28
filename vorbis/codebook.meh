@@ -1,0 +1,108 @@
+@mod vorbis
+
+// Decoder codebook construction follows libvorbis 1.3.7 sharedbook.c.
+// Copyright (c) 1994-2020 Xiph.Org Foundation. BSD-3-Clause; see COPYING.
+class Book
+{
+	Dim:int64; Entries:int64; Values:[]float32
+	left:[]int64; right:[]int64; symbols:[]int64
+	fn Decode(b:Bits) int64
+	{
+		node:int64 = 0
+		for depth = 0; depth <= 32; depth += 1
+		{
+			if node < 0 or node >= len(self.symbols) { b.Failed = true; ret 0 }
+			if self.symbols[node] >= 0 { ret self.symbols[node] }
+			if b.Read(1) == 0 { node = self.left[node] } else { node = self.right[node] }
+			if b.Failed { ret 0 }
+		}
+		b.Failed = true; ret 0
+	}
+}
+fn readBook(b:Bits, budget:Budget) Book,error
+{
+	if b.Read(24) != 5653314 { ret nil,error("vorbis: invalid codebook signature") }
+	book = new Book; book.Dim = b.Read(16); book.Entries = b.Read(24)
+	if book.Dim == 0 or book.Entries == 0 { ret nil,error("vorbis: empty codebook") }
+	// Reserve worst-case tree storage, lengths and values before any allocation.
+	e = budget.Take(book.Entries * 128 + 1024); if e != nil { ret nil,e }
+	lengths = ints(book.Entries,0)
+	if b.Read(1) != 0
+	{
+		length = b.Read(5) + 1; at:int64 = 0
+		for at < book.Entries and !b.Failed
+		{
+			count = b.Read(ilog(book.Entries - at))
+			if length > 32 or count > book.Entries - at { ret nil,error("vorbis: invalid ordered code lengths") }
+			for i = 0; i < count; i += 1 { lengths[at] = length; at += 1 }; length += 1
+		}
+	}
+	else
+	{
+		sparse = b.Read(1) != 0
+		for i = 0; i < book.Entries; i += 1 { if !sparse or b.Read(1) != 0 { lengths[i] = b.Read(5) + 1 } }
+	}
+	if b.Failed { ret nil,error("vorbis: truncated codebook") }
+	marker = ints(33,0); book.left = ints(1,-1); book.right = ints(1,-1); book.symbols = ints(1,-1); used:int64 = 0
+	for i = 0; i < book.Entries; i += 1
+	{
+		length = lengths[i]; if length == 0 { continue }; used += 1; entry = marker[length]
+		if (entry >> length) != 0 { ret nil,error("vorbis: oversubscribed codebook") }
+		word = entry
+		for j = length; j > 0; j -= 1
+		{
+			if (marker[j] & 1) != 0 { if j == 1 { marker[1] += 1 } else { marker[j] = marker[j - 1] << 1 }; break }; marker[j] += 1
+		}
+		for j = length + 1; j <= 32; j += 1 { if (marker[j] >> 1) != entry { break }; entry = marker[j]; marker[j] = marker[j - 1] << 1 }
+		node:int64 = 0
+		for j = length - 1; j >= 0; j -= 1
+		{
+			if book.symbols[node] >= 0 { ret nil,error("vorbis: overlapping codewords") }
+			one = ((word >> j) & 1) != 0; child = book.left[node]; if one { child = book.right[node] }
+			if child < 0
+			{
+				child = len(book.symbols); append(book.symbols,-1); append(book.left,-1); append(book.right,-1)
+				if one { book.right[node] = child } else { book.left[node] = child }
+			}; node = child
+		}
+		if book.symbols[node] >= 0 or book.left[node] >= 0 or book.right[node] >= 0 { ret nil,error("vorbis: overlapping codewords") }; book.symbols[node] = i
+	}
+	if used == 0 { ret nil,error("vorbis: unused codebook") }
+	if !(used == 1 and marker[2] == 2)
+	{
+		for i = 1; i <= 32; i += 1 { if (marker[i] & (4294967295 >> (32 - i))) != 0 { ret nil,error("vorbis: incomplete codebook") } }
+	}
+	lookup = b.Read(4); if lookup > 2 { ret nil,error("vorbis: unsupported codebook lookup") }
+	if lookup > 0
+	{
+		minimum = unpack(b.Read(32)); delta = unpack(b.Read(32)); bits = b.Read(4) + 1; sequence = b.Read(1) != 0
+		quantvals = book.Entries * book.Dim
+		if lookup == 1
+		{
+			// Integer root avoids floating-point rounding changing the bitstream.
+			low:int64 = 1; high = book.Entries
+			for low < high
+			{
+				mid = (low + high + 1) / 2; product:int64 = 1; fits = true
+				for j = 0; j < book.Dim; j += 1 { if product > book.Entries / mid { fits = false; break }; product *= mid }
+				if fits { low = mid } else { high = mid - 1 }
+			}; quantvals = low
+		}
+		e = budget.Take(quantvals * 16 + book.Entries * book.Dim * 8); if e != nil { ret nil,e }
+		if quantvals > (len(b.Data) * 8 - b.At) / bits { ret nil,error("vorbis: truncated quantisation list") }
+		quant = ints(quantvals,0); for i = 0; i < quantvals; i += 1 { quant[i] = b.Read(bits) }
+		book.Values = floats(book.Entries * book.Dim)
+		for i = 0; i < book.Entries; i += 1
+		{
+			last = 0.0; divisor:int64 = 1
+			for j = 0; j < book.Dim; j += 1
+			{
+				index = i * book.Dim + j; if lookup == 1 { index = (i / divisor) % quantvals; if divisor <= book.Entries / quantvals { divisor *= quantvals } else { divisor = book.Entries + 1 } }
+				value = float32(float64(quant[index]) * delta + minimum + last)
+				if !finite(float64(value)) { ret nil,error("vorbis: non-finite codebook value") }
+				book.Values[i * book.Dim + j] = value; if sequence { last = float64(value) }
+			}
+		}
+	}
+	if b.Failed { ret nil,error("vorbis: truncated codebook") }; ret book,nil
+}

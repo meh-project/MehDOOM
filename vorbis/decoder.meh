@@ -1,0 +1,147 @@
+@mod vorbis
+@inc binary
+
+class Info { Channels:int64; Rate:int64; Frames:int64; SmallBlock:int64; LargeBlock:int64 }
+fn header(packet:[]byte, kind:int64) bool { ret len(packet) >= 7 and int(packet[0]) == kind and str(packet[1:7]) == "vorbis" }
+// IsVorbis identifies the codec by its complete identification packet.
+fn IsVorbis(data:[]byte) bool
+{
+	r = new PacketReader(data,DefaultPacketLimit); p,done,e = r.Next(); ret e == nil and !done and header(p,1)
+}
+fn identify(packet:[]byte) Info,error
+{
+	if len(packet) != 30 or !header(packet,1) { ret nil,error("vorbis: expected identification packet") }
+	version,_ = binary.U32LE(packet,7); rate,_ = binary.U32LE(packet,12); channels = int(packet[11]); small = int(packet[28]) & 15; large = int(packet[28]) >> 4
+	if version != 0 { ret nil,error("vorbis: unsupported version") }
+	if channels < 1 or channels > 2 { ret nil,error("vorbis: only mono and stereo streams are supported") }
+	if rate < 8000 or rate > 192000 { ret nil,error("vorbis: sample rate must be 8000–192000 Hz") }
+	if small < 6 or large > 13 or small > large or packet[29] != 1 { ret nil,error("vorbis: invalid block sizes or identification framing") }
+	i = new Info; i.Channels = channels; i.Rate = rate; i.SmallBlock = 1 << small; i.LargeBlock = 1 << large; i.Frames = -1; ret i,nil
+}
+fn comment(packet:[]byte) error
+{
+	if !header(packet,3) { ret error("vorbis: expected comment header") }; at:int64 = 7
+	length,e = binary.U32LE(packet,at); if e != nil or length > len(packet) - at - 4 { ret error("vorbis: truncated vendor comment") }; at += length + 4
+	count,e = binary.U32LE(packet,at); if e != nil { ret e }; at += 4
+	if count > (len(packet) - at) / 4 { ret error("vorbis: invalid comment count") }
+	for i = 0; i < count; i += 1 { length,e = binary.U32LE(packet,at); if e != nil or length > len(packet) - at - 4 { ret error("vorbis: truncated comment") }; at += length + 4 }
+	if at >= len(packet) or (packet[at] & 1) == 0 { ret error("vorbis: missing comment framing bit") }; ret nil
+}
+// Decoder owns setup, overlap and one encoded packet at a time. Input is retained
+// read-only; each Read returns at most one block of interleaved source-rate PCM.
+class Decoder
+{
+	Info:Info
+	data:[]byte; reader:PacketReader; setup:Setup; packetLimit:int64
+	transforms:[]Transform; previous:[][]float32; previousN:int64; emitted:int64; skip:int64; leading:int64; done:bool; failed:error
+	fn init(data:[]byte) error { ret self.Open(data,DefaultPacketLimit,DefaultMemoryLimit) }
+	fn Open(data:[]byte, packetLimit:int64, memoryLimit:int64) error
+	{
+		if packetLimit < 1 or packetLimit > DefaultPacketLimit or memoryLimit < 1 or memoryLimit > DefaultMemoryLimit { ret error("vorbis: invalid decoder limits") }
+		budget = new Budget; budget.Limit = memoryLimit
+		// Reserve packet growth capacity plus all bounded block, floor, mapping,
+		// residue and FFT scratch (including temporary allocation growth).
+		e = budget.Take(packetLimit * 2 + 8388608); if e != nil { ret e }
+		self.data = data; self.packetLimit = packetLimit; self.reader = new PacketReader(data,packetLimit)
+		p,done,e = self.reader.Next(); if e != nil { ret e }; info,e = identify(p); if e != nil { ret e }; self.Info = info
+		if self.reader.segments != 1 or self.reader.continued { ret error("vorbis: identification header must occupy its own page") }
+		p,done,e = self.reader.Next(); if e != nil { ret e }; e = comment(p); if e != nil { ret e }
+		p,done,e = self.reader.Next(); if e != nil { ret e }; setup,e = readSetup(p,info.Channels,budget); if e != nil { ret e }; self.setup = setup
+		self.transforms = [new Transform(info.SmallBlock),new Transform(info.LargeBlock)]
+		// Preflight framing and mode sizes gives duration and initial granule
+		// trimming without buffering the PCM of an entire Ogg page.
+		previous:int64 = 0; nominal:int64 = 0; first = true; lastGranule:int64 = -1; audioPackets:int64 = 0
+		for
+		{
+			p,done,e = self.reader.Next(); if e != nil { ret e }; if done { break }; audioPackets += 1
+			b = new Bits(p); mode,prev,next,e = self.packetMode(b); if e != nil { ret e }; n = info.SmallBlock; if mode.Long { n = info.LargeBlock }
+			if previous != 0 { nominal += (previous + n) / 4 }; previous = n; g = self.reader.Granule
+			if g >= 0
+			{
+				if g < lastGranule { ret error("vorbis: granule positions move backwards") }
+				if first
+				{
+					if nominal > g and !self.reader.EOS { self.leading = nominal - g }; first = false
+				}
+				if g > nominal - self.leading { ret error("vorbis: granule position exceeds decoded frames") }; lastGranule = g
+			}
+			if self.reader.EOS { if g < 0 { ret error("vorbis: EOS requires a granule position") }; info.Frames = g }
+		}
+		if audioPackets == 0 or info.Frames < 0 { ret error("vorbis: missing audio packets or EOS") }; ret self.Reset()
+	}
+	fn packetMode(b:Bits) Mode,bool,bool,error
+	{
+		if b.Read(1) != 0 { ret nil,false,false,error("vorbis: unexpected header in audio data") }; index = b.Read(ilog(len(self.setup.Modes) - 1))
+		if index >= len(self.setup.Modes) { ret nil,false,false,error("vorbis: invalid audio mode") }; mode = self.setup.Modes[index]; previous = true; next = true
+		if mode.Long { previous = b.Read(1) != 0; next = b.Read(1) != 0 }
+		if b.Failed { ret nil,false,false,error("vorbis: truncated audio mode") }; ret mode,previous,next,nil
+	}
+	fn Reset() error
+	{
+		self.reader = new PacketReader(self.data,self.packetLimit)
+		for i = 0; i < 3; i += 1 { p,done,e = self.reader.Next(); if e != nil { ret e } }
+		self.previous = nil; self.previousN = 0; self.emitted = 0; self.skip = self.leading; self.done = false; self.failed = nil; ret nil
+	}
+	// Read returns interleaved float32 PCM, EOS and a sticky decoding error.
+	fn Read() []float32,bool,error
+	{
+		if self.failed != nil { ret nil,false,self.failed }; if self.done { ret nil,true,nil }
+		pcm,done,e = self.readBlock(); if e != nil { self.failed = e }; ret pcm,done,e
+	}
+	fn readBlock() []float32,bool,error
+	{
+		for
+		{
+			packet,done,e = self.reader.Next(); if e != nil { ret nil,false,e }
+			if done
+			{
+				if self.emitted != self.Info.Frames { ret nil,false,error("vorbis: decoded length disagrees with EOS") }; self.done = true; ret nil,true,nil
+			}
+			b = new Bits(packet); mode,prev,next,e = self.packetMode(b); if e != nil { ret nil,false,e }; n = self.Info.SmallBlock; transform:int64 = 0; if mode.Long { n = self.Info.LargeBlock; transform = 1 }
+			mapping = self.setup.Maps[mode.Map]; pcm = new([][]float32); memos = new([]FloorMemo); nonzero = new([]bool)
+			for c = 0; c < self.Info.Channels; c += 1
+			{
+				append(pcm,floats(n / 2)); memo = floorRead(self.setup.Floors[mapping.Floors[mapping.Mux[c]]],b,self.setup.Books); append(memos,memo); append(nonzero,memo != nil)
+			}
+			for i = 0; i < len(mapping.Magnitude); i += 1 { mag = mapping.Magnitude[i]; angle = mapping.Angle[i]; if nonzero[mag] or nonzero[angle] { nonzero[mag] = true; nonzero[angle] = true } }
+			for submap = 0; submap < len(mapping.Floors); submap += 1
+			{
+				channels = new([]int64); for c = 0; c < self.Info.Channels; c += 1 { if mapping.Mux[c] == submap { append(channels,c) } }
+				residueRead(self.setup.Residues[mapping.Residues[submap]],b,self.setup.Books,pcm,channels,nonzero)
+			}
+			if b.Failed { ret nil,false,error("vorbis: truncated or invalid audio codeword") }
+			for i = len(mapping.Magnitude) - 1; i >= 0; i -= 1
+			{
+				mag = pcm[mapping.Magnitude[i]]; angle = pcm[mapping.Angle[i]]
+				for j = 0; j < n / 2; j += 1
+				{
+					m = mag[j]; a = angle[j]
+					if m > 0 { if a > 0 { mag[j] = m; angle[j] = m - a } else { angle[j] = m; mag[j] = m + a } }
+					else { if a > 0 { mag[j] = m; angle[j] = m + a } else { angle[j] = m; mag[j] = m - a } }
+				}
+			}
+			for c = 0; c < self.Info.Channels; c += 1
+			{
+				floorApply(self.setup.Floors[mapping.Floors[mapping.Mux[c]]],memos[c],pcm[c]); pcm[c] = self.transforms[transform].Inverse(pcm[c]); window(pcm[c],self.Info.SmallBlock,prev,next)
+			}
+			out = floats(0)
+			if self.previousN > 0
+			{
+				count = (self.previousN + n) / 4; start = math.Min(self.skip,count); self.skip -= start; take = math.Min(count - start,self.Info.Frames - self.emitted)
+				out = floats(take * self.Info.Channels)
+				for i = 0; i < take; i += 1
+				{
+					position = start + i
+					for c = 0; c < self.Info.Channels; c += 1
+					{
+						oldIndex = self.previousN / 2 + position; newIndex = n / 2 - count + position; value = float32(0)
+						if oldIndex < self.previousN { value += self.previous[c][oldIndex] }; if newIndex >= 0 and newIndex < n { value += pcm[c][newIndex] }
+						if !finite(float64(value)) { ret nil,false,error("vorbis: non-finite PCM output") }; out[i * self.Info.Channels + c] = value
+					}
+				}; self.emitted += take
+			}
+			self.previous = pcm; self.previousN = n
+			if len(out) > 0 { ret out,false,nil }
+		}
+	}
+}

@@ -1,0 +1,83 @@
+@mod vorbis
+@inc binary
+
+const DefaultPacketLimit:int64 = 16777216
+const DefaultMemoryLimit:int64 = 67108864
+
+// PacketReader checks one logical Ogg stream without retaining a packet index.
+class PacketReader
+{
+	Data:[]byte; Limit:int64
+	at:int64; body:int64; segment:int64; segments:int64; page:int64; pageEnd:int64
+	serial:int64; sequence:int64; started:bool; ended:bool; continued:bool
+	Granule:int64; EOS:bool
+	fn init(data:[]byte, limit:int64) { self.Data = data; self.Limit = limit }
+	fn pageRead() error
+	{
+		d = self.Data; at = self.at
+		if self.ended { if at != len(d) { ret error("ogg: chained or trailing stream is unsupported") }; ret nil }
+		if at > len(d) - 27 { ret error("ogg: truncated page header") }
+		if str(d[at:at + 4]) != "OggS" or d[at + 4] != 0 { ret error("ogg: invalid page signature or version") }
+		flags = int(d[at + 5]); count = int(d[at + 26])
+		if (flags & 248) != 0 or at + 27 > len(d) - count { ret error("ogg: invalid page flags or segment table") }
+		serial,_ = binary.U32LE(d,at + 14); sequence,_ = binary.U32LE(d,at + 18)
+		if !self.started
+		{
+			if flags != 2 or sequence != 0 { ret error("ogg: expected beginning of a single logical stream") }
+			self.serial = serial; self.started = true
+		}
+		else if serial != self.serial { ret error("ogg: multiplexed streams are unsupported") }
+		else if (flags & 2) != 0 { ret error("ogg: chained streams are unsupported") }
+		if sequence != self.sequence { ret error("ogg: page sequence discontinuity") }; self.sequence = (sequence + 1) & 4294967295
+		if ((flags & 1) != 0) != self.continued { ret error("ogg: invalid packet continuation") }
+		body = at + 27 + count; end = body
+		for i = 0; i < count; i += 1 { end += int(d[at + 27 + i]) }
+		if end > len(d) { ret error("ogg: truncated page body") }
+		expected,_ = binary.U32LE(d,at + 22); crc:int64 = 0
+		for i = at; i < end; i += 1
+		{
+			value = int(d[i]); if i >= at + 22 and i < at + 26 { value = 0 }; crc ^= value << 24
+			for bit = 0; bit < 8; bit += 1 { if (crc & 2147483648) != 0 { crc = (crc << 1) ^ 79764919 } else { crc <<= 1 }; crc &= 4294967295 }
+		}
+		if crc != expected { ret error("ogg: CRC mismatch") }
+		self.page = at; self.body = body; self.segment = 0; self.segments = count; self.pageEnd = end; self.at = end
+		self.ended = (flags & 4) != 0
+		if count == 0 and self.continued { ret error("ogg: empty continuation page") }
+		ret nil
+	}
+	// Next returns a complete bounded packet; done is true only after checked EOS.
+	fn Next() []byte,bool,error
+	{
+		out = bytes(0); self.Granule = -1; self.EOS = false
+		for
+		{
+			if self.segment == self.segments
+			{
+				if self.ended
+				{
+					if self.continued { ret nil,false,error("ogg: unfinished packet at EOS") }
+					if self.at != len(self.Data) { ret nil,false,error("ogg: chained or trailing stream is unsupported") }
+					ret nil,true,nil
+				}
+				e = self.pageRead(); if e != nil { ret nil,false,e }; if self.segments == 0 { continue }
+			}
+			count = int(self.Data[self.page + 27 + self.segment]); self.segment += 1
+			if count > self.Limit - len(out) { ret nil,false,error("ogg: packet exceeds allocation limit") }
+			for i = 0; i < count; i += 1 { append(out,self.Data[self.body + i]) }; self.body += count; self.continued = count == 255
+			if !self.continued
+			{
+				// The page granule belongs only to its last completed packet.
+				last = true
+				for i = self.segment; i < self.segments; i += 1 { if self.Data[self.page + 27 + i] < 255 { last = false } }
+				if last
+				{
+					lo,_ = binary.U32LE(self.Data,self.page + 6); hi,_ = binary.U32LE(self.Data,self.page + 10)
+					if hi == 4294967295 and lo == 4294967295 { self.Granule = -1 }
+					else { if hi > 2147483647 { ret nil,false,error("ogg: invalid granule position") }; self.Granule = (hi << 32) | lo }
+					self.EOS = self.ended
+				}
+				ret out,false,nil
+			}
+		}
+	}
+}

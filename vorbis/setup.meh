@@ -1,0 +1,118 @@
+@mod vorbis
+
+// Setup header unpacking translated from libvorbis 1.3.7.
+// Copyright (c) 2002-2020 Xiph.org Foundation. BSD-3-Clause; see COPYING.
+class FloorClass { Dim:int64; Subs:int64; Master:int64; Books:[]int64 }
+class Floor
+{
+	Kind:int64; Partitions:[]int64; Classes:[]FloorClass; Mult:int64
+	X:[]int64; Low:[]int64; High:[]int64; Sorted:[]int64
+	Order:int64; Rate:int64; Bark:int64; AmpBits:int64; AmpDB:int64; Books:[]int64
+}
+class Residue { Kind:int64; Begin:int64; End:int64; Size:int64; Classes:int64; Book:int64; Cascade:[]int64; Books:[]int64 }
+class Mapping { Mux:[]int64; Magnitude:[]int64; Angle:[]int64; Floors:[]int64; Residues:[]int64 }
+class Mode { Long:bool; Map:int64 }
+class Setup { Books:[]Book; Floors:[]Floor; Residues:[]Residue; Maps:[]Mapping; Modes:[]Mode }
+fn readFloor(b:Bits, books:[]Book) Floor,error
+{
+	f = new Floor; f.Kind = b.Read(16)
+	if f.Kind == 0
+	{
+		f.Order = b.Read(8); f.Rate = b.Read(16); f.Bark = b.Read(16); f.AmpBits = b.Read(6); f.AmpDB = b.Read(8); count = b.Read(4) + 1
+		if f.Order == 0 or f.Rate == 0 or f.Bark == 0 or f.AmpBits > 32 { ret nil,error("vorbis: invalid floor 0 parameters") }
+		f.Books = ints(count,0)
+		for i = 0; i < count; i += 1 { book = b.Read(8); if book >= len(books) or len(books[book].Values) == 0 { ret nil,error("vorbis: invalid floor 0 book") }; f.Books[i] = book }
+	}
+	else if f.Kind == 1
+	{
+		count = b.Read(5); f.Partitions = ints(count,0); maximum:int64 = -1
+		for i = 0; i < count; i += 1 { f.Partitions[i] = b.Read(4); maximum = math.Max(maximum,f.Partitions[i]) }
+		f.Classes = new([]FloorClass)
+		for i = 0; i <= maximum; i += 1
+		{
+			c = new FloorClass; c.Dim = b.Read(3) + 1; c.Subs = b.Read(2)
+			if c.Subs > 0 { c.Master = b.Read(8); if c.Master >= len(books) { ret nil,error("vorbis: invalid floor master book") } }
+			c.Books = ints(1 << c.Subs,-1)
+			for j = 0; j < len(c.Books); j += 1 { c.Books[j] = b.Read(8) - 1; if c.Books[j] >= len(books) { ret nil,error("vorbis: invalid floor subclass book") } }; append(f.Classes,c)
+		}
+		f.Mult = b.Read(2) + 1; range = b.Read(4); f.X = [0,1 << range]
+		for part = f.Partitions { for i = 0; i < f.Classes[part].Dim; i += 1 { append(f.X,b.Read(range)) } }
+		if len(f.X) > 65 { ret nil,error("vorbis: too many floor posts") }
+		f.Low = ints(len(f.X),0); f.High = ints(len(f.X),1); f.Sorted = ints(len(f.X),0)
+		for i = 0; i < len(f.X); i += 1
+		{
+			f.Sorted[i] = i
+			for j = 0; j < i; j += 1
+			{
+				if f.X[j] == f.X[i] { ret nil,error("vorbis: duplicate floor post") }
+				if f.X[j] < f.X[i] and f.X[j] > f.X[f.Low[i]] { f.Low[i] = j }
+				if f.X[j] > f.X[i] and f.X[j] < f.X[f.High[i]] { f.High[i] = j }
+			}
+		}
+		for i = 1; i < len(f.Sorted); i += 1 { j = i; for j > 0 and f.X[f.Sorted[j]] < f.X[f.Sorted[j - 1]] { value = f.Sorted[j]; f.Sorted[j] = f.Sorted[j - 1]; f.Sorted[j - 1] = value; j -= 1 } }
+	}
+	else { ret nil,error("vorbis: unsupported floor type") }
+	if b.Failed { ret nil,error("vorbis: truncated floor configuration") }; ret f,nil
+}
+fn readResidue(b:Bits, books:[]Book) Residue,error
+{
+	r = new Residue; r.Kind = b.Read(16); r.Begin = b.Read(24); r.End = b.Read(24); r.Size = b.Read(24) + 1; r.Classes = b.Read(6) + 1; r.Book = b.Read(8)
+	if r.Kind > 2 or r.End < r.Begin or r.Book >= len(books) { ret nil,error("vorbis: invalid residue configuration") }
+	r.Cascade = ints(r.Classes,0); r.Books = ints(r.Classes * 8,-1)
+	for i = 0; i < r.Classes; i += 1 { cascade = b.Read(3); if b.Read(1) != 0 { cascade |= b.Read(5) << 3 }; r.Cascade[i] = cascade }
+	for i = 0; i < r.Classes; i += 1
+	{
+		for j = 0; j < 8; j += 1
+		{
+			if (r.Cascade[i] & (1 << j)) == 0 { continue }; book = b.Read(8)
+			if book >= len(books) or len(books[book].Values) == 0 { ret nil,error("vorbis: invalid residue stage book") }; r.Books[i * 8 + j] = book
+		}
+	}
+	if b.Failed { ret nil,error("vorbis: truncated residue configuration") }; ret r,nil
+}
+fn readMapping(b:Bits, setup:Setup, channels:int64) Mapping,error
+{
+	if b.Read(16) != 0 { ret nil,error("vorbis: unsupported mapping type") }; m = new Mapping; submaps:int64 = 1
+	if b.Read(1) != 0 { submaps = b.Read(4) + 1 }
+	m.Magnitude = new([]int64); m.Angle = new([]int64)
+	if b.Read(1) != 0
+	{
+		count = b.Read(8) + 1
+		for i = 0; i < count; i += 1
+		{
+			mag = b.Read(ilog(channels - 1)); angle = b.Read(ilog(channels - 1))
+			if mag >= channels or angle >= channels or mag == angle { ret nil,error("vorbis: invalid channel coupling") }; append(m.Magnitude,mag); append(m.Angle,angle)
+		}
+	}
+	if b.Read(2) != 0 { ret nil,error("vorbis: non-zero reserved mapping bits") }
+	m.Mux = ints(channels,0)
+	if submaps > 1 { for i = 0; i < channels; i += 1 { m.Mux[i] = b.Read(4); if m.Mux[i] >= submaps { ret nil,error("vorbis: invalid channel multiplex") } } }
+	m.Floors = ints(submaps,0); m.Residues = ints(submaps,0)
+	for i = 0; i < submaps; i += 1
+	{
+		_ = b.Read(8); m.Floors[i] = b.Read(8); m.Residues[i] = b.Read(8)
+		if m.Floors[i] >= len(setup.Floors) or m.Residues[i] >= len(setup.Residues) { ret nil,error("vorbis: invalid submap") }
+	}
+	if b.Failed { ret nil,error("vorbis: truncated mapping configuration") }; ret m,nil
+}
+fn readSetup(packet:[]byte, channels:int64, budget:Budget) Setup,error
+{
+	if !header(packet,5) { ret nil,error("vorbis: expected setup header") }; b = new Bits(packet); b.At = 56; s = new Setup
+	s.Books = new([]Book); count = b.Read(8) + 1
+	for i = 0; i < count; i += 1 { book,e = readBook(b,budget); if e != nil { ret nil,e }; append(s.Books,book) }
+	count = b.Read(6) + 1; for i = 0; i < count; i += 1 { if b.Read(16) != 0 { ret nil,error("vorbis: unsupported time transform") } }
+	s.Floors = new([]Floor); count = b.Read(6) + 1
+	for i = 0; i < count; i += 1 { f,e = readFloor(b,s.Books); if e != nil { ret nil,e }; append(s.Floors,f) }
+	s.Residues = new([]Residue); count = b.Read(6) + 1
+	for i = 0; i < count; i += 1 { r,e = readResidue(b,s.Books); if e != nil { ret nil,e }; append(s.Residues,r) }
+	s.Maps = new([]Mapping); count = b.Read(6) + 1
+	for i = 0; i < count; i += 1 { m,e = readMapping(b,s,channels); if e != nil { ret nil,e }; append(s.Maps,m) }
+	s.Modes = new([]Mode); count = b.Read(6) + 1
+	for i = 0; i < count; i += 1
+	{
+		m = new Mode; m.Long = b.Read(1) != 0
+		if b.Read(16) != 0 or b.Read(16) != 0 { ret nil,error("vorbis: unsupported window or transform") }
+		m.Map = b.Read(8); if m.Map >= len(s.Maps) { ret nil,error("vorbis: invalid mode mapping") }; append(s.Modes,m)
+	}
+	if b.Read(1) != 1 or b.Failed { ret nil,error("vorbis: invalid setup framing bit") }; ret s,nil
+}

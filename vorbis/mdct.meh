@@ -1,0 +1,50 @@
+@mod vorbis
+@inc math
+
+// Inverse MDCT using a radix-2 complex FFT and pre/post rotations.
+// The unnormalised inverse agrees with libvorbis mdct_backward.
+class Transform
+{
+	N:int64; PreR:[]float64; PreI:[]float64; PostR:[]float64; PostI:[]float64; Reverse:[]int64
+	fn init(n:int64)
+	{
+		self.N = n; self.PreR = doubles(n / 2); self.PreI = doubles(n / 2); self.PostR = doubles(n); self.PostI = doubles(n); self.Reverse = ints(n,0)
+		for k = 0; k < n / 2; k += 1 { angle = 3.141592653589793 * float64(k) / float64(n); self.PreR[k] = math.Cos(angle); self.PreI[k] = math.Sin(angle) }
+		for t = 0; t < n; t += 1
+		{
+			angle = 3.141592653589793 * (float64(t + n / 4) + 0.5) / float64(n); self.PostR[t] = math.Cos(angle); self.PostI[t] = math.Sin(angle)
+			x = t; reverse:int64 = 0; for j = 1; j < n; j <<= 1 { reverse = (reverse << 1) | (x & 1); x >>= 1 }; self.Reverse[t] = reverse
+		}
+	}
+	fn Inverse(spectrum:[]float32) []float32
+	{
+		n = self.N; real = doubles(n); imaginary = doubles(n)
+		for i = 0; i < n / 2; i += 1 { j = self.Reverse[i]; real[j] = float64(spectrum[i]) * self.PreR[i]; imaginary[j] = float64(spectrum[i]) * self.PreI[i] }
+		for size = 2; size <= n; size <<= 1
+		{
+			angle = 6.283185307179586 / float64(size); stepR = math.Cos(angle); stepI = math.Sin(angle)
+			for at = 0; at < n; at += size
+			{
+				wr = 1.0; wi = 0.0
+				for j = 0; j < size / 2; j += 1
+				{
+					a = at + j; z = a + size / 2; tr = wr * real[z] - wi * imaginary[z]; ti = wr * imaginary[z] + wi * real[z]
+					real[z] = real[a] - tr; imaginary[z] = imaginary[a] - ti; real[a] += tr; imaginary[a] += ti
+					next = wr * stepR - wi * stepI; wi = wr * stepI + wi * stepR; wr = next
+				}
+			}
+		}
+		out = floats(n)
+		for t = 0; t < n; t += 1 { j = (t + n / 4) % n; out[t] = float32(real[j] * self.PostR[t] - imaginary[j] * self.PostI[t]) }; ret out
+	}
+}
+fn window(out:[]float32, small:int64, previous:bool, next:bool)
+{
+	n = len(out); leftStart:int64 = 0; leftSize = n / 2; rightStart = n / 2; rightSize = n / 2
+	if !previous { leftStart = n / 4 - small / 4; leftSize = small / 2 }
+	if !next { rightStart = n * 3 / 4 - small / 4; rightSize = small / 2 }
+	for i = 0; i < leftStart; i += 1 { out[i] = 0 }
+	for i = 0; i < leftSize; i += 1 { x = math.Sin((float64(i) + 0.5) / float64(leftSize) * 1.5707963267948966); out[leftStart + i] *= float32(math.Sin(1.5707963267948966 * x * x)) }
+	for i = 0; i < rightSize; i += 1 { x = math.Sin((float64(rightSize - i) - 0.5) / float64(rightSize) * 1.5707963267948966); out[rightStart + i] *= float32(math.Sin(1.5707963267948966 * x * x)) }
+	for i = rightStart + rightSize; i < n; i += 1 { out[i] = 0 }
+}

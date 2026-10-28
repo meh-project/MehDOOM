@@ -1,0 +1,94 @@
+@testinc vorbis
+@inc os
+@inc binary
+@inc math
+@inc test
+
+fn ieee(v:int64) float64
+{
+	exponent = (v >> 23) & 255; mantissa = v & 8388607
+	if exponent != 0 { mantissa |= 8388608 } else { exponent = 1 }
+	value = float64(mantissa) * math.Exp(float64(exponent - 150) * math.Log(2.0)); if (v & 2147483648) != 0 { value = -value }; ret value
+}
+fn testVorbisReference(t:test.Tester)
+{
+	dir,ok = os.Getenv("MEHDOOM_VORBIS_REFERENCE"); if !ok { t.skip("set MEHDOOM_VORBIS_REFERENCE to pinned libvorbis PCM"); ret }
+	for name = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2"]
+	{
+		encoded,e = os.Readfile("tests/vorbis/" + name + ".ogg"); if e != nil { t.fail(e.str()); ret }
+		decoder,e = new vorbis.Decoder(strbytes(encoded)); if e != nil { t.fail(name + ": " + e.str()); continue }
+		reference,e = os.Readfile(dir + "/" + name + ".ogg.pcm"); if e != nil { t.fail(e.str()); continue }; raw = strbytes(reference)
+		channels,_ = binary.U32LE(raw,0); rate,_ = binary.U32LE(raw,4)
+		t.expect(channels == decoder.Info.Channels and rate == decoder.Info.Rate,"source format " + name)
+		at:int64 = 8; maximum = 0.0; square = 0.0; failed = false
+		for
+		{
+			pcm,done,e = decoder.Read(); if e != nil { t.fail(name + ": " + e.str()); failed = true; break }; if done { break }
+			for sample = pcm
+			{
+				if at > len(raw) - 4 { t.fail("too many frames " + name); failed = true; break }
+				bits,_ = binary.U32LE(raw,at); difference = math.Abs(float64(sample) - ieee(bits)); maximum = math.Max(maximum,difference); square += difference * difference; at += 4
+			}; if failed { break }
+		}
+		if failed { continue }
+		rms = math.Sqrt(square / float64((at - 8) / 4)); println("{}: {} frames, max {}, RMS {}",name,(at - 8) / 4 / channels,maximum,rms)
+		t.expect(at == len(raw) and decoder.Info.Frames == (at - 8) / 4 / channels,"exact frame count " + name)
+		t.expect(maximum <= 0.0001 and rms <= 0.00001,"PCM tolerance " + name)
+		e = decoder.Reset(); pcm,done,e = decoder.Read(); t.expect(e == nil and !done and len(pcm) > 0,"reset to start " + name)
+	}
+}
+
+fn fixture(t:test.Tester, name:string) []byte
+{
+	data,e = os.Readfile("tests/vorbis/" + name + ".ogg"); if e != nil { t.fail(e.str()) }; ret strbytes(data)
+}
+fn repairPage(data:[]byte, at:int64)
+{
+	count = int(data[at + 26]); end = at + 27 + count; for i = 0; i < count; i += 1 { end += int(data[at + 27 + i]) }
+	_ = binary.PutU32LE(data,at + 22,0); crc:int64 = 0
+	for i = at; i < end; i += 1
+	{
+		crc ^= int(data[i]) << 24
+		for bit = 0; bit < 8; bit += 1 { if (crc & 2147483648) != 0 { crc = (crc << 1) ^ 79764919 } else { crc <<= 1 }; crc &= 4294967295 }
+	}; _ = binary.PutU32LE(data,at + 22,crc)
+}
+fn testVorbisFixtures(t:test.Tester)
+{
+	names = ["mono","stereo","silence","continued","floor0-residue0","floor1-residue0","floor1-residue1","floor0-residue2"]
+	lengths = [2683,16017,64017,14717,115,115,115,115]
+	for i = 0; i < len(names); i += 1
+	{
+		data = fixture(t,names[i]); decoder,e = new vorbis.Decoder(data); if e != nil { t.fail(names[i] + ": " + e.str()); continue }; total:int64 = 0; first = new([]float32)
+		for
+		{
+			pcm,done,e = decoder.Read(); if e != nil { t.fail(e.str()); break }; if done { break }
+			if total == 0 { first = pcm }; total += len(pcm) / decoder.Info.Channels
+			t.expect(len(pcm) <= decoder.Info.LargeBlock * decoder.Info.Channels / 2,"bounded decoded frame")
+		}
+		t.expect(total == lengths[i] and decoder.Info.Frames == total,names[i] + " exact granule-trimmed length")
+		e = decoder.Reset(); pcm,done,e = decoder.Read(); same = len(pcm) == len(first); for j = 0; j < len(pcm) and same; j += 1 { same = pcm[j] == first[j] }; t.expect(e == nil and !done and same,"reset reproduces first block")
+	}
+}
+fn testVorbisMalformed(t:test.Tester)
+{
+	original = fixture(t,"mono")
+	for size = [0,3,26,27,58,len(original) - 1]
+	{
+		d,e = new vorbis.Decoder(original[0:size]); t.expect(e != nil,"reject truncation at " + size.str())
+	}
+	bad = binary.Clone(original); bad[len(bad) - 1] ^= 1; d,e = new vorbis.Decoder(bad); t.expect(e != nil,"reject CRC mismatch")
+	bad = binary.Clone(original); bad[39] = 3; repairPage(bad,0); d,e = new vorbis.Decoder(bad); t.expect(e != nil,"reject multichannel")
+	bad = binary.Clone(original); bad[28] = 2; repairPage(bad,0); d,e = new vorbis.Decoder(bad); t.expect(e != nil,"reject unsupported identification version")
+	bad = binary.Concat(original,original); d,e = new vorbis.Decoder(bad); t.expect(e != nil,"reject chained streams")
+	// The first page contains only the 30-byte identification packet.
+	second = 58; bad = binary.Clone(original); bad[second + 14] ^= 1; repairPage(bad,second); d,e = new vorbis.Decoder(bad); t.expect(e != nil,"reject multiplexed stream")
+	bad = binary.Clone(original); bad[second + 5] |= 1; repairPage(bad,second); d,e = new vorbis.Decoder(bad); t.expect(e != nil,"reject spurious packet continuation")
+	d,e = new vorbis.Decoder(original); e = d.Open(original,16,vorbis.DefaultMemoryLimit); t.expect(e != nil,"reject packet allocation limit")
+	d,e = new vorbis.Decoder(original); e = d.Open(original,vorbis.DefaultPacketLimit,1024); t.expect(e != nil,"reject cumulative working-memory limit")
+	b = new vorbis.Bits(bytes(32)); budget = new vorbis.Budget; budget.Limit = vorbis.DefaultMemoryLimit
+	book,e = vorbis.readBook(b,budget); t.expect(e != nil,"reject invalid codebook signature")
+	// Codebook declares 0xffffff entries: reject before allocating lengths.
+	packet = bytes(9); packet[0] = 66; packet[1] = 67; packet[2] = 86; packet[3] = 1; packet[5] = 255; packet[6] = 255; packet[7] = 255
+	b = new vorbis.Bits(packet); book,e = vorbis.readBook(b,budget); t.expect(e != nil,"reject oversized codebook before allocation")
+	t.expect(!vorbis.IsVorbis(strbytes("OggS")) and vorbis.IsVorbis(original),"Ogg magic alone does not identify Vorbis")
+}

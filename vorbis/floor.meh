@@ -1,0 +1,70 @@
+@mod vorbis
+@inc math
+
+// Floor synthesis translated from libvorbis 1.3.7 floor0.c, floor1.c, lsp.c.
+// Copyright (c) 2002-2020 Xiph.org Foundation. BSD-3-Clause; see COPYING.
+class FloorMemo { Y:[]int64; LSP:[]float32; Amp:float32 }
+fn floorRead(f:Floor, b:Bits, books:[]Book) FloorMemo
+{
+	if f.Kind == 0
+	{
+		raw = b.Read(f.AmpBits); if raw == 0 { ret nil }; m = new FloorMemo
+		m.Amp = float32(float64(raw) / float64((int64(1) << f.AmpBits) - 1) * float64(f.AmpDB)); index = b.Read(ilog(len(f.Books)))
+		if index >= len(f.Books) { b.Failed = true; ret nil }; book = books[f.Books[index]]; m.LSP = floats(f.Order); at:int64 = 0; last = float32(0)
+		for at < f.Order and !b.Failed
+		{
+			entry = book.Decode(b)
+			for j = 0; j < book.Dim and at < f.Order; j += 1 { m.LSP[at] = book.Values[entry * book.Dim + j] + last; at += 1 }; last = m.LSP[at - 1]
+		}; ret m
+	}
+	if b.Read(1) == 0 { ret nil }; m = new FloorMemo; ranges = [256,128,86,64]; range = ranges[f.Mult - 1]; m.Y = ints(len(f.X),0)
+	m.Y[0] = b.Read(ilog(range - 1)); m.Y[1] = b.Read(ilog(range - 1)); at:int64 = 2
+	for partition = f.Partitions
+	{
+		c = f.Classes[partition]; value:int64 = 0; if c.Subs > 0 { value = books[c.Master].Decode(b) }
+		for j = 0; j < c.Dim; j += 1 { book = c.Books[value & ((1 << c.Subs) - 1)]; value >>= c.Subs; if book >= 0 { m.Y[at] = books[book].Decode(b) }; at += 1 }
+	}
+	for i = 2; i < len(f.X); i += 1
+	{
+		lo = f.Low[i]; hi = f.High[i]; y0 = m.Y[lo] & 32767; y1 = m.Y[hi] & 32767
+		delta = y1 - y0; offset = math.Abs(delta) * (f.X[i] - f.X[lo]) / (f.X[hi] - f.X[lo]); predicted = y0 + offset; if delta < 0 { predicted = y0 - offset }
+		highroom = range - predicted; lowroom = predicted; room = math.Min(highroom,lowroom) * 2; value = m.Y[i]
+		if value == 0 { m.Y[i] = predicted | 32768 }
+		else
+		{
+			if value >= room { if highroom > lowroom { value -= lowroom } else { value = -1 - (value - highroom) } }
+			else if (value & 1) != 0 { value = -((value + 1) / 2) } else { value /= 2 }
+			m.Y[i] = (value + predicted) & 32767; m.Y[lo] &= 32767; m.Y[hi] &= 32767
+		}
+	}; ret m
+}
+fn bark(f:float64) float64 { ret 13.1 * math.Atan(0.00074 * f) + 2.24 * math.Atan(f * f * 0.0000000185) + 0.0001 * f }
+fn floorApply(f:Floor, m:FloorMemo, out:[]float32)
+{
+	if m == nil { for i = 0; i < len(out); i += 1 { out[i] = 0 }; ret }
+	if f.Kind == 0
+	{
+		for i = 0; i < len(m.LSP); i += 1 { m.LSP[i] = float32(2.0 * math.Cos(float64(m.LSP[i]))) }
+		scale = float32(float64(f.Bark) / bark(float64(f.Rate) / 2.0)); lastBin:int64 = -1; gain = float32(0)
+		for i = 0; i < len(out); i += 1
+		{
+			bin = math.Min(f.Bark - 1,int64(math.Floor(bark(float64(f.Rate) / 2.0 / float64(len(out)) * float64(i)) * float64(scale))))
+			if bin != lastBin
+			{
+				w = float32(2.0 * math.Cos(3.141592653589793 / float64(f.Bark) * float64(bin))); p = float32(0.5); q = float32(0.5); j:int64 = 1
+				for j < f.Order { q *= w - m.LSP[j - 1]; p *= w - m.LSP[j]; j += 2 }
+				if j == f.Order { q *= w - m.LSP[j - 1]; p *= p * (4 - w * w); q *= q } else { p *= p * (2 - w); q *= q * (2 + w) }
+				gain = float32(math.Exp((float64(m.Amp) / math.Sqrt(float64(p + q)) - float64(f.AmpDB)) * 0.11512925)); lastBin = bin
+			}; out[i] *= gain
+		}; ret
+	}
+	lookup = floorDB(); lx:int64 = 0; ly = math.Clamp(m.Y[0] * f.Mult,0,255)
+	for j = 1; j < len(f.Sorted); j += 1
+	{
+		index = f.Sorted[j]; if (m.Y[index] & 32768) != 0 { continue }; hx = f.X[index]; hy = math.Clamp(m.Y[index] * f.Mult,0,255)
+		dy = hy - ly; dx = hx - lx; base = dy / dx; step = base + 1; if dy < 0 { step = base - 1 }; remainder = math.Abs(dy) - math.Abs(base * dx); err:int64 = 0; y = ly
+		for x = lx; x < math.Min(hx,len(out)); x += 1 { out[x] *= float32(lookup[y]); err += remainder; if err >= dx { err -= dx; y += step } else { y += base } }
+		lx = hx; ly = hy
+	}
+	for i = lx; i < len(out); i += 1 { out[i] *= float32(lookup[ly]) }
+}

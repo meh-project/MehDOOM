@@ -16,6 +16,33 @@ Chocolate Doom source copy. That copy has no independent Git metadata, so its
 revision is verified by content rather than a parent repository's Git HEAD.
 The temporary download was removed after comparison. No IWAD files are tracked.
 
+## WAD gallery (30 October 2026)
+
+No-argument launch now opens a separate 1100 × 760 launcher window. Choosing a
+card closes it and opens the regular game window, using that IWAD’s fullscreen
+preference. In-game menus retain their existing entries.
+
+Catalogue acceptance against the local Ultimate DOOM rerelease directory finds
+exactly DOOM and DOOM II, retains both 560 × 200 title images, and excludes
+expansion and resource WADs. A 625 MB sparse resource fixture requires exactly
+28 bytes for its header/directory inspection. Catalogue, option and launcher
+preference checks pass, including malformed directories, unavailable folders,
+missing artwork and escaped/Unicode paths.
+
+Native gallery checks pass 33 assertions: actual folder-picker cancellation,
+responsive navigation and resizing, three separate launcher/game lifecycles,
+a fullscreen game launch, streamed soundtrack discovery/shutdown, main-thread
+execution, mouse release, selection failure recovery, and IWAD-specific settings
+and save paths. Missing title artwork still permits New Game episode selection.
+Root builds of both tools and the independent game build pass. Focused existing
+options, settings, menu, WAD, soundtrack resolver and atomic-save checks pass;
+explicit headless checks retain their validation and exit codes.
+
+The existing native `testTitlePresentation` passes 12 of 13 assertions with the
+rerelease DOOM WAD. Its initial-pistol pixel assertion fails identically on an
+isolated copy of the pre-gallery application code. This is a pre-existing
+verification issue, tracked in `TODO.md`; it does not establish a gallery defect.
+
 ## Current desktop checks
 
 ### Audio recovery and playback

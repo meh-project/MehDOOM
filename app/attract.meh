@@ -10,11 +10,11 @@ class AttractShow
 	Stage:int64; Revision:int64; Page:string; Music:string; Paused:bool
 	ResetAudio:bool
 	ShowStatusBar:bool
-	resources:engine.Resources; game:engine.Game
+	resources:engine.Resources; game:engine.Game; allowMissingTitle:bool
 	remaining:int64; advancePending:bool
-	fn init(resources:engine.Resources, game:engine.Game) error
+	fn init(resources:engine.Resources, game:engine.Game, allowMissingTitle:bool) error
 	{
-		self.resources = resources; self.game = game; self.Stage = -1; self.ShowStatusBar = true
+		self.allowMissingTitle = allowMissingTitle; self.resources = resources; self.game = game; self.Stage = -1; self.ShowStatusBar = true
 		ret self.advance(0)
 	}
 	fn advance(tic:int64) error
@@ -29,7 +29,10 @@ class AttractShow
 		}
 		else
 		{
-			patch,e = self.resources.Patch(entry.Page); if e != nil { ret e }; frame = new engine.Framebuffer; frame.FitPatch(patch); self.Frame = frame; self.Demo = nil
+			frame:engine.Framebuffer; e:error
+			if entry.Page == "TITLEPIC" { frame,e = titlePage(self.resources,self.allowMissingTitle) }
+			else { patch,patchError = self.resources.Patch(entry.Page); e = patchError; if e == nil { frame = new engine.Framebuffer; frame.FitPatch(patch) } }
+			if e != nil { ret e }; self.Frame = frame; self.Demo = nil
 			if entry.Music != "" { self.Music = entry.Music }
 		}
 		self.Stage = stage; self.Page = entry.Page; self.remaining = entry.Ticks; self.Paused = false; self.advancePending = false; self.Revision += 1; ret nil
@@ -68,7 +71,7 @@ extend class Preview
 {
 	fn StartTitle() error
 	{
-		show,e = new AttractShow(self.resources,self.game); if e != nil { ret e }; self.attract = show
+		show,e = new AttractShow(self.resources,self.game,self.LauncherTitle); if e != nil { ret e }; self.attract = show
 		self.Menu.HasGame = false; self.Menu.Screen = MenuClosed; self.paused = false; self.intermission = nil; self.finale = nil; self.pendingLevel = ""; self.releaseInput(); self.resetHUDMessages()
 		changed,e = self.redraw(); ret e
 	}
@@ -91,4 +94,13 @@ extend class Preview
 			self.session.AdvanceGameTics(1)
 		}; ret changed,nil
 	}
+}
+
+// The constructor needs a background before launch policy is applied by StartTitle.
+fn titlePage(resources:engine.Resources,allowMissing:bool) engine.Framebuffer,error
+{
+	patch,e = resources.Patch("TITLEPIC"); frame = new engine.Framebuffer
+	if e == nil { frame.FitPatch(patch); ret frame,nil }
+	if !allowMissing { ret nil,e }
+	frame.Clear(0); e = DrawText(frame,resources,"TITLEPIC UNAVAILABLE",72,92); ret frame,e
 }

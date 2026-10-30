@@ -1,0 +1,70 @@
+@dot window
+@testinc app
+@inc engine
+@inc audio
+@inc os
+@inc test
+@link darwin framework AppKit
+@impl objc GalleryNativeThread "tests/gallery.m"
+@impl objc doomAudioOpen "audio/audio.m"
+@impl objc doomPickFolder "app/launcher_picker.m"
+extern fn GalleryNativeThread() bool
+extern fn GalleryResize(handle:uint64,width:float64,height:float64)
+extern fn GalleryQueueQuit(handle:uint64)
+extern fn GalleryCancelTimers()
+extern fn GalleryCancelPicker()
+
+fn galleryKey(code:uint64) Event { event = new Event; event.Kind = KeyDown; event.Code = code; ret event }
+
+fn testGalleryNavigation(t:test.Tester)
+{
+	application,e = new Application("Gallery navigation checks",960,720,false); if e != nil { t.fail(e.str()); ret }
+	canvas,e = application.Canvas(); if e != nil { t.fail(e.str()); application.Close(); ret }
+	preferences = new app.LauncherSettings; gallery,e = new app.Gallery(preferences,""); if e != nil { t.fail(e.str()); application.Close(); ret }
+	gallery.Reload(canvas); e = gallery.Draw(canvas); t.expect(e == nil,"empty gallery draws useful first-run instructions")
+	gallery.Status = "unchanged"; gallery.ChangeFolder("",canvas); t.expect(gallery.Status == "unchanged" and preferences.Directory == "","folder cancellation preserves catalogue and status")
+	GalleryCancelPicker(); selected = app.PickWADFolder(); t.expect(selected == "" and GalleryNativeThread(),"native folder picker cancellation remains on main OS thread")
+	gallery.ChangeFolder("/mehdoom-no-such-wad-folder",canvas); t.expect(len(gallery.Files) == 0 and gallery.Status != "","unavailable directory remains in gallery with feedback")
+	for i = 0; i < 8; i += 1 { append(gallery.Files,new engine.CatalogueFile) }
+	gallery.Layout(960.0,720.0); action,changed = gallery.Handle(galleryKey(125)); t.expect(gallery.Columns == 2 and gallery.Selected == 2,"down moves one row in two columns")
+	action,changed = gallery.Handle(galleryKey(124)); t.expect(gallery.Selected == 3,"right moves one card")
+	gallery.Layout(600.0,400.0); action,changed = gallery.Handle(galleryKey(125)); t.expect(gallery.Columns == 1 and gallery.Selected == 4 and gallery.Scroll > 0.0,"narrow gallery selects one column and scrolls into view")
+	action,changed = gallery.Handle(galleryKey(36)); t.expect(action == app.GalleryOpen,"Enter opens selected game")
+	action,changed = gallery.Handle(galleryKey(3)); t.expect(action == app.GalleryFolder,"keyboard folder action is available")
+	gallery.Files = new([]engine.CatalogueFile); gallery.Layout(960.0,720.0); event = new Event; event.Kind = MouseDown; event.Code = 0; event.PointX = 800.0; event.PointY = 40.0
+	action,changed = gallery.Handle(event); t.expect(action == app.GalleryFolder,"visible Change Folder button responds to mouse")
+	gallery.Close(); application.Close()
+}
+
+fn testGallerySessions(t:test.Tester)
+{
+	directory,enabled = os.Getenv("MEHDOOM_GALLERY_DIRECTORY"); if !enabled { ret }
+	application,e = new Application("Gallery session lifecycle checks",960,720,true); if e != nil { t.fail(e.str()); ret }
+	canvas,e = application.Canvas(); if e != nil { t.fail(e.str()); application.Close(); ret }
+	preferences = new app.LauncherSettings; preferences.Directory = directory; firstSettingsPath:string; firstSaveDirectory:string
+	for i = 0; i < 3; i += 1
+	{
+		gallery,e = new app.Gallery(preferences,""); if e != nil { t.fail(e.str()); break }; gallery.Reload(canvas)
+		width = 960.0; if i == 1 { width = 600.0 }; GalleryResize(application.handle,width,640.0)
+		e = gallery.Draw(canvas); t.expect(e == nil and len(gallery.Files) == 2,"draw full artwork in a resized launcher window")
+		options = new engine.Options; options.Launcher = true; options.Skill = 3; options.Warp = new([]int64); options.IWAD = gallery.Files[i % 2].Path
+		session = new app.DesktopSession; e = session.Open(options); t.expect(e == nil,"selected game opens normal title flow"); gallery.Close(); if e != nil { break }; application.Close()
+		if i == 0 { firstSettingsPath = session.SettingsPath; firstSaveDirectory = session.Preview.Store.Directory }
+		if i == 1 { t.expect(session.SettingsPath != firstSettingsPath and session.Preview.Store.Directory != firstSaveDirectory,"DOOM and DOOM II retain separate settings and saves") }
+		if i == 2 { t.expect(session.SettingsPath == firstSettingsPath and session.Preview.Store.Directory == firstSaveDirectory,"reopening an IWAD retains its original settings and save paths") }
+		application,e = new Application("Regular game window",960,720,true); if e != nil { t.fail(e.str()); break }
+		settings = new app.Settings; settings.Fullscreen = i == 1; settings.SoundVolume = 0; settings.MusicVolume = 1; settings.Soundtrack = engine.SoundtrackOriginal
+		session.Preview.Configure(settings); session.SettingsPath = ""
+		GalleryQueueQuit(application.handle); e = session.Run(application); GalleryCancelTimers()
+		t.expect(e == nil,"regular game quits cleanly after streamed title music")
+		t.expect(GalleryNativeThread() and !application.MouseCaptured(),"stream shutdown preserves main OS thread and releases mouse capture")
+		t.expect(session.Preview.Settings.Fullscreen == (i == 1),"regular game applies its fullscreen preference")
+		t.expect(session.Resolver.External != nil,"rerelease soundtrack discovered only inside selected session")
+		if e != nil { break }; session = nil; application.Close()
+		application,e = new Application("WAD launcher window",1100,760,true); if e != nil { t.fail(e.str()); break }; canvas,e = application.Canvas(); if e != nil { t.fail(e.str()); break }
+	}
+	// A failed selection is recoverable and the same window can still draw.
+	options = new engine.Options; options.IWAD = os.PathJoin(directory,"absent.wad"); session = new app.DesktopSession; e = session.Open(options); t.expect(e != nil,"missing selection reports an error")
+	gallery,e = new app.Gallery(preferences,""); if e == nil { gallery.Reload(canvas); e = gallery.Draw(canvas); gallery.Close() }; t.expect(e == nil,"selection failure leaves usable gallery")
+	application.Close(); t.expect(GalleryNativeThread(),"clean exit stays on the main OS thread")
+}

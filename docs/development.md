@@ -59,6 +59,15 @@ mehc test canvas_test.meh
 MEHDOOM_NATIVE_IWAD="/path/to/DOOM2.WAD" mehc test native_runtime_test.meh --run testNativeRuntimeRate
 ```
 
+The gallery checks exercise the native folder picker, responsive navigation and
+separate launcher/game windows with streamed music shutdown. Supply the rerelease
+folder to include the lifecycle and full-resolution artwork checks:
+
+```sh
+MEHDOOM_GALLERY_DIRECTORY="/path/to/rerelease" mehc test catalogue_test.meh
+MEHDOOM_GALLERY_DIRECTORY="/path/to/rerelease" mehc test gallery_test.meh
+```
+
 The native runtime file also contains quit and attract-cycle checks. See its
 current function names before selecting a check. `MEHDOOM_NATIVE_MAP` chooses a
 map; `MEHDOOM_NATIVE_SECONDS` accepts 10–300 seconds.

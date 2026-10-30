@@ -5,10 +5,26 @@
 ## Start a game
 
 ```sh
-./doom --iwad "/path/to/DOOM.WAD"
+./doom
 ```
 
-Normal launch shows the title and then cycles through the supplied recordings.
+On first run, select the folder containing your WADs. The gallery scans that
+folder’s immediate contents and shows DOOM Shareware, Registered DOOM, Ultimate
+DOOM and DOOM II. Expansions and resource archives are omitted. The complete
+title artwork uses each WAD’s palette; missing artwork gets a labelled card.
+The gallery is silent and remembers its folder and last successfully opened file.
+
+Use arrows and Enter, or click a card to play. Scroll when needed; narrow windows
+use one column. **Change Folder** (or F) opens the native folder picker; cancelling
+keeps the current gallery. Errors remain on screen so you can choose another
+file or folder. Selecting a card closes the large launcher window and opens the
+regular game window, using that WAD’s saved fullscreen setting. The in-game menus
+remain unchanged; Quit exits the application.
+
+Use `./doom --iwad FILE` to bypass the gallery. Other argument combinations
+continue to require `--iwad`; `--help` is independent.
+
+Selecting a game shows the title and then cycles through the supplied recordings.
 Open the menu and choose New Game, an episode where applicable, and a skill.
 Nightmare asks for confirmation. An explicit warp starts a playable map directly:
 
@@ -141,6 +157,7 @@ restart. Quicksave/quickload ask for confirmation and identify the selected save
 
 | Data | Location |
 | --- | --- |
+| Launcher folder and selection | `~/Library/Application Support/MehDOOM/launcher.json` |
 | Preferences | `~/Library/Application Support/MehDOOM/<IWAD identity>/settings.cfg` |
 | Saves | The `saves/` directory beside that IWAD’s preferences |
 

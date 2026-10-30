@@ -1,0 +1,131 @@
+@mod app
+@inc engine
+@inc window
+@inc os
+
+extern fn doomPickFolder() string
+extern fn doomGalleryMinimum()
+fn ConfigureLauncherWindow() { doomGalleryMinimum() }
+fn PickWADFolder() string { ret doomPickFolder() }
+
+const GalleryNone:int64 = 0
+const GalleryOpen:int64 = 1
+const GalleryFolder:int64 = 2
+
+// Gallery owns launcher textures only; game resources are created after selection.
+class Gallery
+{
+	Preferences:LauncherSettings; PreferencesPath:string; Files:[]engine.CatalogueFile
+	Selected:int64; Status:string; Warnings:[]string
+	textures:[]window.Texture; widths:[]int64; heights:[]int64
+	font:window.Font; heading:window.Font
+	Width:float64; Height:float64; Columns:int64; CardWidth:float64; Scroll:float64
+	fn init(preferences:LauncherSettings,path:string) error
+	{
+		self.Columns = 1; self.Preferences = preferences; self.PreferencesPath = path; self.Files = new([]engine.CatalogueFile); self.textures = new([]window.Texture); self.widths = new([]int64); self.heights = new([]int64)
+		font,e = window.DefaultFont(15.0); self.font = font; if e != nil { ret e }; heading,e = window.Font("Menlo-Bold",24.0); self.heading = heading; ret e
+	}
+	fn Save()
+	{
+		if self.PreferencesPath == "" { ret }; e = self.Preferences.Save(self.PreferencesPath)
+		if e != nil { eprintln("doom: " + e.str()); self.Status = "Could not save launcher preferences: " + e.str() }
+	}
+	// An empty picker result is cancellation and leaves the current catalogue intact.
+	fn ChangeFolder(path:string,canvas:window.Canvas)
+	{
+		if path == "" { ret }; self.Preferences.Directory = path; self.Reload(canvas); self.Save()
+	}
+	fn Reload(canvas:window.Canvas)
+	{
+		self.releaseTextures(); self.Selected = 0; self.Scroll = 0.0; self.Status = "Choose a folder containing your DOOM IWADs."
+		self.Files = new([]engine.CatalogueFile)
+		if self.Preferences.Directory == "" { ret }
+		files,warnings,e = engine.DiscoverWADs(self.Preferences.Directory); self.Files = files; self.Warnings = warnings
+		if e != nil { self.Status = "Cannot open WAD folder: " + e.str(); eprintln("doom: " + self.Status); ret }
+		self.Status = "Arrows: select   Enter: play   F: Change Folder"
+		if len(self.Files) == 0 { self.Status = "No supported games found. Choose a DOOM or DOOM II IWAD folder." }
+		if len(self.Warnings) > 0 { self.Status = self.Warnings[0]; for warning = self.Warnings { eprintln("doom: " + warning) } }
+		for i = 0; i < len(self.Files); i += 1
+		{
+			file = self.Files[i]; if file.Path == self.Preferences.LastWAD { self.Selected = i }
+			texture:window.Texture; width:int64; height:int64
+			patch,pixels,artError = file.Artwork()
+			if artError == nil { width = patch.Width; height = patch.Height; texture,artError = canvas.UploadPixels(width,height,pixels) }
+			if artError != nil { eprintln("doom: " + file.Path + ": artwork unavailable: " + artError.str()) }
+			append(self.textures,texture); append(self.widths,width); append(self.heights,height)
+		}
+	}
+	fn Layout(width:float64,height:float64)
+	{
+		changed = self.Width != width or self.Height != height; self.Width = width; self.Height = height; self.Columns = 2; if width < 700.0 { self.Columns = 1 }
+		self.CardWidth = (width - 48.0 - float64(self.Columns - 1) * 20.0) / float64(self.Columns); if self.CardWidth < 1.0 { self.CardWidth = 1.0 }; self.clampScroll(); if changed { self.reveal() }
+	}
+	fn clampScroll()
+	{
+		rows = (len(self.Files) + self.Columns - 1) / self.Columns; maximum = float64(rows) * 276.0 - (self.Height - 176.0)
+		if maximum < 0.0 { maximum = 0.0 }; if self.Scroll > maximum { self.Scroll = maximum }; if self.Scroll < 0.0 { self.Scroll = 0.0 }
+	}
+	fn reveal()
+	{
+		top = float64(self.Selected / self.Columns) * 276.0; bottom = top + 256.0
+		if top < self.Scroll { self.Scroll = top }; if bottom > self.Scroll + self.Height - 176.0 { self.Scroll = bottom - self.Height + 176.0 }; self.clampScroll()
+	}
+	fn Handle(event:window.Event) int64,bool
+	{
+		if event.Kind == window.ViewportChanged { ret GalleryNone,true }
+		if event.Kind == window.Scroll { self.Scroll -= event.ScrollY * 24.0; self.clampScroll(); ret GalleryNone,true }
+		if event.Kind == window.KeyDown
+		{
+			if event.Code == 3 and !event.Repeat and (event.Modifiers & (window.Command | window.Option | window.Control)) == 0 { ret GalleryFolder,true }
+			if len(self.Files) == 0 { ret GalleryNone,false }
+			if (event.Code == 36 or event.Code == 76) and !event.Repeat { ret GalleryOpen,true }
+			step:int64; if event.Code == 123 { step = -1 }; if event.Code == 124 { step = 1 }; if event.Code == 126 { step = -self.Columns }; if event.Code == 125 { step = self.Columns }
+			if step == 0 { ret GalleryNone,false }; self.Selected += step; if self.Selected < 0 { self.Selected = 0 }; if self.Selected >= len(self.Files) { self.Selected = len(self.Files) - 1 }; self.reveal(); ret GalleryNone,true
+		}
+		if event.Kind == window.MouseDown and event.Code == 0
+		{
+			x = event.PointX; y = event.PointY
+			if x >= self.Width - 172.0 and x < self.Width - 24.0 and y >= 20.0 and y < 60.0 { ret GalleryFolder,true }
+			if y < 132.0 or y >= self.Height - 44.0 { ret GalleryNone,false }
+			column = int((x - 24.0) / (self.CardWidth + 20.0)); row = int((y - 132.0 + self.Scroll) / 276.0)
+			left = 24.0 + float64(column) * (self.CardWidth + 20.0); top = 132.0 + float64(row) * 276.0 - self.Scroll; index = row * self.Columns + column
+			if x < left or x >= left + self.CardWidth or y >= top + 256.0 or column < 0 or column >= self.Columns or index < 0 or index >= len(self.Files) { ret GalleryNone,false }
+			self.Selected = index; ret GalleryOpen,true
+		}; ret GalleryNone,false
+	}
+	fn text(canvas:window.Canvas,text:string,x:float64,y:float64,width:float64,heading:bool,colour:window.Colour) error
+	{
+		font = self.font; if heading { font = self.heading }; options = new window.TextOptions; options.MaxWidth = width
+		layout,e = font.Layout(text,options); if e != nil { ret e }; e = canvas.DrawText(layout,x,y,colour); layout.Close(); ret e
+	}
+	fn Draw(canvas:window.Canvas) error
+	{
+		width,height,scale,e = canvas.Points(); if e != nil { ret e }; self.Layout(width,height)
+		e = canvas.Begin(window.RGBA(0.025,0.02,0.02,1.0)); if e != nil { ret e }; e = canvas.Space(1,0.0,0.0,width,height); if e != nil { ret e }
+		red = window.RGBA(0.85,0.13,0.08,1.0); light = window.RGBA(0.85,0.79,0.67,1.0)
+		e = self.text(canvas,"CHOOSE WAD",24.0,24.0,width - 208.0,true,red)
+		if e == nil { e = canvas.StrokeRect(width - 172.0,20.0,148.0,40.0,2.0,red) }
+		if e == nil { e = self.text(canvas,"Change Folder",width - 160.0,29.0,136.0,false,light) }
+		if e == nil { e = self.text(canvas,self.Preferences.Directory,24.0,80.0,width - 48.0,false,light) }
+		if e == nil { e = canvas.Space(1,0.0,132.0,width,height - 176.0) }
+		for i = 0; i < len(self.Files) and e == nil; i += 1
+		{
+			x = 24.0 + float64(i % self.Columns) * (self.CardWidth + 20.0); y = 132.0 + float64(i / self.Columns) * 276.0 - self.Scroll
+			if y + 256.0 < 132.0 or y >= height - 44.0 { continue }
+			e = canvas.FillRect(x,y,self.CardWidth,256.0,window.RGBA(0.095,0.075,0.065,1.0))
+			if e == nil and i == self.Selected { e = canvas.StrokeRect(x,y,self.CardWidth,256.0,3.0,red) }
+			if e == nil and self.textures[i] != nil
+			{
+				w = self.CardWidth - 24.0; h = w * float64(self.heights[i]) / float64(self.widths[i]); if h > 176.0 { h = 176.0; w = h * float64(self.widths[i]) / float64(self.heights[i]) }
+				e = canvas.DrawImageSampled(self.textures[i],x + (self.CardWidth - w) / 2.0,y + 12.0 + (176.0 - h) / 2.0,w,h,window.NearestSampling)
+			}
+			else if e == nil { e = self.text(canvas,"TITLEPIC unavailable",x + 16.0,y + 78.0,self.CardWidth - 32.0,false,light) }
+			if e == nil { e = self.text(canvas,self.Files[i].Game.Title,x + 12.0,y + 194.0,self.CardWidth - 24.0,false,red) }
+			if e == nil { e = self.text(canvas,os.Base(self.Files[i].Path),x + 12.0,y + 222.0,self.CardWidth - 24.0,false,light) }
+		}
+		if e == nil { e = canvas.Space(1,0.0,height - 40.0,width,40.0) }; if e == nil { e = self.text(canvas,self.Status,24.0,height - 32.0,width - 48.0,false,light) }
+		restoreError = canvas.Space(0,0.0,0.0,-1.0,0.0); if e == nil { e = restoreError }; if e == nil { e = canvas.Present() }; ret e
+	}
+	fn releaseTextures() { for texture = self.textures { if texture != nil { texture.Close() } }; self.textures = new([]window.Texture); self.widths = new([]int64); self.heights = new([]int64) }
+	fn Close() { self.releaseTextures(); if self.font != nil { self.font.Close(); self.font = nil }; if self.heading != nil { self.heading.Close(); self.heading = nil } }
+}

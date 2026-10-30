@@ -26,7 +26,7 @@ fn testIWADAttractCycle(t:test.Tester)
 {
 	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for the complete title/credit/demo cycle"); ret }
 	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }; resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
-	show,e = new app.AttractShow(resources,game); if e != nil { t.fail(e.str()); ret }; tic:int64 = 0; effects:int64 = 0; recordings:int64 = 0; oldMusic = ""
+	show,e = new app.AttractShow(resources,game,false); if e != nil { t.fail(e.str()); ret }; tic:int64 = 0; effects:int64 = 0; recordings:int64 = 0; oldMusic = ""
 	for stage = 0; stage < engine.TitleStages(game); stage += 1
 	{
 		entry,e = engine.TitleStage(game,stage); if e != nil { t.fail(e.str()); ret }
@@ -107,4 +107,16 @@ fn testIWADAttractHUDSettings(t:test.Tester)
 	t.expect(preview.attract.Page == "CREDIT" and preview.hudNoticeTicks == 140,"credit/title pages do not run the level HUD ticker")
 	changed,e = preview.tickAttract(1); if e != nil { t.fail(e.str()); ret }
 	t.expect(preview.attract.Stage == 3 and preview.hudNoticeTicks == 0 and preview.lastHUDMessage == "" and preview.session.Time == 0,"starting the next recording clears old HUD history without advancing the idle player world")
+}
+
+fn testLauncherMissingTitle(t:test.Tester)
+{
+	path,ok = os.Getenv("MEHDOOM_TEST_IWAD"); if !ok { t.skip("set MEHDOOM_TEST_IWAD for title artwork fallback"); ret }
+	wad,e = engine.OpenWAD(path); if e != nil { t.fail(e.str()); ret }; game,e = engine.Identify(wad); if e != nil { t.fail(e.str()); ret }
+	delete(wad.lookup,"TITLEPIC"); resources,e = new engine.Resources(wad); if e != nil { t.fail(e.str()); ret }
+	show,e = new app.AttractShow(resources,game,false); t.expect(e != nil,"explicit launch retains strict title artwork validation")
+	show,e = new app.AttractShow(resources,game,true); t.expect(e == nil and show.Page == "TITLEPIC" and show.Frame != nil,"gallery launch falls back to labelled title without artwork")
+	level,e = resources.LoadLevel("E1M1"); if e != nil { t.fail(e.str()); ret }; preview,e = new app.Preview(level,resources,game); if e != nil { t.fail(e.str()); ret }
+	preview.LauncherTitle = true; e = preview.StartTitle(); t.expect(e == nil and !preview.Menu.HasGame,"missing artwork still opens normal title flow")
+	preview.Menu.Open(); preview.Menu.Selected = 0; _,e = preview.menuAction(preview.Menu.choose(1)); t.expect(e == nil and preview.Menu.Screen == app.MenuEpisode,"New Game still opens episode selection")
 }

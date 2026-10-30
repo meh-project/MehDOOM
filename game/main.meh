@@ -1,99 +1,64 @@
 @dot window
 @inc engine
 @inc app
-@inc audio
 @inc os
 @link darwin framework AppKit
 @impl objc windowOpen "window/window.m"
 @impl objc doomAudioOpen "audio/audio.m"
+@impl objc doomPickFolder "app/launcher_picker.m"
 
 fn main()
 {
-	options, e = engine.ParseOptions(argv)
-	if e != nil { eprintln("doom: " + e.str()); exit(2) }
-	if options.Help
-	{
-		println(engine.OptionsParser().help())
-		ret
-	}
-	wad, e = engine.OpenWAD(options.IWAD)
-	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	game, e = engine.Identify(wad)
-	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	mapName, e = engine.StartMap(options, game)
-	if e != nil { eprintln("doom: " + e.str()); exit(2) }
-	level, e = engine.LoadMap(wad, mapName)
-	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	resources, e = new engine.Resources(wad)
-	if e == nil { e = resources.ValidateMap(level) }
-	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	resolver = new engine.MusicResolver(wad); e = resolver.Configure(options.MusicWAD,options.MusicWADSet)
-	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	if options.Check
-	{
-		println("{} {}: {} vertices, {} lines, {} sectors, {} things", game.Title, mapName, len(level.Vertices), len(level.Lines), len(level.Sectors), len(level.Things))
-		ret
-	}
-	preview, e = new app.Preview(level, resources, game)
-	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	preview.NoMonsters = options.NoMonsters; preview.FastMonsters = options.FastMonsters; preview.RespawnMonsters = options.RespawnMonsters; preview.ConfigureGame(options.Skill)
-	settingsPath, pathError = app.SettingsPath(wad)
-	if pathError != nil { eprintln("doom: " + pathError.str()) }
+	options,e = engine.ParseOptions(argv); if e != nil { eprintln("doom: " + e.str()); exit(2) }
+	if options.Help { println(engine.OptionsParser().help()); ret }
+	if options.Launcher { e = launcher() }
 	else
 	{
-		settings, settingsError = app.LoadSettings(settingsPath)
-		if settingsError != nil { eprintln("doom: " + settingsError.str()) }; preview.Configure(settings)
-		preview.Store = new app.SaveStore(wad,os.PathJoin(os.Dir(settingsPath),"saves"))
+		session = new app.DesktopSession; e = session.Open(options)
+		if e != nil { eprintln("doom: " + e.str()); exit(session.ErrorCode) }; if options.Check { ret }
+		e = gameWindow(session)
 	}
-	preview.Settings.Soundtrack = engine.InitialSoundtrack(options,preview.Settings.Soundtrack)
-	if options.LoadSlot > 0 { e = preview.StartSaved(options.LoadSlot - 1) }
-	else if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	app, e = new Application("MehDOOM", 960, 720, true)
 	if e != nil { eprintln("doom: " + e.str()); exit(1) }
-	sound, soundError = new audio.Output(resources,false)
-	if soundError != nil { eprintln("doom: " + soundError.str()) }
-	if sound != nil { sound.Resolver = resolver; sound.Soundtrack = preview.Settings.Soundtrack }
-	canvas, e = app.Canvas()
-	texture:Texture
-	if e == nil { texture, e = canvas.UploadPixels(engine.ScreenWidth, engine.ScreenHeight, preview.Frame.RGBA) }
-	if e == nil { e = preview.Draw(canvas, texture) }
-	if e == nil and preview.Settings.Fullscreen { e = app.ToggleFullscreen() }
-	if e == nil { e = app.StartFrames() }
-	if e != nil { eprintln("doom: " + e.str()); if sound != nil { sound.Close() }; app.Close(); exit(1) }
-	for
+}
+
+fn gameWindow(session:app.DesktopSession) error
+{
+	application,e = new Application("MehDOOM",960,720,true); if e != nil { ret e }
+	e = session.Run(application); application.Close(); ret e
+}
+
+fn launcher() error
+{
+	application,e = new Application("MehDOOM — Choose WAD",1100,760,true); if e != nil { ret e }; app.ConfigureLauncherWindow()
+	canvas,e = application.Canvas(); if e != nil { application.Close(); ret e }
+	path,pathError = app.LauncherSettingsPath(); preferences = new app.LauncherSettings
+	if pathError == nil { preferences,pathError = app.LoadLauncherSettings(path) }
+	gallery,e = new app.Gallery(preferences,path); if e != nil { application.Close(); ret e }
+	gallery.Reload(canvas); if pathError != nil { gallery.Status = pathError.str(); eprintln("doom: " + pathError.str()) }
+	e = gallery.Draw(canvas)
+	if e == nil and preferences.Directory == "" { gallery.ChangeFolder(app.PickWADFolder(),canvas); e = gallery.Draw(canvas) }
+	for e == nil
 	{
-		event = app.Next()
-		if event.Kind == WindowClosed { _, _ = preview.Handle(event); if sound != nil { sound.Close() }; texture.Close(); app.Close(); ret }
-		changed, e = preview.Handle(event)
-		sounds = preview.TakeAudioEvents()
-		if sound != nil
+		event = application.Next(); if event.Kind == WindowClosed { break }
+		action,changed = gallery.Handle(event)
+		if action == app.GalleryFolder { gallery.ChangeFolder(app.PickWADFolder(),canvas) }
+		if action == app.GalleryOpen
 		{
-			soundtrackChanged = sound.Soundtrack != preview.Settings.Soundtrack; sound.Soundtrack = preview.Settings.Soundtrack
-			musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())
-			if soundtrackChanged { preview.Menu.Status = sound.MusicStatus }
-			if musicError != nil { eprintln("doom: " + musicError.str()); preview.Menu.Status = sound.MusicStatus }
-			if preview.AudioReset { sound.Stop() }; preview.AudioReset = false
-			soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume)
-			if soundError != nil { eprintln("doom: " + soundError.str()) }
-			soundError = sound.Update(preview.AudioActors(),preview.Listener(),preview.Settings.SoundVolume)
-			if soundError != nil { eprintln("doom: " + soundError.str()) }
-		}
-		if e == nil
-		{
-			viewportChanged,viewportError = preview.SyncViewport(canvas); changed = changed or viewportChanged; if viewportError != nil { e = viewportError }
-			platformChanged, platformError = preview.SyncPlatform(app); changed = changed or platformChanged
-			if platformError != nil { eprintln("doom: " + platformError.str()) }
-			if preview.SettingsDirty
+			options = new engine.Options; options.Launcher = true; options.Skill = 3; options.Warp = new([]int64); options.IWAD = gallery.Files[gallery.Selected].Path
+			session = new app.DesktopSession; selectionError = session.Open(options)
+			if selectionError == nil
 			{
-				preview.SettingsDirty = false
-				if settingsPath != ""
-				{
-					saveError = preview.Settings.Save(settingsPath)
-					if saveError != nil { eprintln("doom: " + saveError.str()); preview.Menu.Status = "SETTINGS SAVE FAILED" }
-				}
+				gallery.Preferences.LastWAD = options.IWAD; gallery.Save(); gallery.Close(); application.Close()
+				selectionError = gameWindow(session); if selectionError == nil { ret nil }; session = nil
+				// Failed startup can recover in a fresh launcher window.
+				application,e = new Application("MehDOOM — Choose WAD",1100,760,true); if e != nil { ret e }; app.ConfigureLauncherWindow()
+				canvas,e = application.Canvas(); if e != nil { application.Close(); ret e }
+				gallery,e = new app.Gallery(preferences,path); if e != nil { application.Close(); ret e }; gallery.Reload(canvas)
 			}
+			if selectionError != nil { gallery.Status = "Could not open game: " + selectionError.str(); eprintln("doom: " + gallery.Status) }
+			changed = true
 		}
-		if e == nil and changed { e = preview.Draw(canvas, texture) }
-		if e != nil { eprintln("doom: " + e.str()); if sound != nil { sound.Close() }; texture.Close(); app.Close(); exit(1) }
+		if changed { e = gallery.Draw(canvas) }
 	}
+	gallery.Close(); application.Close(); ret e
 }

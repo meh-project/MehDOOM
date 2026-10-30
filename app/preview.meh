@@ -8,6 +8,7 @@ const QuitDelaySeconds:float64 = 1.5
 // Preview owns the in-game menus, input sampling and platform-independent world.
 class Preview
 {
+	LauncherTitle:bool
 	Frame:engine.Framebuffer
 	Settings:Settings
 	Menu:Menu
@@ -71,8 +72,7 @@ class Preview
 		self.quickSlot = -1
 		self.viewportWidth = 320; self.classicCanvas = new engine.Framebuffer
 		self.displayGamma = -1
-		patch, e = resources.Patch("TITLEPIC"); if e != nil { ret e }
-		self.title = new engine.Framebuffer; self.title.FitPatch(patch)
+		title,e = titlePage(resources,true); if e != nil { ret e }; self.title = title
 		world, e = new engine.Renderer(level, resources, engine.SkyName(game, level.Name)); if e != nil { ret e }
 		self.world = world; self.session = new engine.Session(level, world.Projection.Tables)
 		self.session.SoundVolume = self.Settings.SoundVolume * 127 / 10

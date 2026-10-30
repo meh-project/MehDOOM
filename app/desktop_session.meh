@@ -1,0 +1,93 @@
+@mod app
+@inc engine
+@inc window
+@inc audio
+@inc os
+
+// DesktopSession owns one game and releases native resources before returning.
+class DesktopSession
+{
+	Preview:Preview; Resources:engine.Resources; Resolver:engine.MusicResolver
+	SettingsPath:string; ErrorCode:int64
+	fn Open(options:engine.Options) error
+	{
+		self.ErrorCode = 1
+		wad,e = engine.OpenWAD(options.IWAD); if e != nil { ret e }
+		game,e = engine.Identify(wad); if e != nil { ret e }
+		mapName,e = engine.StartMap(options,game); if e != nil { self.ErrorCode = 2; ret e }
+		level,e = engine.LoadMap(wad,mapName); if e != nil { ret e }
+		resources,e = new engine.Resources(wad)
+		if e == nil { e = resources.ValidateMap(level) }; if e != nil { ret e }
+		resolver = new engine.MusicResolver(wad); e = resolver.Configure(options.MusicWAD,options.MusicWADSet); if e != nil { ret e }
+		if options.Check
+		{
+			println("{} {}: {} vertices, {} lines, {} sectors, {} things",game.Title,mapName,len(level.Vertices),len(level.Lines),len(level.Sectors),len(level.Things)); ret nil
+		}
+		preview,e = new Preview(level,resources,game); if e != nil { ret e }
+		preview.LauncherTitle = options.Launcher; preview.NoMonsters = options.NoMonsters; preview.FastMonsters = options.FastMonsters; preview.RespawnMonsters = options.RespawnMonsters; preview.ConfigureGame(options.Skill)
+		settingsPath,pathError = SettingsPath(wad)
+		if pathError != nil { eprintln("doom: " + pathError.str()) }
+		else
+		{
+			settings,settingsError = LoadSettings(settingsPath)
+			if settingsError != nil { eprintln("doom: " + settingsError.str()) }; preview.Configure(settings)
+			preview.Store = new SaveStore(wad,os.PathJoin(os.Dir(settingsPath),"saves"))
+		}
+		preview.Settings.Soundtrack = engine.InitialSoundtrack(options,preview.Settings.Soundtrack)
+		if options.LoadSlot > 0 { e = preview.StartSaved(options.LoadSlot - 1) }
+		else if len(options.Warp) > 0 { e = preview.StartLaunch() } else { e = preview.StartTitle() }; if e != nil { ret e }
+		self.Preview = preview; self.Resources = resources; self.Resolver = resolver; self.SettingsPath = settingsPath; ret nil
+	}
+	fn closeNative(application:window.Application,sound:audio.Output,texture:window.Texture)
+	{
+		application.StopFrames(); _ = application.SetMouseCapture(false)
+		if sound != nil { sound.Close() }; if texture != nil { texture.Close() }
+	}
+	fn Run(application:window.Application) error
+	{
+		preview = self.Preview
+		sound,soundError = new audio.Output(self.Resources,false)
+		if soundError != nil { eprintln("doom: " + soundError.str()) }
+		if sound != nil { sound.Resolver = self.Resolver; sound.Soundtrack = preview.Settings.Soundtrack }
+		canvas,e = application.Canvas(); texture:window.Texture
+		if e == nil { texture,e = canvas.UploadPixels(engine.ScreenWidth,engine.ScreenHeight,preview.Frame.RGBA) }
+		if e == nil { e = preview.Draw(canvas,texture) }
+		if e == nil and preview.Settings.Fullscreen != application.Fullscreen() { e = application.ToggleFullscreen() }
+		if e == nil { e = application.StartFrames() }
+		if e != nil { self.closeNative(application,sound,texture); ret e }
+		for
+		{
+			event = application.Next()
+			if event.Kind == window.WindowClosed { _,_ = preview.Handle(event); self.closeNative(application,sound,texture); ret nil }
+			changed,e = preview.Handle(event)
+			sounds = preview.TakeAudioEvents()
+			if sound != nil
+			{
+				soundtrackChanged = sound.Soundtrack != preview.Settings.Soundtrack; sound.Soundtrack = preview.Settings.Soundtrack
+				musicError = sound.Music(preview.MusicTrack(),preview.Settings.MusicVolume,preview.AudioActive())
+				if soundtrackChanged { preview.Menu.Status = sound.MusicStatus }
+				if musicError != nil { eprintln("doom: " + musicError.str()); preview.Menu.Status = sound.MusicStatus }
+				if preview.AudioReset { sound.Stop() }; preview.AudioReset = false
+				soundError = sound.Play(sounds,preview.Listener(),preview.Settings.SoundVolume); if soundError != nil { eprintln("doom: " + soundError.str()) }
+				soundError = sound.Update(preview.AudioActors(),preview.Listener(),preview.Settings.SoundVolume); if soundError != nil { eprintln("doom: " + soundError.str()) }
+			}
+			if e == nil
+			{
+				viewportChanged,viewportError = preview.SyncViewport(canvas); changed = changed or viewportChanged; if viewportError != nil { e = viewportError }
+				platformChanged,platformError = preview.SyncPlatform(application); changed = changed or platformChanged
+				if platformError != nil { eprintln("doom: " + platformError.str()) }
+				if preview.SettingsDirty
+				{
+					preview.SettingsDirty = false
+					if self.SettingsPath != ""
+					{
+						saveError = preview.Settings.Save(self.SettingsPath)
+						if saveError != nil { eprintln("doom: " + saveError.str()); preview.Menu.Status = "SETTINGS SAVE FAILED" }
+					}
+				}
+			}
+			if e == nil and changed { e = preview.Draw(canvas,texture) }
+			if e != nil { self.closeNative(application,sound,texture); ret e }
+		}
+	}
+}

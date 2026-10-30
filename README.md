@@ -12,8 +12,15 @@ included in this repository.
 
 ```sh
 mehc build
-./doom --iwad "/path/to/DOOM.WAD"
+./doom
 ```
+
+Launching `doom` without arguments opens a silent WAD gallery. Choose your WAD
+folder on first run, then select a game with the arrows and Enter or click its
+card. **Change Folder** (F) changes the directory. Selecting a game closes the
+launcher and opens the regular game window, using its saved fullscreen setting.
+New Game still selects episode and difficulty.
+Use `--iwad FILE` to launch a file directly. Other launch options require `--iwad`.
 
 The root build produces `doom` and `wadinspect`. Each can also be built alone:
 

@@ -3,10 +3,11 @@
 
 fn testOptions(t:test.Tester)
 {
-	for args = [new([]string), ["--iwad"], ["--iwad", "x", "--skill", "0"], ["--iwad", "x", "--skill", "6"], ["--iwad", "x", "--skill", "0xff"], ["--iwad", "x", "--warp", "-1"], ["--iwad", "x", "--sound"], ["--iwad="], ["--iwad","x","--nomonsters=false"]]
+	for args = [["--check"], ["--iwad"], ["--iwad", "x", "--skill", "0"], ["--iwad", "x", "--skill", "6"], ["--iwad", "x", "--skill", "0xff"], ["--iwad", "x", "--warp", "-1"], ["--iwad", "x", "--sound"], ["--iwad="], ["--iwad","x","--nomonsters=false"]]
 	{
 		options, e = engine.ParseOptions(args); t.expect(e != nil, "reject unsupported or incomplete arguments")
 	}
+	options,e = engine.ParseOptions(new([]string)); t.expect(e == nil and options.Launcher and options.Skill == 3,"empty command line opens launcher")
 	options, e = engine.ParseOptions(["--help"]); t.expect(e == nil and options.Help, "help needs no WAD")
 	options, e = engine.ParseOptions(["--iwad", "path with spaces/DOOM.WAD", "--skill", "5", "--warp", "4", "9", "--check"])
 	t.expect(e == nil and options.IWAD == "path with spaces/DOOM.WAD" and options.Skill == 5 and options.Check, "supported options retain values")

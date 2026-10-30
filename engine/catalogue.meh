@@ -1,0 +1,122 @@
+@mod engine
+@inc os
+@inc strings
+@inc json
+@inc sort
+
+// CatalogueFile contains only a checked directory and optional launcher artwork.
+class CatalogueFile
+{
+	Path:string; Game:Game; Rank:int64; BytesRead:int64
+	Entries:[]Lump
+	lookup:map[string]int64
+	fn Find(name:string) int64 { index,ok = self.lookup[name]; if !ok { ret -1 }; ret index }
+	fn Read(name:string, limit:int64) []byte,error
+	{
+		index = self.Find(name); if index < 0 { ret bytes(0),error("missing " + name) }; entry = self.Entries[index]
+		if entry.Size > limit { ret bytes(0),error(name + " exceeds launcher limit") }
+		fd,e = os.OpenFd(self.Path,"r",0); if e != nil { ret bytes(0),e }
+		data,readError = catalogueRead(fd,entry.Offset,entry.Size); closeError = os.Close(fd); self.BytesRead += len(data)
+		if readError != nil { ret bytes(0),readError }; ret data,closeError
+	}
+	fn mapLayout(name:string) bool
+	{
+		index = self.Find(name); names = ["THINGS","LINEDEFS","SIDEDEFS","VERTEXES","SEGS","SSECTORS","NODES","SECTORS","REJECT","BLOCKMAP"]
+		if index < 0 or index + 10 >= len(self.Entries) { ret false }
+		for i = 0; i < 10; i += 1 { if self.Entries[index + i + 1].Name != names[i] { ret false } }; ret true
+	}
+	// Artwork is read at source resolution; absent/broken artwork is non-fatal.
+	fn Artwork() Patch,[]byte,error
+	{
+		data,e = self.Read("TITLEPIC",16777216); if e != nil { ret nil,bytes(0),e }
+		patch,e = DecodePatch(data,self.Path + ": TITLEPIC"); if e != nil { ret nil,bytes(0),e }
+		palette,e = self.Read("PLAYPAL",10752); if e != nil { ret nil,bytes(0),e }
+		if len(palette) < 768 { ret nil,bytes(0),error("truncated PLAYPAL") }
+		pixels = bytes(patch.Width * patch.Height * 4)
+		for i = 0; i < len(patch.Pixels); i += 1
+		{
+			at = int(patch.Pixels[i]) * 3; dest = i * 4
+			pixels[dest] = palette[at]; pixels[dest + 1] = palette[at + 1]; pixels[dest + 2] = palette[at + 2]
+			if patch.Mask[i] != 0 { pixels[dest + 3] = 255 }
+		}; ret patch,pixels,nil
+	}
+}
+
+fn catalogueRead(fd:int64, offset:int64, size:int64) []byte,error
+{
+	position,e = os.Seek(fd,offset,0); if e != nil { ret bytes(0),e }; data = bytes(size)
+	if size == 0 { ret data,nil }
+	at,e = os.Read(fd,data); if e != nil { ret bytes(0),e }; if at <= 0 { ret bytes(0),error("WAD truncated during discovery") }
+	for at < size
+	{
+		chunk = bytes(size - at); count,readError = os.Read(fd,chunk); if readError != nil { ret bytes(0),readError }
+		if count <= 0 { ret bytes(0),error("WAD truncated during discovery") }
+		for i = 0; i < count; i += 1 { data[at + i] = chunk[i] }; at += count
+	}; ret data,nil
+
+}
+
+// ProbeWAD validates ranges using file size, without reading archive bodies.
+fn ProbeWAD(path:string) CatalogueFile,error
+{
+	fd,e = os.OpenFd(path,"r",0); if e != nil { ret nil,e }
+	out,probeError = probeDirectory(fd,path); closeError = os.Close(fd)
+	if probeError != nil { ret nil,error(path + ": " + probeError.str()) }; if closeError != nil { ret nil,closeError }
+	if out == nil { ret nil,nil }; e = identifyCatalogue(out); if e != nil { ret nil,error(path + ": " + e.str()) }; if out.Game.Title == "" { ret nil,nil }; ret out,nil
+}
+fn probeDirectory(fd:int64,path:string) CatalogueFile,error
+{
+	size,e = os.Seek(fd,0,2); if e != nil { ret nil,e }; if size < 12 or size > MaxWADBytes { ret nil,error("invalid WAD size") }
+	header,e = catalogueRead(fd,0,12); if e != nil { ret nil,e }; signature = str(header,0,4)
+	if signature != "IWAD" and signature != "PWAD" { ret nil,error("invalid WAD signature") }
+	count = u32(header,4); offset = u32(header,8)
+	if count == 0 or count > 65536 or offset < 12 or offset > size or count > (size - offset) / 16 { ret nil,error("invalid WAD directory") }
+	data,e = catalogueRead(fd,offset,count * 16); if e != nil { ret nil,e }
+	out = new CatalogueFile; out.Path = path; out.Entries = new([]Lump); out.lookup = new(map[string]int64); out.BytesRead = 12 + len(data)
+	for i = 0; i < count; i += 1
+	{
+		entry = new Lump; at = i * 16; entry.Name = name8(data,at + 8); entry.Offset = u32(data,at); entry.Size = u32(data,at + 4)
+		if entry.Offset > size or entry.Size > size - entry.Offset { ret nil,error("lump outside WAD: " + entry.Name) }
+		append(out.Entries,entry); out.lookup[entry.Name] = i
+	}
+	if signature != "IWAD" { ret nil,nil }; ret out,nil
+}
+fn identifyCatalogue(file:CatalogueFile) error
+{
+	file.Game = new Game; identity = strings.ToLower(os.Base(file.Path)); mode = ""
+	if file.Find("GAMECONF") >= 0
+	{
+		data,e = file.Read("GAMECONF",65536); if e != nil { ret e }; root,e = json.Parse(str(data)); if e != nil { ret error("invalid GAMECONF: " + e.str()) }
+		kind = root.Get("type"); version = root.Get("version"); config = root.Get("data"); title = config.Get("title"); gameMode = config.Get("mode")
+		if !kind.IsString() or kind.Str() != "gameconf" or !version.IsString() or version.Str() != "1.0.0" or !title.IsString() or !gameMode.IsString() { ret error("unsupported GAMECONF identity") }
+		if !config.Get("iwad").IsNull() or !config.Get("pwadfiles").IsNull() or !config.Get("dehfiles").IsNull() { ret nil }
+		mode = gameMode.Str(); titleText = strings.ToLower(title.Str()); identity = ""
+		if titleText == "doom" and (mode == "retail" or mode == "registered" or mode == "shareware") { identity = "doom.wad" }
+		if titleText == "doom ii" and mode == "commercial" { identity = "doom2.wad" }
+	}
+	if identity == "doom2.wad"
+	{
+		for map = 1; map <= 32; map += 1 { name = "MAP" + map.str(); if map < 10 { name = "MAP0" + map.str() }; if !file.mapLayout(name) { ret error("incomplete DOOM II map layout: " + name) } }
+		file.Game.Commercial = true; file.Game.Title = "DOOM II"; file.Rank = 3; ret nil
+	}
+	if identity != "doom.wad" and identity != "doom1.wad" and identity != "doomu.wad" { ret nil }
+	episodes:int64 = 1; if file.Find("E3M1") >= 0 { episodes = 3 }; if file.Find("E4M1") >= 0 { episodes = 4 }
+	if (mode == "retail" and episodes != 4) or (mode == "registered" and episodes != 3) or (mode == "shareware" and episodes != 1) { ret error("GAMECONF mode disagrees with maps") }
+	for episode = 1; episode <= episodes; episode += 1 { for map = 1; map <= 9; map += 1 { name = format("E{}M{}",episode,map); if !file.mapLayout(name) { ret error("incomplete DOOM map layout: " + name) } } }
+	file.Game.Episodes = episodes; file.Game.Title = "DOOM Shareware"; file.Rank = 2
+	if episodes == 3 { file.Game.Title = "Registered DOOM"; file.Rank = 1 }; if episodes == 4 { file.Game.Title = "Ultimate DOOM"; file.Rank = 0 }; ret nil
+}
+
+// DiscoverWADs scans only immediate regular files, retaining diagnostics separately.
+fn DiscoverWADs(directory:string) []CatalogueFile,[]string,error
+{
+	out = new([]CatalogueFile); warnings = new([]string); names,e = os.Readdir(directory); if e != nil { ret out,warnings,error(directory + ": " + e.str()) }
+	sort.Sort(names)
+	for name = names
+	{
+		if !strings.HasSuffix(strings.ToLower(name),".wad") { continue }; path = os.PathJoin(directory,name); if !os.Isreg(path) { continue }
+		file,e = ProbeWAD(path); if e != nil { append(warnings,e.str()); continue }; if file == nil { continue }; append(out,file)
+		// Stable insertion keeps edition priority and lexical directory ordering.
+		at = len(out) - 1; for at > 0 and out[at].Rank < out[at - 1].Rank { previous = out[at - 1]; out[at - 1] = out[at]; out[at] = previous; at -= 1 }
+	}; ret out,warnings,nil
+}

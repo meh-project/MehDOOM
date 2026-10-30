@@ -1,0 +1,80 @@
+@inc engine
+@inc testsupport
+@inc os
+@inc binary
+@inc test
+
+fn writeCatalogueFixture(path:string,data:[]byte) error
+{
+	file,e = os.OpenFile(path,"w",0o600); if e != nil { ret e }; count,e = file.write(data); closeError = file.close(); if e != nil { ret e }; if count != len(data) { ret error("short fixture write") }; ret closeError
+}
+
+fn catalogueFixture(episodes:int64,commercial:bool,conf:string) []byte
+{
+	names = new([]string); data = new([][]byte); maps:int64 = 9; if commercial { maps = 32; episodes = 1 }
+	for episode = 1; episode <= episodes; episode += 1
+	{
+		for map = 1; map <= maps; map += 1
+		{
+			name = format("E{}M{}",episode,map); if commercial { name = "MAP" + map.str(); if map < 10 { name = "MAP0" + map.str() } }
+			append(names,name); append(data,bytes(0))
+			for lump = ["THINGS","LINEDEFS","SIDEDEFS","VERTEXES","SEGS","SSECTORS","NODES","SECTORS","REJECT","BLOCKMAP"] { append(names,lump); append(data,bytes(0)) }
+		}
+	}
+	if conf != "" { append(names,"GAMECONF"); append(data,strbytes(conf)) }; ret testsupport.Archive(names,data)
+}
+fn testCatalogue(t:test.Tester)
+{
+	temporary,directory,e = os.CreateTemp("","mehdoom-catalogue-*",0o600); if e != nil { t.fail(e.str()); ret }; _ = temporary.close(); _ = os.Remove(directory); e = os.Mkdir(directory,0o700); if e != nil { t.fail(e.str()); ret }
+	for i = 0; i < 4; i += 1
+	{
+		name = ["dOoM1.WaD","DOOM.WAD","doomu.wad","DOOM2.wad"][i]; episodes = [1,3,4,1][i]
+		_ = writeCatalogueFixture(os.PathJoin(directory,name),catalogueFixture(episodes,i == 3,""))
+	}
+	_ = writeCatalogueFixture(os.PathJoin(directory,"tnt.wad"),catalogueFixture(1,true,""))
+	_ = writeCatalogueFixture(os.PathJoin(directory,"extras.wad"),testsupport.Archive(["O_INTRO"],[bytes(2048)]))
+	_ = os.Writefile(os.PathJoin(directory,"broken.wad"),"bad")
+	_ = writeCatalogueFixture(os.PathJoin(directory,"patch.wad"),catalogueFixture(1,false,""))
+	files,warnings,e = engine.DiscoverWADs(directory)
+	t.expect(e == nil and len(files) == 4 and len(warnings) == 1,"mixed case games, unsupported resources, expansions and malformed files")
+	if len(files) == 4
+	{
+		for i = 0; i < 4; i += 1 { t.expect(files[i].Rank == i,"edition priority") }
+		patch,pixels,e = files[0].Artwork(); t.expect(e != nil and patch == nil and len(pixels) == 0,"missing artwork leaves recognised game playable")
+	}
+	_ = os.Mkdir(os.PathJoin(directory,"nested.wad"),0o700)
+	files,warnings,e = engine.DiscoverWADs(os.PathJoin(directory,"nested.wad")); t.expect(e == nil and len(files) == 0,"empty folder is a valid empty catalogue")
+	_ = os.Remove(os.PathJoin(directory,"nested.wad"))
+	files,warnings,e = engine.DiscoverWADs(os.PathJoin(directory,"absent")); t.expect(e != nil and len(files) == 0,"unavailable directory reports error")
+	names,_ = os.Readdir(directory); for name = names { _ = os.Remove(os.PathJoin(directory,name)) }; _ = os.Remove(directory)
+}
+fn testCatalogueIdentity(t:test.Tester)
+{
+	file,path,e = os.CreateTemp("","mehdoom-probe-*.wad",0o600); if e != nil { t.fail(e.str()); ret }; _ = file.close()
+	for title = ["Doom","Legacy of Rust","The Plutonia Experiment"]
+	{
+		mode = "retail"; if title != "Doom" { mode = "commercial" }
+		conf = format("{{\"type\":\"gameconf\",\"version\":\"1.0.0\",\"data\":{{\"title\":\"{}\",\"mode\":\"{}\"}}}}",title,mode)
+		_ = writeCatalogueFixture(path,catalogueFixture(4,false,conf)); entry,e = engine.ProbeWAD(path)
+		if title == "Doom" { t.expect(e == nil and entry != nil and entry.Game.Episodes == 4,"GAMECONF recognises renamed upgraded game") }
+		else { t.expect(e == nil and entry == nil,"GAMECONF expansions are excluded") }
+	}
+	data = catalogueFixture(4,false,""); _ = binary.PutU32LE(data,8,len(data) + 1); _ = writeCatalogueFixture(path,data)
+	entry,e = engine.ProbeWAD(path); t.expect(e != nil and entry == nil,"malformed directory rejected")
+	// A sparse resource archive proves discovery does not allocate/read its body.
+	fd,e = os.OpenFd(path,"w",0o600); if e == nil
+	{
+		data = testsupport.Archive(["O_INTRO"],[bytes(0)]); _ = binary.PutU32LE(data,8,625000000); _,_ = os.Write(fd,data[0:12]); _,_ = os.Seek(fd,625000000,0); _,_ = os.Write(fd,data[12:28]); _ = os.Close(fd)
+		entry,e = engine.ProbeWAD(path); t.expect(e == nil and entry == nil,"large resource WAD skipped using header and directory only")
+	}; _ = os.Remove(path)
+}
+fn testCatalogueRerelease(t:test.Tester)
+{
+	path,enabled = os.Getenv("MEHDOOM_GALLERY_DIRECTORY"); if !enabled { ret }
+	files,warnings,e = engine.DiscoverWADs(path); t.expect(e == nil and len(warnings) == 0 and len(files) == 2,"rerelease contains exactly DOOM and DOOM II cards")
+	for file = files
+	{
+		t.expect(file.BytesRead < 100000,"metadata discovery avoids archive body")
+		patch,pixels,e = file.Artwork(); t.expect(e == nil and patch.Width == 560 and patch.Height == 200 and len(pixels) == 560 * 200 * 4,"rerelease artwork retains full source resolution")
+	}
+}

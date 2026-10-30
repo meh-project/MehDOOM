@@ -9,6 +9,7 @@ struct Options
 	Skill:int64
 	Warp:[]int64
 	Check:bool
+	Launcher:bool
 	Help:bool
 	LoadSlot:int64 // Visible slot 1..6; zero means no startup load.
 	NoMonsters:bool; FastMonsters:bool; RespawnMonsters:bool
@@ -36,6 +37,7 @@ fn OptionsParser() args.ArgParser
 fn ParseOptions(commandLine:[]string) Options, error
 {
 	out = new Options; out.Skill = 3; out.Warp = new([]int64)
+	if len(commandLine) == 0 { out.Launcher = true; ret out,nil }
 	parser = OptionsParser(); e = parser.parse(commandLine); if e != nil { ret out,e }
 	out.Help = parser.wantHelp(); if out.Help { ret out,nil }
 	out.IWAD = parser.getStr("iwad")

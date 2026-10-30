@@ -41,3 +41,15 @@ fn testSoundtrackSettings(t:test.Tester)
 	old,e = app.ParseSettings("mehdoom-settings 1\nmusic_volume 7\n"); t.expect(e == nil and old.Soundtrack == 0 and old.MusicVolume == 7,"old settings load Classic")
 	for value = [-1,4] { s,e = app.ParseSettings("mehdoom-settings 1\nsoundtrack " + value.str() + "\n"); t.expect(e != nil,"reject invalid saved soundtrack") }
 }
+
+fn testLauncherSettings(t:test.Tester)
+{
+	settings = new app.LauncherSettings; settings.Directory = "/WADs/quoted \"folder\"\\test\nø"; settings.LastWAD = settings.Directory + "/DOOM.WAD"
+	loaded,e = app.ParseLauncherSettings(settings.Encode()); t.expect(e == nil and loaded.Directory == settings.Directory and loaded.LastWAD == settings.LastWAD,"JSON round-trips paths with spaces, quotes, escapes and Unicode")
+	for data = ["", "{}", "{\"version\":2,\"directory\":\"x\",\"last_wad\":\"\"}", "{\"version\":1,\"directory\":null,\"last_wad\":\"\"}"] { loaded,e = app.ParseLauncherSettings(data); t.expect(e != nil and loaded.Directory == "","invalid launcher preferences return defaults") }
+	file,path,e = os.CreateTemp("","mehdoom-launcher-*",0o600); if e != nil { t.fail(e.str()); ret }; _ = file.close(); _ = os.Remove(path)
+	loaded,e = app.LoadLauncherSettings(path); t.expect(e == nil and loaded.Directory == "","first run has no selected directory")
+	e = settings.Save(path); loaded,e = app.LoadLauncherSettings(path); t.expect(e == nil and loaded.LastWAD == settings.LastWAD,"atomic launcher preference save and load")
+	settings.LastWAD = "new.wad"; e = settings.Save(path); loaded,e = app.LoadLauncherSettings(path); t.expect(e == nil and loaded.LastWAD == "new.wad","launcher selection replaces previous preference")
+	_ = os.Remove(path)
+}

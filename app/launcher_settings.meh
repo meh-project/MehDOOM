@@ -1,0 +1,29 @@
+@mod app
+@inc os
+@inc json
+
+// LauncherSettings stores paths independently of game settings and saves.
+class LauncherSettings
+{
+	Directory:string; LastWAD:string
+	fn Encode() string
+	{
+		root = json.NewObject(); root.Set("version",json.NewNumber(1.0)); root.Set("directory",json.NewString(self.Directory)); root.Set("last_wad",json.NewString(self.LastWAD)); ret json.Marshal(root)
+	}
+	fn Save(path:string) error { ret writeAtomic(path,strbytes(self.Encode()),".launcher-*") }
+}
+fn LauncherSettingsPath() string,error
+{
+	home,e = os.Home(); if e != nil { ret "",e }; ret os.PathJoin(home,"Library/Application Support/MehDOOM/launcher.json"),nil
+}
+fn ParseLauncherSettings(data:string) LauncherSettings,error
+{
+	out = new LauncherSettings; if len(data) > 65536 { ret out,error("launcher settings too large") }; root,e = json.Parse(data); if e != nil { ret out,e }
+	version = root.Get("version"); directory = root.Get("directory"); last = root.Get("last_wad")
+	if !version.IsNumber() or version.Num() != 1.0 or !directory.IsString() or !last.IsString() { ret out,error("unsupported or malformed launcher settings") }
+	out.Directory = directory.Str(); out.LastWAD = last.Str(); ret out,nil
+}
+fn LoadLauncherSettings(path:string) LauncherSettings,error
+{
+	out = new LauncherSettings; if !os.Exists(path) { ret out,nil }; data,e = os.Readfile(path); if e != nil { ret out,e }; ret ParseLauncherSettings(data)
+}

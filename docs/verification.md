@@ -31,9 +31,29 @@ startup, inspector filtering and rendering crashes with the installed
 compiler. The room and untextured-wall checks pass. A separate portal
 assertion for an opaque masked-wall pixel still fails.
 
-The x86-64 compiler rejects the existing `SpriteFrame` map. Changing the map
-value to a class in a disposable build reached a second compiler limitation
-in the Vorbis worker's coroutine arguments.
+The original x86-64 compiler rejected the existing `SpriteFrame` map.
+Changing the map value to a class in a disposable build reached a second
+compiler limitation in the Vorbis worker's coroutine arguments.
+
+### Linux x86-64 compiler retest
+
+A newer `mehc v0.80.2-dirty` binary (SHA-256 prefix `303b08c68596`) built
+both standalone reproductions. In an x86-64 Linux guest, the struct-valued
+map printed `TEST` and the coroutine printed `42` after taking ownership
+of the moved class instance. Both exited successfully.
+
+Cross-builds of `fa9687d` from macOS ARM64 using a Debian 13 x86-64 sysroot
+hit the following diagnostics.
+
+- The default build fails while generating the shared standard library.
+  The compiler reports `checked coroutine entries require supported frame
+  contracts` for `nativeasm.$method.armSource.readSource`, with
+  `unsupported mixed address/callback expression`.
+- With `--static-stdlib`, the game reaches a cancellation-lowering error
+  on the path `Renderer.renderWorld → Renderer cleanup → Map cleanup →
+  mapRelease`. Adding `--static-runtime` reports the same error.
+- The independent inspector build with `--static-stdlib` reports
+  `native collection iteration currently requires supported hosted lists`.
 
 ## WAD gallery (30 October 2026)
 

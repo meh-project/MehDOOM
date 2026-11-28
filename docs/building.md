@@ -4,9 +4,32 @@
 
 ## Requirements
 
-- Apple Silicon macOS with Metal 4 support.
-- An installed `mehc` compiler; the current build was checked with 0.74.0.
+- An installed `mehc` compiler and a C toolchain. The desktop builds were
+  checked with `mehc` 0.80.2.
+- macOS 26 or later on Apple Silicon for AppKit and Metal 4.
+- Linux with SDL 3.2 or later, Cairo and FluidSynth 2 development libraries.
+  Use an X11 or Wayland session for the graphical applications.
 - Your own classic DOOM, Ultimate DOOM or DOOM II IWAD to play the game.
+
+Linux ARM64 builds with `mehc` 0.80.2. Linux x86-64 requires a compiler
+with support for the engine’s struct-valued maps and the audio decoder’s
+coroutine arguments.
+
+On Debian 13, install the Linux development libraries and a General MIDI
+SoundFont with:
+
+```sh
+sudo apt install clang libsdl3-dev libcairo2-dev libfluidsynth-dev fluid-soundfont-gm
+```
+
+SDL uses the desktop file chooser for the gallery and WAD inspector. Install
+your desktop's XDG portal and file chooser backend, or `zenity`, if file
+choosers are unavailable. Both programs also accept an explicit `--iwad` path.
+
+The Linux backend uses Cairo for the canvas and SDL for display, input and
+audio playback. The inspector supports text entry, selection and clipboard
+shortcuts. Gooey's native menu bar, accessibility integration, custom cursors,
+file fonts and drag between applications are macOS features.
 
 ## Build both tools
 

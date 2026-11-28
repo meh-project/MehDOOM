@@ -66,8 +66,9 @@ be controlled or saved.
 
 Click the gameplay view to capture the pointer. This click is consumed rather
 than firing. Focus changes and fullscreen transitions release capture; click
-again to resume looking around. Close the window or use Command-Q to quit.
-Command-M minimises a windowed game; Command-H hides the application. Returning
+again to resume looking around. Close the window or use Command-Q on macOS
+or Ctrl-Q on Linux to quit. On macOS, Command-M minimises a windowed game and
+Command-H hides the application. Returning
 leaves mouse capture released until you click the gameplay view.
 
 ## Menus and shortcuts
@@ -111,8 +112,11 @@ releases held controls.
 HUD, menus and weapon artwork keep their proportions in widescreen. The automap
 always retains its status bar, and `+`/`−` zoom it instead of resizing the view.
 
-Sound effects, looping MIDI scores and streamed Vorbis music use native macOS
-playback. An audio-device failure is reported while allowing the game to continue.
+Both backends play sound effects, looping MIDI scores and streamed Vorbis
+music. Linux uses FluidSynth for MIDI and searches the system SoundFont
+directories for a General MIDI bank. Set `MEHDOOM_SOUNDFONT` to use a
+specific `.sf2` or `.sf3` file. An audio-device failure is reported while
+allowing the game to continue.
 
 Classic uses IWAD `D_` scores and remains the default, including for old settings.
 Original selects external `O_` tracks, Remixed selects `H_`, and Custom selects
@@ -155,11 +159,15 @@ Saving is available during a live map, including after death. Loading is also
 available from the title screen. A loaded dead player still needs Enter or E to
 restart. Quicksave/quickload ask for confirmation and identify the selected save.
 
-| Data | Location |
+| Data | Path under the MehDOOM preferences directory |
 | --- | --- |
-| Launcher folder and selection | `~/Library/Application Support/MehDOOM/launcher.json` |
-| Preferences | `~/Library/Application Support/MehDOOM/<IWAD identity>/settings.cfg` |
+| Launcher folder and selection | `launcher.json` |
+| Preferences | `<IWAD identity>/settings.cfg` |
 | Saves | The `saves/` directory beside that IWAD’s preferences |
+
+The preferences directory is `~/Library/Application Support/MehDOOM` on
+macOS. On Linux it is `$XDG_CONFIG_HOME/MehDOOM`, with
+`~/.config/MehDOOM` as the default.
 
 Settings and saves are written atomically. Damaged or mismatched saves report an
 error and leave the current game intact. Saves use MehDOOM’s own versioned format;
@@ -170,7 +178,7 @@ look is enabled; otherwise the view returns to the horizon.
 
 Start directly from a saved slot with `./doom --iwad FILE --loadgame 1` (or
 `-l 1`). Slots are numbered 1–6, matching the menu. Loading uses that IWAD's
-Application Support saves and reports failures before opening a window.
+local saves and reports failures before opening a window.
 Combine it with gameplay flags, but omit `--warp`, `--skill` and `--check`:
 the saved game supplies its own map and skill.
 

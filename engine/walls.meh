@@ -32,10 +32,10 @@ extend class Renderer
 		drawseg = self.beginDrawSegment(index,start,stop,scale,last,sideIndex,other)
 		worldTop = Fixed(front.Ceiling - view.Z); worldBottom = Fixed(front.Floor - view.Z)
 		worldHigh:int64 = 0; worldLow:int64 = 0
-		mid:WallTexture; upper:WallTexture; lower:WallTexture
+		mid:WallTexture = nil; upper:WallTexture = nil; lower:WallTexture = nil
 		midHeight:int64 = 0; upperHeight:int64 = 0; lowerHeight:int64 = 0
 		markFloor = true; markCeiling = true
-		masked:MaskedWall
+		masked:MaskedWall = nil
 		if other < 0
 		{
 			mid = cached.Middle

@@ -1,12 +1,13 @@
 # MehDOOM
 
 DOOM and DOOM II single-player in Meh, translated from Chocolate Doom 3.1.1.
-The game uses AppKit, Metal 4 and native macOS audio. A separate graphical WAD
-viewer browses and exports game resources.
+The game and graphical WAD viewer run on macOS and Linux. The viewer browses,
+plays and exports game resources.
 
 ## Build and play
 
-Requires Apple Silicon macOS, Metal 4 and an installed `mehc` compiler.
+Install `mehc` and the [desktop dependencies](docs/building.md#requirements)
+for your platform.
 Supply your own classic DOOM, Ultimate DOOM or DOOM II IWAD; game data is not
 included in this repository.
 

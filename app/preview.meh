@@ -318,7 +318,7 @@ class Preview
 	fn startLevel(level:engine.Map, gear:engine.Inventory, continuing:bool) error
 	{
 		world,e = new engine.Renderer(level,self.resources,engine.SkyName(self.game,level.Name)); if e != nil { ret e }
-		previous:engine.Session; if continuing { previous = self.session }
+		previous:engine.Session = nil; if continuing { previous = self.session }
 		gameTic = self.session.GameTic
 		self.world = world; self.session = new engine.Session(level,world.Projection.Tables); self.current = level.Name
 		self.session.GameTic = gameTic

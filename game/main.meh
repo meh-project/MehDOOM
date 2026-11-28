@@ -1,11 +1,7 @@
-@dot window
+@inc window
 @inc engine
 @inc app
 @inc os
-@link darwin framework AppKit
-@impl objc windowOpen "window/window.m"
-@impl objc doomAudioOpen "audio/audio.m"
-@impl objc doomPickFolder "app/launcher_picker.m"
 
 fn main()
 {
@@ -23,13 +19,13 @@ fn main()
 
 fn gameWindow(session:app.DesktopSession) error
 {
-	application,e = new Application("MehDOOM",960,720,true); if e != nil { ret e }
+	application,e = new window.Application("MehDOOM",960,720,true); if e != nil { ret e }
 	e = session.Run(application); application.Close(); ret e
 }
 
 fn launcher() error
 {
-	application,e = new Application("MehDOOM — Choose WAD",1100,760,true); if e != nil { ret e }; app.ConfigureLauncherWindow()
+	application,e = new window.Application("MehDOOM — Choose WAD",1100,760,true); if e != nil { ret e }; app.ConfigureLauncherWindow()
 	canvas,e = application.Canvas(); if e != nil { application.Close(); ret e }
 	path,pathError = app.LauncherSettingsPath(); preferences = new app.LauncherSettings
 	if pathError == nil { preferences,pathError = app.LoadLauncherSettings(path) }
@@ -39,7 +35,7 @@ fn launcher() error
 	if e == nil and preferences.Directory == "" { gallery.ChangeFolder(app.PickWADFolder(),canvas); e = gallery.Draw(canvas) }
 	for e == nil
 	{
-		event = application.Next(); if event.Kind == WindowClosed { break }
+		event = application.Next(); if event.Kind == window.WindowClosed { break }
 		action,changed = gallery.Handle(event)
 		if action == app.GalleryFolder { gallery.ChangeFolder(app.PickWADFolder(),canvas) }
 		if action == app.GalleryOpen
@@ -51,7 +47,7 @@ fn launcher() error
 				gallery.Preferences.LastWAD = options.IWAD; gallery.Save(); gallery.Close(); application.Close()
 				selectionError = gameWindow(session); if selectionError == nil { ret nil }; session = nil
 				// Failed startup can recover in a fresh launcher window.
-				application,e = new Application("MehDOOM — Choose WAD",1100,760,true); if e != nil { ret e }; app.ConfigureLauncherWindow()
+				application,e = new window.Application("MehDOOM — Choose WAD",1100,760,true); if e != nil { ret e }; app.ConfigureLauncherWindow()
 				canvas,e = application.Canvas(); if e != nil { application.Close(); ret e }
 				gallery,e = new app.Gallery(preferences,path); if e != nil { application.Close(); ret e }; gallery.Reload(canvas)
 			}

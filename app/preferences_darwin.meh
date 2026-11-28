@@ -1,0 +1,8 @@
+@mod app
+@inc os
+
+fn preferencesDirectory() string,error
+{
+	home,e = os.Home(); if e != nil { ret "",e }
+	ret os.PathJoin(home,"Library/Application Support/MehDOOM"),nil
+}

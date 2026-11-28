@@ -16,6 +16,25 @@ Chocolate Doom source copy. That copy has no independent Git metadata, so its
 revision is verified by content rather than a parent repository's Git HEAD.
 The temporary download was removed after comparison. No IWAD files are tracked.
 
+## Linux desktop backend (28 November 2026)
+
+Both executables cross-build for Debian 13 ARM64 with `mehc` 0.80.2. A QEMU
+Linux guest with SDL's dummy video and audio drivers opened the WAD gallery,
+the inspector and Freedoom Phase 2 MAP01. The smoke check exercised inspector
+search input, canvas drawing and capture, frame events, quit and streamed
+Vorbis. The map launched with FluidSynth and a General MIDI SoundFont.
+File chooser integration and presentation on X11 and Wayland were outside
+this headless check.
+
+Explicitly initialising optional session, texture and wall references fixed
+startup, inspector filtering and rendering crashes with the installed
+compiler. The room and untextured-wall checks pass. A separate portal
+assertion for an opaque masked-wall pixel still fails.
+
+The x86-64 compiler rejects the existing `SpriteFrame` map. Changing the map
+value to a class in a disposable build reached a second compiler limitation
+in the Vorbis worker's coroutine arguments.
+
 ## WAD gallery (30 October 2026)
 
 No-argument launch now opens a separate 1100 × 760 launcher window. Choosing a

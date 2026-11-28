@@ -32,11 +32,11 @@ class Settings
 
 fn settingBit(value:bool) int64 { if value { ret 1 }; ret 0 }
 
-// SettingsPath keeps preferences under Application Support, separated by IWAD.
+// SettingsPath keeps preferences separated by IWAD.
 fn SettingsPath(wad:engine.WAD) string, error
 {
-	home, e = os.Home(); if e != nil { ret "", e }
-	ret os.PathJoin(home, "Library/Application Support/MehDOOM/" + wad.Identity() + "/settings.cfg"), nil
+	directory, e = preferencesDirectory(); if e != nil { ret "", e }
+	ret os.PathJoin(directory, wad.Identity() + "/settings.cfg"), nil
 }
 
 // ParseSettings rejects malformed values before applying any preferences.

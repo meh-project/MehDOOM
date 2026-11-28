@@ -7,6 +7,7 @@ extern fn doomStreamCurrent(generation:uint64) bool
 extern fn doomStreamPush(generation:uint64, pcm:[]float32) bool,error
 extern fn doomStreamFail(generation:uint64, message:string)
 extern fn doomStreamError() error
+extern fn doomStreamFinish(generation:uint64)
 extern fn doomStreamCancel()
 extern fn doomStreamDispose()
 
@@ -19,7 +20,7 @@ fn streamWorker(decoder:take vorbis.Decoder, generation:uint64, looping:bool, co
 		if e != nil { doomStreamFail(generation,e.str()); ret }
 		if done
 		{
-			if !looping or decoder.Info.Frames == 0 { ret }; e = decoder.Reset(); if e != nil { doomStreamFail(generation,e.str()); ret }; continue
+			if !looping or decoder.Info.Frames == 0 { doomStreamFinish(generation); ret }; e = decoder.Reset(); if e != nil { doomStreamFail(generation,e.str()); ret }; continue
 		}
 		at:int64 = 0
 		for at < len(pcm) and doomStreamCurrent(generation)

@@ -1,10 +1,6 @@
 @inc inspector
 @inc window
 @inc args
-@link darwin framework AppKit
-@impl objc windowOpen "window/window.m"
-@impl objc doomAudioOpen "audio/audio.m"
-@impl objc inspectorPickWAD "inspector/picker.m"
 
 fn main()
 {

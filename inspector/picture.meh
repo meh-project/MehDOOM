@@ -12,7 +12,8 @@ class Picture
 	fn Base() gui.Widget { ret self.widget }
 	fn Set(canvas:window.Canvas, img:image.Image) error
 	{
-		next:window.Texture; e:error
+		next:window.Texture = nil
+		e:error = nil
 		if img != nil { next,e = canvas.UploadImage(img); if e != nil { ret e } }
 		if self.texture != nil { self.texture.Close() }; self.texture = next; ret nil
 	}

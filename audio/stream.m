@@ -43,6 +43,7 @@ static void doomStreamInitialise(void) {
 	}];
 	[doomAudioEngine attachNode:doomStreamNode]; [doomAudioEngine connect:doomStreamNode to:doomAudioEngine.mainMixerNode format:stereo];
 }
+void doomStreamFinish(uint64_t generation) { (void)generation; }
 void doomStreamCancel(void) {
 	DoomStream *stream=atomic_load(&doomStream); if (stream) { atomic_store(&stream->cancelled,true); atomic_store(&stream->active,false); }
 }

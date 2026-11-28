@@ -1,0 +1,3 @@
+@impl objc windowOpen "window/window.m"
+@impl objc doomAudioOpen "audio/audio.m"
+@impl objc doomPickFolder "app/launcher_picker.m"

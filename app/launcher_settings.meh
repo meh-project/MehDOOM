@@ -14,7 +14,7 @@ class LauncherSettings
 }
 fn LauncherSettingsPath() string,error
 {
-	home,e = os.Home(); if e != nil { ret "",e }; ret os.PathJoin(home,"Library/Application Support/MehDOOM/launcher.json"),nil
+	directory,e = preferencesDirectory(); if e != nil { ret "",e }; ret os.PathJoin(directory,"launcher.json"),nil
 }
 fn ParseLauncherSettings(data:string) LauncherSettings,error
 {

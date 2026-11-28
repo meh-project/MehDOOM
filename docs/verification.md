@@ -55,6 +55,22 @@ hit the following diagnostics.
 - The independent inspector build with `--static-stdlib` reports
   `native collection iteration currently requires supported hosted lists`.
 
+### Linux x86-64 build and smoke check
+
+Compiler snapshot `mehc v0.80.2-dirty` (SHA-256 prefix `4725af5dd022`)
+builds all three later standalone reproductions. The ARM64 assembler
+callback, suspending nested record assignment and string rune loop all
+run successfully in an x86-64 Linux guest.
+
+Both executables cross-build from macOS against a Debian 13 x86-64 sysroot
+with the default shared providers and with the providers embedded. In QEMU
+with SDL's dummy video and audio drivers, both build configurations passed
+the two help commands and map validation, opened the WAD gallery and
+inspector, and ran Freedoom Phase 2 MAP01. A separate smoke test passed
+inspector search input, single-line validation, canvas drawing and capture,
+frame events, quit handling and streamed Vorbis playback. Desktop file
+choosers and presentation on X11 and Wayland remain unverified.
+
 ## WAD gallery (30 October 2026)
 
 No-argument launch now opens a separate 1100 × 760 launcher window. Choosing a

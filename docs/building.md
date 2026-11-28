@@ -11,9 +11,9 @@
   Use an X11 or Wayland session for the graphical applications.
 - Your own classic DOOM, Ultimate DOOM or DOOM II IWAD to play the game.
 
-Linux ARM64 builds with `mehc` 0.80.2. Linux x86-64 still encounters compiler
-errors with the tested snapshots. See the
-[Linux x86-64 compiler retest](verification.md#linux-x86-64-compiler-retest).
+Linux ARM64 and x86-64 cross-builds have been verified with `mehc` 0.80.2
+snapshots. For x86-64, use a compiler with the fixes verified in the
+[Linux x86-64 build and smoke check](verification.md#linux-x86-64-build-and-smoke-check).
 
 On Debian 13, install the Linux development libraries and a General MIDI
 SoundFont with:

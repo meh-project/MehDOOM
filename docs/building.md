@@ -7,8 +7,9 @@
 - An installed `mehc` compiler and a C toolchain. The desktop builds were
   checked with `mehc` 0.80.2.
 - macOS 26 or later on Apple Silicon for AppKit and Metal 4.
-- Linux with SDL 3.2 or later, Cairo and FluidSynth 2 development libraries.
-  Use an X11 or Wayland session for the graphical applications.
+- Linux or FreeBSD 15.1 with SDL 3.2 or later, Cairo and
+  FluidSynth 2 development libraries. Use an X11 or Wayland session for the
+  graphical applications.
 - Your own classic DOOM, Ultimate DOOM or DOOM II IWAD to play the game.
 
 Linux ARM64 and x86-64 cross-builds have been verified with `mehc` 0.80.2
@@ -22,14 +23,26 @@ SoundFont with:
 sudo apt install clang libsdl3-dev libcairo2-dev libfluidsynth-dev fluid-soundfont-gm
 ```
 
+On FreeBSD 15.1, install the desktop libraries and General MIDI SoundFont
+as root. Use the matching FreeBSD build of the Meh toolchain.
+
+```sh
+pkg install sdl3 cairo fluidsynth fluid-soundfont
+```
+
+FreeBSD ARM64 builds run with the verification snapshot. The amd64 target
+requires a compiler with the fixes tracked in the
+[FreeBSD verification record](verification.md#freebsd-desktop-backend).
+
 SDL uses the desktop file chooser for the gallery and WAD inspector. Install
 your desktop's XDG portal and file chooser backend, or `zenity`, if file
 choosers are unavailable. Both programs also accept an explicit `--iwad` path.
 
-The Linux backend uses Cairo for the canvas and SDL for display, input and
-audio playback. The inspector supports text entry, selection and clipboard
-shortcuts. Gooey's native menu bar, accessibility integration, custom cursors,
-file fonts and drag between applications are macOS features.
+The shared SDL backend for Linux and FreeBSD uses Cairo for the canvas and SDL
+for display, input and audio playback. The inspector supports text entry,
+selection and clipboard shortcuts. Gooey's native menu bar, accessibility
+integration, custom cursors, file fonts and drag between applications are
+macOS features.
 
 ## Build both tools
 

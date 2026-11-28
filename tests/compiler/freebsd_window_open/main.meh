@@ -1,0 +1,25 @@
+@impl c windowOpen "window.c"
+extern fn windowOpen(name:string, width:int64, height:int64, focus:bool) uint64,error
+
+class Application
+{
+	handle:uint64
+
+	fn init(name:string,width:int64,height:int64,focus:bool) error
+	{
+		handle,e = windowOpen(name,width,height,focus)
+		self.handle = handle
+		ret e
+	}
+}
+
+fn background() { ret }
+
+fn main()
+{
+	task = co background()
+	detach(task)
+	application,e = new Application("probe",100,100,true)
+	if e != nil { eprintln(e.str()); exit(1) }
+	println(application.handle)
+}

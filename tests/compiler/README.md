@@ -21,6 +21,11 @@ successfully, and the application constructor passes LLVM IR generation.
 Run these programs individually under bounded external timeouts. They are not
 GUI acceptance tests.
 
+`freebsd_window_open/` uses a C function that returns a synthetic window
+handle. The FreeBSD amd64 compiler rejects its two-result constructor
+assignment during coroutine cancellation lowering. See the
+[FreeBSD verification record](../../docs/verification.md#freebsd-desktop-backend).
+
 Further issues are reproduced in `indexed_interface.meh`,
 `weak_interface_store.meh`, `constructor_float.meh`, `interface_native.meh` and
 `interface_slice.meh`; see

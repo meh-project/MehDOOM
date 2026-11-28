@@ -67,9 +67,9 @@ be controlled or saved.
 Click the gameplay view to capture the pointer. This click is consumed rather
 than firing. Focus changes and fullscreen transitions release capture; click
 again to resume looking around. Close the window or use Command-Q on macOS
-or Ctrl-Q on Linux to quit. On macOS, Command-M minimises a windowed game and
-Command-H hides the application. Returning
-leaves mouse capture released until you click the gameplay view.
+or Ctrl-Q on Linux and FreeBSD to quit. On macOS, Command-M minimises a windowed
+game and Command-H hides the application. Returning leaves mouse capture
+released until you click the gameplay view.
 
 ## Menus and shortcuts
 
@@ -113,10 +113,14 @@ HUD, menus and weapon artwork keep their proportions in widescreen. The automap
 always retains its status bar, and `+`/`−` zoom it instead of resizing the view.
 
 Both backends play sound effects, looping MIDI scores and streamed Vorbis
-music. Linux uses FluidSynth for MIDI and searches the system SoundFont
-directories for a General MIDI bank. Set `MEHDOOM_SOUNDFONT` to use a
-specific `.sf2` or `.sf3` file. An audio-device failure is reported while
-allowing the game to continue.
+music. Linux and FreeBSD use FluidSynth for MIDI and search the system
+SoundFont directories for a General MIDI bank. On FreeBSD, the
+`fluid-soundfont` package provides `/usr/local/share/sounds/sf2/FluidR3_GM.sf2`.
+Set `MEHDOOM_SOUNDFONT` to use a specific `.sf2` or `.sf3` file. An audio-device
+failure is reported while allowing the game to continue.
+
+The current FreeBSD Meh runtime defaults to one scheduler worker. Start either
+executable with `MEHPROCS=2` to stream Vorbis music.
 
 Classic uses IWAD `D_` scores and remains the default, including for old settings.
 Original selects external `O_` tracks, Remixed selects `H_`, and Custom selects
@@ -166,7 +170,7 @@ restart. Quicksave/quickload ask for confirmation and identify the selected save
 | Saves | The `saves/` directory beside that IWAD’s preferences |
 
 The preferences directory is `~/Library/Application Support/MehDOOM` on
-macOS. On Linux it is `$XDG_CONFIG_HOME/MehDOOM`, with
+macOS. On Linux and FreeBSD it is `$XDG_CONFIG_HOME/MehDOOM`, with
 `~/.config/MehDOOM` as the default.
 
 Settings and saves are written atomically. Damaged or mismatched saves report an

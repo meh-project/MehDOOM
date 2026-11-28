@@ -71,6 +71,86 @@ inspector search input, single-line validation, canvas drawing and capture,
 frame events, quit handling and streamed Vorbis playback. Desktop file
 choosers and presentation on X11 and Wayland remain unverified.
 
+## FreeBSD desktop backend
+
+Dedicated UTM QEMU guests used FreeBSD 15.1-RELEASE-p7. The ARM64 guest
+used hardware virtualisation and the amd64 guest used emulation. Both
+guests installed SDL 3.4.16, Cairo 1.18.2, FluidSynth 2.6.1 and
+fluid-soundfont 3.1. Tests used the `doom-freedoom` package and the
+repository's Vorbis fixtures.
+
+### ARM64
+
+The native Meh development compiler (SHA-256 prefix `3396ab308627`) and its
+matching providers passed these builds and checks from a clean source copy.
+
+```sh
+mehc build
+(cd game && mehc build)
+(cd viewer && mehc build)
+./doom --help
+./wadinspect --help
+iwad=/usr/local/share/doom/freedoom/freedoom2.wad
+./doom --check --iwad "$iwad" --warp 1
+MEHDOOM_TEST_IWAD="$iwad" mehc test inspector_test.meh
+mehc test settings_test.meh
+```
+
+With `SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MEHPROCS=2`, the
+gallery rendered and quit cleanly and MAP01 presented at least 30 frames.
+A separate SDL smoke program checked inspector text input, canvas capture,
+frame events, quit handling, FluidSynth MIDI and streamed Vorbis. The
+packaged SoundFont was discovered without an override. The current FreeBSD
+runtime reports one worker by default, so the Vorbis check set `MEHPROCS=2`.
+The gallery fixture used a `doom2.wad` symlink to Freedoom Phase 2 because
+the catalogue identifies classic WADs by their conventional filenames.
+
+For X11, install `xorg-vfbserver openbox xdotool xwininfo xwd zenity dejavu`
+on the guest and start the session with the following commands.
+
+```sh
+export DISPLAY=:94 SDL_VIDEO_DRIVER=x11 SDL_AUDIO_DRIVER=dummy
+export SDL_RENDER_DRIVER=software SDL_FILE_DIALOG_DRIVER=zenity
+Xvfb "$DISPLAY" -screen 0 1600x1200x24 -nolisten tcp &
+sleep 2
+openbox &
+```
+
+The gallery and game mapped and rendered. The Zenity folder picker saved
+the selected directory under `XDG_CONFIG_HOME`, and Enter launched the
+selected IWAD. The inspector opened Freedoom through Zenity, resized to
+1024 × 680, filtered to TITLEPIC from keyboard input and exported a
+320 × 200 RGBA PNG using the Zenity save dialog. The automated Open and
+Export checks used separate inspector launches after an extra Open
+dialog appeared when the first chooser returned.
+
+### amd64
+
+Package installation and the serial/SSH setup passed. The available Meh
+snapshot (SHA-256 prefix `4725af5dd022`) could not bootstrap the native amd64
+compiler. It rejected coroutine cancellation lowering on
+`compilerPath → canonicalPath → os.Realpath`. A project cross-build with
+the guest's package headers and libraries failed in the same lowering
+phase on `Application.init → windowOpen`, with both shared and embedded
+providers.
+
+The application failure reproduces without SDL libraries or game data.
+From `tests/compiler/freebsd_window_open`, use the matching FreeBSD sysroot
+plugin and run:
+
+```sh
+mehc build main.meh -T freebsd/x86_64
+```
+
+The compiler reports `coroutine owned frames and deferred cleanup require
+cancellation lowering` at the assignment of the C function's two results.
+With `-T freebsd/arm64`, the same reproducer compiled and printed `42` in
+the ARM64 guest. Native amd64 builds and desktop acceptance remain pending.
+
+After the SDL source move, macOS ARM64 rebuilt both root and standalone
+executables and Linux ARM64 and x86-64 rebuilt both root executables
+against Alpine musl sysroots.
+
 ## WAD gallery (30 October 2026)
 
 No-argument launch now opens a separate 1100 × 760 launcher window. Choosing a

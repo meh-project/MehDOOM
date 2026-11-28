@@ -1,8 +1,8 @@
 # MehDOOM
 
 DOOM and DOOM II single-player in Meh, translated from Chocolate Doom 3.1.1.
-The game and graphical WAD viewer run on macOS and Linux. The viewer browses,
-plays and exports game resources.
+The game and graphical WAD viewer run on macOS, Linux and FreeBSD ARM64.
+The viewer browses, plays and exports game resources.
 
 ## Build and play
 

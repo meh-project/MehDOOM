@@ -1,13 +1,6 @@
 @mod app
-@inc os
 
 fn preferencesDirectory() string,error
 {
-	base,ok = os.Getenv("XDG_CONFIG_HOME")
-	if !ok or !os.IsAbs(base)
-	{
-		home,e = os.Home(); if e != nil { ret "",e }
-		base = os.PathJoin(home,".config")
-	}
-	ret os.PathJoin(base,"MehDOOM"),nil
+	ret xdgPreferencesDirectory()
 }

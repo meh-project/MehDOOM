@@ -1,4 +1,4 @@
-#include "../window/linux_window.h"
+#include "../window/sdl_window.h"
 #include "meh_bridge.h"
 
 #include <math.h>
@@ -22,7 +22,7 @@ static struct {
 } gui;
 static uint64_t next_gui;
 
-static char *gui_error = "gui: could not create a Linux editor";
+static char *gui_error = "gui: could not create an SDL editor";
 
 static Editor *find_editor(uint64_t id)
 {
@@ -34,7 +34,7 @@ static void changed(Editor *e, uint64_t flags)
 {
 	e->changes |= flags;
 	e->pending = true;
-	linux_wake(gui.handle, 0);
+	sdl_wake(gui.handle, 0);
 }
 
 static void range(Editor *e, size_t *start, size_t *end)
@@ -150,7 +150,7 @@ static bool editor_event(const SDL_Event *event)
 		int command = key == SDLK_A ? 1 : key == SDLK_C ? 2 : key == SDLK_X ? 3 :
 			key == SDLK_V ? 4 : key == SDLK_Z ? (mods & SDL_KMOD_SHIFT ? 6 : 5) : key == SDLK_Y ? 6 : 0;
 		if (!command) return false;
-		if (edit_command(e, command)) linux_wake(gui.handle, 0);
+		if (edit_command(e, command)) sdl_wake(gui.handle, 0);
 		return true;
 	}
 	if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
@@ -189,16 +189,16 @@ static bool editor_event(const SDL_Event *event)
 	}
 	e->cursor = at;
 	if (!extend) e->anchor = at;
-	linux_wake(gui.handle, 0);
+	sdl_wake(gui.handle, 0);
 	return true;
 }
 
 uint64_t guiNativeOpen(uint64_t canvas)
 {
-	if (gui.handle || !linux_window(canvas)) return 0;
+	if (gui.handle || !sdl_window(canvas)) return 0;
 	gui.canvas = canvas;
 	gui.handle = ++next_gui;
-	linux_editor_event = editor_event;
+	sdl_editor_event = editor_event;
 	return gui.handle;
 }
 
@@ -208,7 +208,7 @@ bool guiEditorAlive(uint64_t editor) { return find_editor(editor) != NULL; }
 
 static void set_focus(Editor *editor)
 {
-	LinuxWindow *w = linux_window(gui.canvas);
+	SDLBackendWindow *w = sdl_window(gui.canvas);
 	gui.focused = editor;
 	if (!w) return;
 	if (editor && !(editor->flags & ReadOnly)) SDL_StartTextInput(w->window);
@@ -234,15 +234,15 @@ void guiNativeClose(uint64_t handle)
 {
 	if (!handle || handle != gui.handle) return;
 	while (gui.editors) guiEditorClose(gui.editors->id);
-	linux_cancel_wake(gui.handle);
-	linux_editor_event = NULL;
+	sdl_cancel_wake(gui.handle);
+	sdl_editor_event = NULL;
 	gui.handle = gui.canvas = gui.widget = 0;
 }
 
-void guiNativeWake(uint64_t handle, double delay) { if (handle && handle == gui.handle) linux_wake(handle, delay); }
+void guiNativeWake(uint64_t handle, double delay) { if (handle && handle == gui.handle) sdl_wake(handle, delay); }
 bool guiNativeVisible(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(gui.canvas);
+	SDLBackendWindow *w = sdl_window(gui.canvas);
 	return handle && handle == gui.handle && w &&
 		!(SDL_GetWindowFlags(w->window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
 }
@@ -440,7 +440,7 @@ double guiEditorCaret(uint64_t editor, int64_t index)
 char *guiEditorDraw(uint64_t editor)
 {
 	Editor *e = find_editor(editor);
-	LinuxWindow *w = linux_window(gui.canvas);
+	SDLBackendWindow *w = sdl_window(gui.canvas);
 	if (!e || !w || !w->draw) return gui_error;
 	if (!(e->flags & Visible)) return NULL;
 	cairo_t *cr = w->draw;
@@ -532,4 +532,4 @@ bool guiEditorPointer(uint64_t editor, int64_t kind, double x, double y, int64_t
 	return true;
 }
 
-#include "linux_desktop_features.c"
+#include "sdl_desktop_features.c"

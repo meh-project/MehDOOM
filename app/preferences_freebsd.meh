@@ -1,0 +1,6 @@
+@mod app
+
+fn preferencesDirectory() string,error
+{
+	ret xdgPreferencesDirectory()
+}

@@ -1,4 +1,5 @@
 @inc mehk
+@inc os
 
 fn targets()
 {
@@ -9,4 +10,14 @@ fn targets()
 	p.Document("ogg/COPYING")
 	p.Document("vorbis/COPYING")
 	mehk.AddProject(p)
+}
+
+fn targetsFreeBSD()
+{
+	// FreeBSD Clang does not search ports headers by default.
+	host,e = os.Uname(); if e != nil or len(host) == 0 or host[0] != "FreeBSD" { ret }
+	include,_ = os.Getenv("C_INCLUDE_PATH")
+	if include != "" { include += ":" }
+	e = os.Setenv("C_INCLUDE_PATH", include + "/usr/local/include")
+	if e != nil { eprintln(e.str()); exit(1) }
 }

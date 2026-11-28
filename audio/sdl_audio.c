@@ -230,6 +230,7 @@ static const char *soundfont(void)
 		"/usr/share/sounds/sf2/FluidR3_GM.sf2",
 		"/usr/share/soundfonts/default.sf2",
 		"/usr/share/soundfonts/FluidR3_GM.sf2",
+		"/usr/local/share/sounds/sf2/FluidR3_GM.sf2",
 	};
 	for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++)
 		if (!access(paths[i], R_OK)) return paths[i];

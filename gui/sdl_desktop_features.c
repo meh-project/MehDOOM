@@ -1,5 +1,5 @@
-// Included by linux_gui.c. SDL supplies native system cursors and clipboard
-// access. Gooey's in-window drag path remains available on Linux.
+// Included by sdl_gui.c. SDL supplies native system cursors and clipboard
+// access. Gooey's in-window drag path remains available with the SDL backend.
 uint64_t guiCursorPreset(int64_t role)
 {
 	static const SDL_SystemCursor cursors[] = {
@@ -26,7 +26,7 @@ uint64_t guiCursorCreate(uint64_t canvas, meh_list *textures, meh_list *geometry
 {
 	return 0;
 }
-char *guiCursorError(void) { return "gui: custom cursors are unavailable on Linux"; }
+char *guiCursorError(void) { return "gui: custom cursors are unavailable with the SDL backend"; }
 void guiCursorSoftware(uint64_t handle, bool software) {}
 void guiCursorPosition(uint64_t handle, double x, double y) {}
 
@@ -46,10 +46,10 @@ char *guiDragFile(uint64_t handle, int64_t index) { return ""; }
 bool guiDragLocal(uint64_t handle) { return false; }
 double guiDragScene(uint64_t handle, double coordinate, int64_t axis)
 {
-	LinuxWindow *w = linux_window(gui.canvas);
+	SDLBackendWindow *w = sdl_window(gui.canvas);
 	if (!w || handle != gui.handle) return 0;
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	return v.scale > 0 ? (coordinate * v.backing - (axis ? v.y : v.x)) / v.scale : 0;
 }
-uint64_t guiDragModifiers(void) { return linux_modifiers(SDL_GetModState()); }
+uint64_t guiDragModifiers(void) { return sdl_modifiers(SDL_GetModState()); }
 void guiDragPreview(uint64_t handle, uint64_t texture, double width, double height, double x, double y) {}

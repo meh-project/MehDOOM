@@ -1,6 +1,6 @@
-// Included by linux_window.c to use the generated Meh bridge.
-struct LinuxTexture {
-	LinuxTexture *next;
+// Included by sdl_window.c to use the generated Meh bridge.
+struct SDLBackendTexture {
+	SDLBackendTexture *next;
 	cairo_surface_t *surface;
 	uint64_t id;
 };
@@ -12,7 +12,7 @@ static char *canvas_status(cairo_status_t status)
 
 static cairo_t *drawing(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	return w ? w->draw : NULL;
 }
 
@@ -42,15 +42,15 @@ static bool valid_operator(int64_t mode)
 
 char *canvasOpen(uint64_t handle)
 {
-	return linux_window(handle) ? NULL : "canvas: invalid window";
+	return sdl_window(handle) ? NULL : "canvas: invalid window";
 }
 
 void canvasSize(uint64_t handle, meh_ret_canvasSize *out)
 {
 	*out = (meh_ret_canvasSize){0};
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) { out->f2 = "canvas: invalid window"; return; }
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	out->f0 = v.width;
 	out->f1 = v.height;
 }
@@ -58,9 +58,9 @@ void canvasSize(uint64_t handle, meh_ret_canvasSize *out)
 void canvasPoints(uint64_t handle, meh_ret_canvasPoints *out)
 {
 	*out = (meh_ret_canvasPoints){0};
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) { out->f3 = "canvas: invalid window"; return; }
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	out->f0 = v.points_w;
 	out->f1 = v.points_h;
 	out->f2 = v.backing;
@@ -69,9 +69,9 @@ void canvasPoints(uint64_t handle, meh_ret_canvasPoints *out)
 void canvasLayout(uint64_t handle, meh_ret_canvasLayout *out)
 {
 	*out = (meh_ret_canvasLayout){0};
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) { out->f5 = "canvas: invalid window"; return; }
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	out->f0 = v.scene_w;
 	out->f1 = v.scene_h;
 	out->f2 = v.scale;
@@ -81,7 +81,7 @@ void canvasLayout(uint64_t handle, meh_ret_canvasLayout *out)
 
 char *canvasSetResizeMode(uint64_t handle, int64_t mode)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || (mode != 0 && mode != 1)) return "canvas: invalid resize mode or window";
 	w->resize_mode = (int)mode;
 	return NULL;
@@ -90,18 +90,18 @@ char *canvasSetResizeMode(uint64_t handle, int64_t mode)
 void canvasResizeMode(uint64_t handle, meh_ret_canvasResizeMode *out)
 {
 	*out = (meh_ret_canvasResizeMode){0};
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) { out->f1 = "canvas: invalid window"; return; }
 	out->f0 = w->resize_mode;
 }
 
 char *canvasSpace(uint64_t handle, int64_t space, double x, double y, double width, double height)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	double clip[] = {x, y, width, height};
 	if (!w || !w->draw || (space != 0 && space != 1) || !finite_values(clip, 4) ||
 		(width < 0 && width != -1) || height < 0) return "canvas: invalid coordinate space or clip";
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	cairo_t *cr = w->draw;
 	cairo_identity_matrix(cr);
 	cairo_reset_clip(cr);
@@ -124,9 +124,9 @@ char *canvasSpace(uint64_t handle, int64_t space, double x, double y, double wid
 
 char *canvasBegin(uint64_t handle, double r, double g, double b, double a)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || w->snapshot || !valid_colour((double[]){r,g,b,a})) return "canvas: invalid frame or clear colour";
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	if (v.width <= 0 || v.height <= 0) return "canvas: window has no drawable area";
 	if (w->draw) cairo_destroy(w->draw);
 	if (w->back && (cairo_image_surface_get_width(w->back) != v.width ||
@@ -196,7 +196,7 @@ char *canvasDraw(uint64_t handle, int64_t kind, double x, double y, double x2, d
 	return canvas_status(cairo_status(cr));
 }
 
-char *linux_present(LinuxWindow *w)
+char *sdl_present(SDLBackendWindow *w)
 {
 	if (SDL_GetWindowFlags(w->window) & SDL_WINDOW_MINIMIZED) return NULL;
 	int width = cairo_image_surface_get_width(w->front);
@@ -219,7 +219,7 @@ char *linux_present(LinuxWindow *w)
 
 char *canvasPresent(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || !w->draw || w->snapshot) return "canvas: Present requires an unstaged open frame";
 	char *error = canvas_status(cairo_status(w->draw));
 	cairo_destroy(w->draw);
@@ -228,7 +228,7 @@ char *canvasPresent(uint64_t handle)
 	cairo_surface_t *previous = w->front;
 	w->front = w->back;
 	w->back = previous;
-	return linux_present(w);
+	return sdl_present(w);
 }
 
 static cairo_surface_t *copy_surface(cairo_surface_t *src, int x, int y, int width, int height)
@@ -244,7 +244,7 @@ static cairo_surface_t *copy_surface(cairo_surface_t *src, int x, int y, int wid
 
 char *canvasStage(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || !w->draw || w->snapshot) return "canvas: staging requires an unstaged open frame";
 	w->snapshot = copy_surface(w->back, 0, 0,
 		cairo_image_surface_get_width(w->back), cairo_image_surface_get_height(w->back));
@@ -257,7 +257,7 @@ char *canvasStage(uint64_t handle)
 
 char *canvasFinishStage(uint64_t handle, bool commit)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || !w->snapshot) return "canvas: no staged frame";
 	if (!commit) {
 		cairo_save(w->draw);
@@ -274,18 +274,18 @@ char *canvasFinishStage(uint64_t handle, bool commit)
 	return canvas_status(cairo_status(w->draw));
 }
 
-static uint64_t keep_texture(LinuxWindow *w, cairo_surface_t *surface)
+static uint64_t keep_texture(SDLBackendWindow *w, cairo_surface_t *surface)
 {
-	LinuxTexture *texture = cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS ? malloc(sizeof *texture) : NULL;
+	SDLBackendTexture *texture = cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS ? malloc(sizeof *texture) : NULL;
 	if (!texture) { cairo_surface_destroy(surface); return 0; }
-	*texture = (LinuxTexture){.next = w->textures, .surface = surface, .id = ++w->next_texture};
+	*texture = (SDLBackendTexture){.next = w->textures, .surface = surface, .id = ++w->next_texture};
 	w->textures = texture;
 	return texture->id;
 }
 
-cairo_surface_t *linux_texture(LinuxWindow *w, uint64_t id)
+cairo_surface_t *sdl_texture(SDLBackendWindow *w, uint64_t id)
 {
-	for (LinuxTexture *t = w ? w->textures : NULL; t; t = t->next) if (t->id == id) return t->surface;
+	for (SDLBackendTexture *t = w ? w->textures : NULL; t; t = t->next) if (t->id == id) return t->surface;
 	return NULL;
 }
 
@@ -314,7 +314,7 @@ static char *update_pixels(cairo_surface_t *surface, const meh_list *pixels)
 void canvasUpload(uint64_t handle, int64_t width, int64_t height, meh_list *pixels, meh_ret_canvasUpload *out)
 {
 	*out = (meh_ret_canvasUpload){0};
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || width <= 0 || height <= 0 || width > 16384 || height > 16384) {
 		out->f1 = "canvas: invalid texture dimensions or window";
 		return;
@@ -329,14 +329,14 @@ void canvasUpload(uint64_t handle, int64_t width, int64_t height, meh_list *pixe
 
 char *canvasUpdate(uint64_t h, uint64_t id, meh_list *pixels)
 {
-	cairo_surface_t *surface = linux_texture(linux_window(h), id);
+	cairo_surface_t *surface = sdl_texture(sdl_window(h), id);
 	return surface ? update_pixels(surface, pixels) : "canvas: invalid texture";
 }
 
 void canvasTextureSize(uint64_t h, uint64_t id, meh_ret_canvasTextureSize *out)
 {
 	*out = (meh_ret_canvasTextureSize){0};
-	cairo_surface_t *surface = linux_texture(linux_window(h), id);
+	cairo_surface_t *surface = sdl_texture(sdl_window(h), id);
 	if (surface) {
 		out->f0 = cairo_image_surface_get_width(surface);
 		out->f1 = cairo_image_surface_get_height(surface);
@@ -345,12 +345,12 @@ void canvasTextureSize(uint64_t h, uint64_t id, meh_ret_canvasTextureSize *out)
 
 void canvasTextureClose(uint64_t h, uint64_t id)
 {
-	LinuxWindow *w = linux_window(h);
+	SDLBackendWindow *w = sdl_window(h);
 	if (!w) return;
-	LinuxTexture **link = &w->textures;
+	SDLBackendTexture **link = &w->textures;
 	while (*link && (*link)->id != id) link = &(*link)->next;
 	if (*link) {
-		LinuxTexture *t = *link;
+		SDLBackendTexture *t = *link;
 		*link = t->next;
 		cairo_surface_destroy(t->surface);
 		free(t);
@@ -372,7 +372,7 @@ static void paint_texture(cairo_t *cr, cairo_surface_t *surface, double width, d
 char *canvasSampledImage(uint64_t h, uint64_t id, double x, double y, double width, double height, int64_t sampling)
 {
 	cairo_t *cr = drawing(h);
-	cairo_surface_t *surface = linux_texture(linux_window(h), id);
+	cairo_surface_t *surface = sdl_texture(sdl_window(h), id);
 	if (!cr || !surface || !finite_values((double[]){x,y,width,height}, 4) ||
 		width <= 0 || height <= 0 || (sampling != 0 && sampling != 1)) return "canvas: invalid image draw";
 	cairo_save(cr);
@@ -390,10 +390,10 @@ char *canvasImage(uint64_t h, uint64_t id, double x, double y, double width, dou
 
 uint64_t canvasCapture(uint64_t handle, int64_t units, double x, double y, double width, double height)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w || !w->front || (units != 0 && units != 1) || !finite_values((double[]){x,y,width,height}, 4) ||
 		width <= 0 || height <= 0) return 0;
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	double scale = units ? v.backing : v.scale;
 	double ox = units ? 0 : v.x, oy = units ? 0 : v.y;
 	int source_w = cairo_image_surface_get_width(w->front), source_h = cairo_image_surface_get_height(w->front);
@@ -464,7 +464,7 @@ static void tint_surface(cairo_surface_t *surface, const double *colour)
 static char *draw_sprites(uint64_t h, meh_list *textures, meh_list *geometry, meh_list *colours,
 	meh_list *modes, int64_t count)
 {
-	LinuxWindow *w = linux_window(h);
+	SDLBackendWindow *w = sdl_window(h);
 	if (!w || !w->draw || !textures || !geometry || count < 0 || count > INT_MAX / 12 ||
 		(uint64_t)count > textures->length || (uint64_t)count * 12 > geometry->length ||
 		(colours && (uint64_t)count * 4 > colours->length) || (modes && (uint64_t)count > modes->length))
@@ -474,7 +474,7 @@ static char *draw_sprites(uint64_t h, meh_list *textures, meh_list *geometry, me
 	const double *tint = colours ? (const double *)colours->items : NULL;
 	const int64_t *blends = modes ? modes->items : NULL;
 	for (int64_t i = 0; i < count; i++, v += 12) {
-		cairo_surface_t *source = linux_texture(w, ids[i]);
+		cairo_surface_t *source = sdl_texture(w, ids[i]);
 		const double *c = tint ? tint + i*4 : (double[]){1,1,1,1};
 		int64_t mode = blends ? blends[i] : 0;
 		if (!source || !finite_values(v, 12) || !valid_colour(c) || !valid_operator(mode) ||
@@ -516,7 +516,7 @@ char *canvasStyledSprites(uint64_t h, meh_list *textures, meh_list *geometry, me
 	return draw_sprites(h, textures, geometry, colours, modes, count);
 }
 
-void linux_canvas_close(LinuxWindow *w)
+void sdl_canvas_close(SDLBackendWindow *w)
 {
 	if (w->draw) cairo_destroy(w->draw);
 	if (w->front) cairo_surface_destroy(w->front);

@@ -1,4 +1,4 @@
 @link linux SDL3 cairo fluidsynth m
-@impl c windowOpen "window/linux_window.c"
-@impl c doomAudioOpen "audio/linux_audio.c"
-@impl c guiNativeOpen "gui/linux_gui.c"
+@impl c windowOpen "window/sdl_window.c"
+@impl c doomAudioOpen "audio/sdl_audio.c"
+@impl c guiNativeOpen "gui/sdl_gui.c"

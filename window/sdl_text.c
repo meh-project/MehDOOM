@@ -1,17 +1,17 @@
-// Included by linux_window.c.
+// Included by sdl_window.c.
 typedef struct {
 	char *text;
 	cairo_text_extents_t extents;
-} LinuxLine;
+} SDLBackendLine;
 
 typedef struct {
 	cairo_scaled_font_t *font;
 	cairo_font_extents_t metrics;
-	LinuxLine *lines;
+	SDLBackendLine *lines;
 	size_t count, capacity;
 	double width, available;
 	int alignment;
-} LinuxText;
+} SDLBackendText;
 
 void textFontOpen(int64_t kind, char *name, double size, meh_ret_textFontOpen *out)
 {
@@ -44,7 +44,7 @@ void textFontClose(uint64_t handle)
 
 void textLayoutClose(uint64_t handle)
 {
-	LinuxText *layout = (LinuxText *)(uintptr_t)handle;
+	SDLBackendText *layout = (SDLBackendText *)(uintptr_t)handle;
 	if (!layout) return;
 	for (size_t i = 0; i < layout->count; i++) free(layout->lines[i].text);
 	free(layout->lines);
@@ -52,7 +52,7 @@ void textLayoutClose(uint64_t handle)
 	free(layout);
 }
 
-static bool measure_line(LinuxText *layout, char *text, char *end, cairo_text_extents_t *metrics)
+static bool measure_line(SDLBackendText *layout, char *text, char *end, cairo_text_extents_t *metrics)
 {
 	char saved = *end;
 	*end = '\0';
@@ -61,16 +61,16 @@ static bool measure_line(LinuxText *layout, char *text, char *end, cairo_text_ex
 	return cairo_scaled_font_status(layout->font) == CAIRO_STATUS_SUCCESS;
 }
 
-static bool keep_line(LinuxText *layout, char *start, char *end)
+static bool keep_line(SDLBackendText *layout, char *start, char *end)
 {
 	if (layout->count == layout->capacity) {
 		size_t capacity = layout->capacity ? layout->capacity * 2 : 8;
-		LinuxLine *lines = realloc(layout->lines, capacity * sizeof *lines);
+		SDLBackendLine *lines = realloc(layout->lines, capacity * sizeof *lines);
 		if (!lines) return false;
 		layout->lines = lines;
 		layout->capacity = capacity;
 	}
-	LinuxLine line;
+	SDLBackendLine line;
 	if (!measure_line(layout, start, end, &line.extents)) return false;
 	line.text = strndup(start, (size_t)(end - start));
 	if (!line.text) return false;
@@ -79,7 +79,7 @@ static bool keep_line(LinuxText *layout, char *start, char *end)
 	return true;
 }
 
-static bool wrap_paragraph(LinuxText *layout, char *start, char *end)
+static bool wrap_paragraph(SDLBackendText *layout, char *start, char *end)
 {
 	if (layout->available <= 0 || start == end) return keep_line(layout, start, end);
 	while (start < end) {
@@ -108,7 +108,7 @@ void textLayoutOpen(uint64_t font, char *text, double width, int64_t alignment, 
 		out->f1 = "text: invalid layout";
 		return;
 	}
-	LinuxText *layout = calloc(1, sizeof *layout);
+	SDLBackendText *layout = calloc(1, sizeof *layout);
 	char *copy = strdup(text);
 	if (!layout || !copy) {
 		free(layout);
@@ -136,7 +136,7 @@ void textLayoutOpen(uint64_t font, char *text, double width, int64_t alignment, 
 	free(copy);
 }
 
-static double line_x(const LinuxText *layout, const LinuxLine *line)
+static double line_x(const SDLBackendText *layout, const SDLBackendLine *line)
 {
 	double width = layout->available > 0 ? layout->available : layout->width;
 	double extra = fmax(0, width - line->extents.x_advance);
@@ -146,7 +146,7 @@ static double line_x(const LinuxText *layout, const LinuxLine *line)
 void textMetrics(uint64_t handle, meh_ret_textMetrics *out)
 {
 	*out = (meh_ret_textMetrics){0};
-	LinuxText *layout = (LinuxText *)(uintptr_t)handle;
+	SDLBackendText *layout = (SDLBackendText *)(uintptr_t)handle;
 	if (!layout) return;
 	out->f0 = layout->width;
 	out->f1 = layout->metrics.height * layout->count;
@@ -154,7 +154,7 @@ void textMetrics(uint64_t handle, meh_ret_textMetrics *out)
 	out->f7 = layout->count;
 	double left = INFINITY, top = INFINITY, right = -INFINITY, bottom = -INFINITY;
 	for (size_t i = 0; i < layout->count; i++) {
-		LinuxLine *line = layout->lines + i;
+		SDLBackendLine *line = layout->lines + i;
 		if (line->extents.width <= 0 || line->extents.height <= 0) continue;
 		double x = line_x(layout, line) + line->extents.x_bearing;
 		double y = out->f6 + i * layout->metrics.height + line->extents.y_bearing;
@@ -175,7 +175,7 @@ char *canvasTextStyle(uint64_t h, uint64_t id, double x, double y, double r, dou
 	int64_t mode, bool tint)
 {
 	cairo_t *cr = drawing(h);
-	LinuxText *layout = (LinuxText *)(uintptr_t)id;
+	SDLBackendText *layout = (SDLBackendText *)(uintptr_t)id;
 	if (!cr || !layout || !isfinite(x) || !isfinite(y) || !valid_colour((double[]){r,g,b,a}) ||
 		!valid_operator(mode)) return "canvas: invalid text draw";
 	cairo_save(cr);

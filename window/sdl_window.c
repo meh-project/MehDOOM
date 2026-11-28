@@ -1,4 +1,4 @@
-#include "linux_window.h"
+#include "sdl_window.h"
 #include "meh_bridge.h"
 
 #include <limits.h>
@@ -6,18 +6,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-static LinuxWindow desktop;
+static SDLBackendWindow desktop;
 static uint64_t next_handle;
-bool (*linux_editor_event)(const SDL_Event *event);
+bool (*sdl_editor_event)(const SDL_Event *event);
 
-LinuxWindow *linux_window(uint64_t handle)
+SDLBackendWindow *sdl_window(uint64_t handle)
 {
 	return handle && handle == desktop.handle ? &desktop : NULL;
 }
 
-LinuxViewport linux_viewport(LinuxWindow *w)
+SDLBackendViewport sdl_viewport(SDLBackendWindow *w)
 {
-	LinuxViewport v = {0};
+	SDLBackendViewport v = {0};
 	SDL_GetWindowSize(w->window, &v.points_w, &v.points_h);
 	SDL_GetRenderOutputSize(w->renderer, &v.width, &v.height);
 	if (v.points_w <= 0) v.points_w = w->initial_width;
@@ -64,7 +64,7 @@ void windowOpen(char *name, int64_t width, int64_t height, bool focus, meh_ret_w
 		static char message[512];
 		SDL_snprintf(message, sizeof message, "window: %s", SDL_GetError());
 		if (desktop.window) SDL_DestroyWindow(desktop.window);
-		desktop = (LinuxWindow){0};
+		desktop = (SDLBackendWindow){0};
 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
 		out->f1 = message;
 		return;
@@ -78,56 +78,56 @@ void windowOpen(char *name, int64_t width, int64_t height, bool focus, meh_ret_w
 
 void windowClose(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) return;
-	linux_canvas_close(w);
+	sdl_canvas_close(w);
 	SDL_DestroyRenderer(w->renderer);
 	SDL_DestroyWindow(w->window);
-	*w = (LinuxWindow){0};
+	*w = (SDLBackendWindow){0};
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
 char *windowMouseCapture(uint64_t handle, bool captured)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) return "window: invalid handle";
 	return SDL_SetWindowRelativeMouseMode(w->window, captured) ? NULL : (char *)SDL_GetError();
 }
 
 bool windowMouseCaptured(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	return w && SDL_GetWindowRelativeMouseMode(w->window);
 }
 
 bool windowFullscreen(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	return w && (SDL_GetWindowFlags(w->window) & SDL_WINDOW_FULLSCREEN);
 }
 
 char *windowToggleFullscreen(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) return "window: invalid handle";
 	return SDL_SetWindowFullscreen(w->window, !windowFullscreen(handle)) ? NULL : (char *)SDL_GetError();
 }
 
 void windowRequestQuit(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (w) w->quit = true;
 }
 
 void windowResolveQuit(uint64_t handle, bool approve)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (w && approve) w->closed = true;
 }
 
 char *windowStartFrames(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (!w) return "window: invalid handle";
 	if (!w->frames) {
 		w->frames = true;
@@ -138,11 +138,11 @@ char *windowStartFrames(uint64_t handle)
 
 void windowStopFrames(uint64_t handle)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	if (w) w->frames = false;
 }
 
-void linux_wake(uint64_t code, double delay)
+void sdl_wake(uint64_t code, double delay)
 {
 	double deadline = MonotonicTime() + fmax(0, delay);
 	if (!desktop.wake_code || deadline < desktop.wake_at) {
@@ -151,12 +151,12 @@ void linux_wake(uint64_t code, double delay)
 	}
 }
 
-void linux_cancel_wake(uint64_t code)
+void sdl_cancel_wake(uint64_t code)
 {
 	if (desktop.wake_code == code) desktop.wake_code = 0;
 }
 
-uint64_t linux_modifiers(SDL_Keymod mods)
+uint64_t sdl_modifiers(SDL_Keymod mods)
 {
 	return (mods & SDL_KMOD_GUI ? 1048576u : 0) |
 		(mods & SDL_KMOD_ALT ? 524288u : 0) |
@@ -186,9 +186,9 @@ static const uint8_t key_codes[SDL_SCANCODE_COUNT] = {
 	[SDL_SCANCODE_PAUSE]=113, [SDL_SCANCODE_KP_PLUS]=69, [SDL_SCANCODE_KP_MINUS]=78,
 };
 
-static void pointer(LinuxWindow *w, meh_ret_windowNext *out, double x, double y)
+static void pointer(SDLBackendWindow *w, meh_ret_windowNext *out, double x, double y)
 {
-	LinuxViewport v = linux_viewport(w);
+	SDLBackendViewport v = sdl_viewport(w);
 	out->f8 = x;
 	out->f9 = y;
 	if (v.scale > 0) {
@@ -197,11 +197,11 @@ static void pointer(LinuxWindow *w, meh_ret_windowNext *out, double x, double y)
 	}
 }
 
-static void dispatch(LinuxWindow *w, const SDL_Event *event, meh_ret_windowNext *out)
+static void dispatch(SDLBackendWindow *w, const SDL_Event *event, meh_ret_windowNext *out)
 {
 	out->f5 = event->common.timestamp / 1e9;
-	out->f4 = linux_modifiers(SDL_GetModState());
-	if (linux_editor_event && linux_editor_event(event)) return;
+	out->f4 = sdl_modifiers(SDL_GetModState());
+	if (sdl_editor_event && sdl_editor_event(event)) return;
 	switch (event->type) {
 	case SDL_EVENT_QUIT:
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -215,7 +215,7 @@ static void dispatch(LinuxWindow *w, const SDL_Event *event, meh_ret_windowNext 
 	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 	case SDL_EVENT_WINDOW_EXPOSED:
 	case SDL_EVENT_WINDOW_RESTORED:
-		if (w->front) linux_present(w);
+		if (w->front) sdl_present(w);
 		out->f0 = 12;
 		break;
 	case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -235,7 +235,7 @@ static void dispatch(LinuxWindow *w, const SDL_Event *event, meh_ret_windowNext 
 		else out->f0 = event->key.down ? 4 : 5;
 		uint8_t key = scan < SDL_SCANCODE_COUNT ? key_codes[scan] : 0;
 		out->f3 = key || scan == SDL_SCANCODE_A ? key : 255;
-		out->f4 = linux_modifiers(event->key.mod);
+		out->f4 = sdl_modifiers(event->key.mod);
 		out->f13 = event->key.repeat;
 		break;
 	}
@@ -268,7 +268,7 @@ static void dispatch(LinuxWindow *w, const SDL_Event *event, meh_ret_windowNext 
 
 void windowNext(uint64_t handle, double deadline, meh_ret_windowNext *out)
 {
-	LinuxWindow *w = linux_window(handle);
+	SDLBackendWindow *w = sdl_window(handle);
 	for (;;) {
 		*out = (meh_ret_windowNext){0};
 		if (!w || w->closed) { out->f0 = 6; return; }
@@ -315,15 +315,15 @@ void windowNext(uint64_t handle, double deadline, meh_ret_windowNext *out)
 
 void windowAddMenu(uint64_t handle, uint64_t parent, char *title, meh_ret_windowAddMenu *out)
 {
-	*out = (meh_ret_windowAddMenu){.f1 = "window: native menu bars are unavailable on Linux"};
+	*out = (meh_ret_windowAddMenu){.f1 = "window: native menu bars are unavailable with the SDL backend"};
 }
 
 char *windowAddItem(uint64_t h, uint64_t menu, uint64_t id, char *title, char *key, uint64_t mods)
-{ return "window: native menu bars are unavailable on Linux"; }
+{ return "window: native menu bars are unavailable with the SDL backend"; }
 char *windowAddSeparator(uint64_t h, uint64_t menu)
-{ return "window: native menu bars are unavailable on Linux"; }
+{ return "window: native menu bars are unavailable with the SDL backend"; }
 char *windowSetItemChecked(uint64_t h, uint64_t menu, uint64_t id, bool checked)
-{ return "window: native menu bars are unavailable on Linux"; }
+{ return "window: native menu bars are unavailable with the SDL backend"; }
 
 typedef struct {
 	SDL_Semaphore *done;
@@ -360,5 +360,5 @@ char *inspectorSavePath(char *name) { return pick_path(2, name); }
 void doomGalleryMinimum(void) { if (desktop.window) SDL_SetWindowMinimumSize(desktop.window, 360, 320); }
 void inspectorMinimum(void) { if (desktop.window) SDL_SetWindowMinimumSize(desktop.window, 880, 600); }
 
-#include "linux_canvas.c"
-#include "linux_text.c"
+#include "sdl_canvas.c"
+#include "sdl_text.c"

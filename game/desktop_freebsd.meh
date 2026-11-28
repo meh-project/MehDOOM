@@ -1,0 +1,3 @@
+@link freebsd SDL3 cairo fluidsynth m
+@impl c windowOpen "window/sdl_window.c"
+@impl c doomAudioOpen "audio/sdl_audio.c"

@@ -67,9 +67,9 @@ be controlled or saved.
 Click the gameplay view to capture the pointer. This click is consumed rather
 than firing. Focus changes and fullscreen transitions release capture; click
 again to resume looking around. Close the window or use Command-Q on macOS
-or Ctrl-Q on Linux and FreeBSD to quit. On macOS, Command-M minimises a windowed
-game and Command-H hides the application. Returning leaves mouse capture
-released until you click the gameplay view.
+or Ctrl-Q on Linux, FreeBSD and Windows to quit. On macOS, Command-M minimises
+a windowed game and Command-H hides the application. Returning leaves mouse
+capture released until you click the gameplay view.
 
 ## Menus and shortcuts
 
@@ -113,10 +113,11 @@ HUD, menus and weapon artwork keep their proportions in widescreen. The automap
 always retains its status bar, and `+`/`−` zoom it instead of resizing the view.
 
 Both backends play sound effects, looping MIDI scores and streamed Vorbis
-music. Linux and FreeBSD use FluidSynth for MIDI and search the system
-SoundFont directories for a General MIDI bank. On FreeBSD, the
+music. The SDL backend uses FluidSynth for MIDI. Linux and FreeBSD search the
+system SoundFont directories for a General MIDI bank. On FreeBSD, the
 `fluid-soundfont` package provides `/usr/local/share/sounds/sf2/FluidR3_GM.sf2`.
-Set `MEHDOOM_SOUNDFONT` to use a specific `.sf2` or `.sf3` file. An audio-device
+On Windows, set `MEHDOOM_SOUNDFONT` to select a General MIDI bank. The same
+variable overrides automatic discovery on Linux and FreeBSD. An audio-device
 failure is reported while allowing the game to continue.
 
 The current FreeBSD Meh runtime defaults to one scheduler worker. Start either
@@ -171,7 +172,8 @@ restart. Quicksave/quickload ask for confirmation and identify the selected save
 
 The preferences directory is `~/Library/Application Support/MehDOOM` on
 macOS. On Linux and FreeBSD it is `$XDG_CONFIG_HOME/MehDOOM`, with
-`~/.config/MehDOOM` as the default.
+`~/.config/MehDOOM` as the default. On Windows it is `%APPDATA%\MehDOOM`,
+with `%USERPROFILE%\AppData\Roaming\MehDOOM` as the fallback.
 
 Settings and saves are written atomically. Damaged or mismatched saves report an
 error and leave the current game intact. Saves use MehDOOM’s own versioned format;

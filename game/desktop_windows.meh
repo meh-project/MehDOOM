@@ -1,0 +1,3 @@
+@link windows SDL3 cairo fluidsynth ucrtbase mingwex clang_rt
+@impl c windowOpen "window/sdl_window.c"
+@impl c doomAudioOpen "audio/sdl_audio.c"

@@ -3,7 +3,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 #include "meh_bridge.h"
 
 enum { Rate = 44100, Voices = 16, Chunk = 1024, StreamFrames = 65536 };
@@ -222,6 +224,10 @@ void doomAudioStop(void)
 
 static const char *soundfont(void)
 {
+#ifdef _WIN32
+	const char *configured = SDL_getenv("MEHDOOM_SOUNDFONT");
+	return configured && *configured ? configured : NULL;
+#else
 	const char *configured = getenv("MEHDOOM_SOUNDFONT");
 	if (configured && *configured) return configured;
 	const char *paths[] = {
@@ -235,6 +241,7 @@ static const char *soundfont(void)
 	for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++)
 		if (!access(paths[i], R_OK)) return paths[i];
 	return NULL;
+#endif
 }
 
 static char *open_synth(void)

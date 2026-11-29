@@ -177,9 +177,33 @@ hand-written declaration for the bridge result advanced the probe to
 diagnostic for one `string` argument with a scalar result and one scalar
 argument with a `(value, error)` result.
 
-The port needs the Win64 C bridge support used by the shared backend,
-including safe native calls with coroutines enabled. Windows application
-builds and runtime checks remain pending.
+The 0.81.0 port attempt stopped at the Win64 C bridge, including the path
+for native calls with coroutines enabled.
+
+### Meh 0.81.2 retest
+
+The installed `mehc v0.81.2` (SHA-256 prefix `27bc83f15a82`) built the
+window constructor probe and both smaller Win64 bridge probes. The
+constructor printed `42` under CrossOver with coroutine use enabled.
+
+Both Windows amd64 executables cross-built from the repository root and
+their standalone directories with Clang and the MSYS2 UCRT64 libraries.
+The commands and COFF archive names are in the [Windows build guide](building.md#windows-builds).
+The two help commands and `doom.exe --check --iwad doom2.wad --warp 1`
+passed under CrossOver with Freedoom Phase 2 0.13.0. MAP01 reported
+1,189 vertices, 1,274 lines, 211 sectors and 200 things.
+
+With dummy audio, the inspector smoke programme passed text input,
+canvas capture, frame events, quit, FluidSynth MIDI and Vorbis on both the
+SDL dummy and Windows video drivers. It used the FluidR3 GM bank through
+`MEHDOOM_SOUNDFONT` and set `MEHPROCS=2` for the streaming check.
+The gallery, MAP01 and inspector also mapped visible windows under
+CrossOver. The inspector resized and both the gallery and inspector
+closed through the window manager. The automated MAP01 close timed out
+with the SoundFont loaded. Native Windows testing remains pending.
+
+The macOS ARM64 and Linux ARM64 and x86-64 root builds passed again after
+adding the Windows bindings.
 
 ## WAD gallery (30 October 2026)
 

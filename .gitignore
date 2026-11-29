@@ -1,10 +1,14 @@
 /doom
+/doom.exe
 /wadinspect
+/wadinspect.exe
 /wadinspect.dSYM/
 /doom.dSYM/
 /game/doom
+/game/doom.exe
 /game/doom.dSYM/
 /viewer/wadinspect
+/viewer/wadinspect.exe
 /viewer/wadinspect.dSYM/
 /build/
 /dist/

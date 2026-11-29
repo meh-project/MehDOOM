@@ -198,9 +198,12 @@ canvas capture, frame events, quit, FluidSynth MIDI and Vorbis on both the
 SDL dummy and Windows video drivers. It used the FluidR3 GM bank through
 `MEHDOOM_SOUNDFONT` and set `MEHPROCS=2` for the streaming check.
 The gallery, MAP01 and inspector also mapped visible windows under
-CrossOver. The inspector resized and both the gallery and inspector
-closed through the window manager. The automated MAP01 close timed out
-with the SoundFont loaded. Native Windows testing remains pending.
+CrossOver. The inspector resized and all three windows closed through the
+window manager. The first MAP01 close timed out with a 12-second wait and
+the 142 MB SoundFont configured. It passed with a 50-second wait, and
+without a SoundFont it passed within the original wait. A separate test
+also closed the audio output with MIDI active. Native Windows testing
+remains pending.
 
 The macOS ARM64 and Linux ARM64 and x86-64 root builds passed again after
 adding the Windows bindings.

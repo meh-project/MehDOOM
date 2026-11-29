@@ -108,7 +108,7 @@ a specific discrepancy; they are not the default development checklist.
 
 Ogg framing and Vorbis decoding are independent local modules. No native codec
 is linked by either executable. Their BSD notices and pinned provenance are in
-[ogg](../ogg/README.md) and [vorbis](../vorbis/README.md).
+[ogg](../third-party/ogg/README.md) and [vorbis](../third-party/vorbis/README.md).
 
 ```sh
 mehc test ogg_test.meh

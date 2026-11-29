@@ -33,6 +33,8 @@ The root build produces `doom` and `wadinspect`. Each can also be built alone:
 
 You can also run `mehc build` inside either subdirectory.
 See [building and source layout](docs/building.md) for details.
+Use `tools/package.sh` to build separate [release archives](docs/building.md#release-archives)
+for the game and inspector.
 
 ## Launch options
 

@@ -117,6 +117,46 @@ shell with its DLL directory on `PATH`, or provide the dependency DLLs
 alongside the executables. Set `MEHDOOM_SOUNDFONT` to the path of a General
 MIDI bank for MIDI playback.
 
+## Release archives
+
+Run `tools/package.sh TARGET` with `mehc` 0.81.2 or later. Each invocation
+produces a `mehdoom` archive containing `doom` and a `wadinspect` archive
+containing `wadinspect`. The default destination is `dist/` and the version
+comes from `git describe`. Override these with `--output-dir` and `--version`.
+Each archive includes the guides and a `third-party/` directory with separate
+Ogg, Vorbis and canvas notices. Supply your own game WAD and MIDI SoundFont.
+
+```sh
+tools/package.sh macos-arm64
+tools/package.sh linux-arm64 --sysroot /path/to/static-musl-sdk --linker ld.lld
+tools/package.sh freebsd-arm64 --sysroot /path/to/static-freebsd-sdk --linker ld.lld
+tools/package.sh windows-amd64 --sysroot "$MINGW_PREFIX"
+```
+
+- **macOS ARM64** embeds the Meh runtime and standard library and links to
+  Apple's system frameworks. Build on Apple Silicon with the macOS 26 SDK
+  or later.
+- **Linux ARM64 and x86-64, FreeBSD ARM64 and x86-64** default to static
+  executables. The SDK and C toolchain must provide static SDL 3, Cairo,
+  FluidSynth, their transitive libraries and the system runtime. Use `--cc`
+  to select a toolchain driver configured for the SDK's static dependencies.
+  The script checks the result for an ELF interpreter and shared-library
+  dependencies. For distro builds against shared desktop libraries, pass
+  `--system-libs`. Those archives have a `-system-libs` suffix, embed both
+  Meh libraries and require the desktop libraries on the target machine.
+  Linux targets use musl.
+- **Windows amd64** embeds both Meh libraries. With the MSYS2 UCRT64 static
+  desktop archives, the current Meh PE linker fails on a COFF COMDAT
+  selection. The ZIPs include the required UCRT64 desktop DLLs beside each
+  executable. The remaining imports are provided by Windows. The script uses
+  `llvm-objdump` to follow DLL imports and `zip` to write the archives. On a
+  cross-build host pass the UCRT64 tree with `--sysroot` and select Clang
+  with `--cc` if necessary. The SDK must include `compiler-rt`.
+
+The Windows ZIPs include the SDK's `share/licenses` directory. Use
+`--notices DIR` to provide the notices for your dependency builds under
+`third-party/native/`. On other targets this directory is optional.
+
 ## Source layout
 
 | Path | Responsibility |

@@ -29,6 +29,7 @@ C gameplay or renderer implementations.
 
 The independent `ogg` container and `vorbis` decoder modules translate decoding
 algorithms from Xiph libogg 1.3.6 and libvorbis 1.3.7. Their BSD notices are retained
-in `ogg/COPYING` and `vorbis/COPYING`; pinned source archive hashes and translation
-references are in `vorbis/README.md`. Native Xiph libraries are test oracles only
-and are not linked by either application. Synthetic audio fixtures are CC0.
+in `third-party/ogg/COPYING` and `third-party/vorbis/COPYING`. Pinned source
+archive hashes and translation references are in `third-party/vorbis/README.md`.
+Native Xiph libraries are test oracles only and are not linked by either
+application. Synthetic audio fixtures are CC0.

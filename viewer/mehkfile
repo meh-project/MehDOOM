@@ -7,8 +7,7 @@ fn targets()
 	b = p.Binary("wadinspect")
 	b.Source("main.meh", "desktop_*.meh")
 	p.Document("README.md")
-	p.Document("ogg/COPYING")
-	p.Document("vorbis/COPYING")
+	p.Asset("third-party")
 	mehk.AddProject(p)
 }
 

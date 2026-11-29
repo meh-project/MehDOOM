@@ -26,6 +26,10 @@ handle. The FreeBSD amd64 compiler rejects its two-result constructor
 assignment during coroutine cancellation lowering. See the
 [FreeBSD verification record](../../docs/verification.md#freebsd-desktop-backend).
 
+`windows_static_comdat/` calls a compiler-rt division routine from C. It
+isolates the Windows PE link failure encountered with the static MSYS2
+libraries. See the [static Windows link probe](../../docs/verification.md#static-windows-link-probe).
+
 Further issues are reproduced in `indexed_interface.meh`,
 `weak_interface_store.meh`, `constructor_float.meh`, `interface_native.meh` and
 `interface_slice.meh`; see

@@ -208,6 +208,38 @@ remains pending.
 The macOS ARM64 and Linux ARM64 and x86-64 root builds passed again after
 adding the Windows bindings.
 
+### Static Windows link probe
+
+With Meh 0.81.2, static linking of the UCRT64 desktop archives reaches a
+compiler-rt object that the Meh PE linker rejects. The same error occurs
+without any desktop libraries in `tests/compiler/windows_static_comdat`.
+After staging the COFF archives and setting `LIB` and
+`CCC_OVERRIDE_OPTIONS` as in [Windows builds](building.md#windows-builds), run:
+
+```sh
+mehc build --override -T windows/amd64 --static-runtime --static-stdlib \
+  --sysroot "$sdk" --cc clang tests/compiler/windows_static_comdat/main.meh
+```
+
+The linker reports `unsupported COMDAT selection in .xdata$__udivmodti4`
+from `clang_rt.lib(udivmodti4.c.obj)`. `llvm-readobj --symbols` reports
+selection `Any (0x2)` for the unwind section. A working link should produce
+a programme that prints `21`.
+
+## Linux x86-64 release archives
+
+Meh 0.81.2 built both the system-library and fully static archive pairs.
+The static SDK used Alpine musl, Clang and LLD, with SDL 3.2.26, Cairo
+1.18.4, Pixman 0.46.4, Brotli and FluidSynth 2.5.1 built as compatible
+static archives. SDL's X11 video driver was linked in. The script resolved
+the libraries through the target's pkg-config metadata.
+
+Both extracted static executables had no ELF interpreter or `DT_NEEDED`
+entries. In a QEMU x86-64 Linux guest with no shared libraries, `doom`
+validated Freedoom Phase 2 MAP01 and `wadinspect --help` exited successfully.
+The system-library archives passed the same checks in a guest with Alpine's
+shared libraries installed. These checks did not open a desktop window.
+
 ## WAD gallery (30 October 2026)
 
 No-argument launch now opens a separate 1100 × 760 launcher window. Choosing a

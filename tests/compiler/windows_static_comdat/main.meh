@@ -1,0 +1,8 @@
+@link windows clang_rt
+@impl c divide "divide.c"
+extern fn divide(value:uint64) uint64
+
+fn main()
+{
+	println(divide(42))
+}

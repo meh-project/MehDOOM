@@ -138,8 +138,13 @@ tools/package.sh windows-amd64 --sysroot "$MINGW_PREFIX"
   or later.
 - **Linux ARM64 and x86-64, FreeBSD ARM64 and x86-64** default to static
   executables. The SDK and C toolchain must provide static SDL 3, Cairo,
-  FluidSynth, their transitive libraries and the system runtime. Use `--cc`
-  to select a toolchain driver configured for the SDK's static dependencies.
+  FluidSynth, their transitive libraries and the system runtime. The script
+  uses `pkg-config --static` to pass include paths and transitive libraries
+  to the C driver. For cross-builds it searches the SDK's pkg-config
+  directories. Set `PKG_CONFIG_LIBDIR` for a different layout, and use `--cc`
+  to select the target's compiler. Use a matching compiler and linker for
+  archives built with LTO, or rebuild those archives without LTO. Use SDL
+  with linked-in display and audio drivers for static musl desktop builds.
   The script checks the result for an ELF interpreter and shared-library
   dependencies. For distro builds against shared desktop libraries, pass
   `--system-libs`. Those archives have a `-system-libs` suffix, embed both

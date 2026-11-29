@@ -160,6 +160,58 @@ stage_windows_dlls() {
 	done < <(awk '/DLL Name:/ {print $NF}' <<< "$imports")
 }
 
+prepare_static_elf() {
+	local pkg_config=${PKG_CONFIG:-pkg-config} package libdir cflags libs
+	local packages=(sdl3 cairo fluidsynth)
+	local archives=(libSDL3.a libcairo.a libfluidsynth.a)
+	local missing=() i
+	need "$pkg_config"
+	cc=$(command -v "${cc:-${CC:-clang}}") || fail 'C compiler not found'
+	if [[ -n $sysroot ]]; then
+		export PKG_CONFIG_SYSROOT_DIR=$sysroot
+		export PKG_CONFIG_LIBDIR=${PKG_CONFIG_LIBDIR:-$sysroot/usr/lib/pkgconfig:$sysroot/usr/share/pkgconfig:$sysroot/usr/local/libdata/pkgconfig:$sysroot/usr/local/lib/pkgconfig}
+		unset PKG_CONFIG_PATH
+	fi
+	for i in "${!packages[@]}"; do
+		package=${packages[i]}
+		libdir=$("$pkg_config" --variable=libdir "$package") || libdir=
+		if [[ -n $sysroot && $libdir == /* && $libdir != "$sysroot" && $libdir != "$sysroot/"* ]]; then
+			libdir=$sysroot$libdir
+		fi
+		if [[ -z $libdir || ! -f $libdir/${archives[i]} ]]; then
+			missing+=("${archives[i]}")
+		fi
+	done
+	if (( ${#missing[@]} != 0 )); then
+		fail "static SDK needs ${missing[*]} and their pkg-config files; use --system-libs for shared desktop libraries"
+	fi
+	cflags=$("$pkg_config" --static --cflags "${packages[@]}") ||
+		fail 'cannot resolve C flags for the static SDK'
+	libs=$("$pkg_config" --static --libs "${packages[@]}") ||
+		fail 'cannot resolve linker flags for the static SDK dependencies'
+
+	# Clang and GCC read the escaped paths emitted by pkg-config from response files.
+	export MEHDOOM_STATIC_CC=$cc MEHDOOM_STATIC_CFLAGS=$work/cflags.rsp MEHDOOM_STATIC_LIBS=$work/libs.rsp
+	printf '%s\n' "$cflags" > "$MEHDOOM_STATIC_CFLAGS"
+	printf '%s\n' "$libs" > "$MEHDOOM_STATIC_LIBS"
+	cc=$work/static-cc
+	cat > "$cc" <<'DRIVER'
+#!/usr/bin/env bash
+for arg in "$@"; do
+	case $arg in
+		-static) exec "$MEHDOOM_STATIC_CC" "$@" "@$MEHDOOM_STATIC_LIBS" ;;
+	esac
+done
+for arg in "$@"; do
+	case $arg in
+		*.c) exec "$MEHDOOM_STATIC_CC" "$@" "@$MEHDOOM_STATIC_CFLAGS" ;;
+	esac
+done
+exec "$MEHDOOM_STATIC_CC" "$@"
+DRIVER
+	chmod +x "$cc"
+}
+
 build_flags=(--override --target "$triple" --static-runtime --static-stdlib)
 readelf=
 case $target in
@@ -179,6 +231,7 @@ case $target in
 			build_flags+=(--static)
 			readelf=$(command -v llvm-readelf || command -v readelf) ||
 				fail 'llvm-readelf or readelf is required to verify static executables'
+			prepare_static_elf
 		fi
 		;;
 esac

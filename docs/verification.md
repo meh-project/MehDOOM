@@ -151,6 +151,36 @@ After the SDL source move, macOS ARM64 rebuilt both root and standalone
 executables and Linux ARM64 and x86-64 rebuilt both root executables
 against Alpine musl sysroots.
 
+## Windows amd64 feasibility (29 November 2026)
+
+The shared SDL backend is the candidate for Windows. MSYS2 UCRT64 provides
+all three dependencies. [SDL 3](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-sdl3),
+[Cairo](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-cairo)
+and [FluidSynth](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-fluidsynth).
+
+In a disposable copy, the Windows target bindings selected the shared C files
+and used `%APPDATA%\MehDOOM` for preferences. With `mehc v0.81.0`
+(SHA-256 prefix `ded282f6f9f5`), the root and
+standalone builds failed at `window.Application.init → windowOpen`.
+The compiler rejected coroutine cancellation lowering at the native call's
+two-result assignment. Embedding the Meh runtime and standard library
+produced the same error. Compilation stopped before SDL dependency
+resolution.
+
+The existing [window constructor reproducer](../tests/compiler/freebsd_window_open/main.meh)
+fails the same way with `mehc build main.meh -T windows/amd64`.
+A scalar `int64 → int64` C call cross-linked a Windows PE executable.
+Removing coroutine use from the constructor reproducer reached native
+compilation, where the Windows build did not supply `meh_bridge.h`. A
+hand-written declaration for the bridge result advanced the probe to
+`unsupported Win64 ABI signature`. Separate probes isolated the same
+diagnostic for one `string` argument with a scalar result and one scalar
+argument with a `(value, error)` result.
+
+The port needs the Win64 C bridge support used by the shared backend,
+including safe native calls with coroutines enabled. Windows application
+builds and runtime checks remain pending.
+
 ## WAD gallery (30 October 2026)
 
 No-argument launch now opens a separate 1100 × 760 launcher window. Choosing a

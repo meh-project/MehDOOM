@@ -194,7 +194,9 @@ prepare_static_elf() {
 	export MEHDOOM_STATIC_CC=$cc MEHDOOM_STATIC_CFLAGS=$work/cflags.rsp MEHDOOM_STATIC_LIBS=$work/libs.rsp
 	printf '%s\n' "$cflags" > "$MEHDOOM_STATIC_CFLAGS"
 	printf '%s\n' "$libs" > "$MEHDOOM_STATIC_LIBS"
-	cc=$work/static-cc
+	# Meh recognises target-prefixed cross drivers by their executable name.
+	mkdir -- "$work/driver"
+	cc=$work/driver/${cc##*/}
 	cat > "$cc" <<'DRIVER'
 #!/usr/bin/env bash
 for arg in "$@"; do

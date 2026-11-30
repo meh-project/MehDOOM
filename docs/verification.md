@@ -223,8 +223,17 @@ mehc build --override -T windows/amd64 --static-runtime --static-stdlib \
 
 The linker reports `unsupported COMDAT selection in .xdata$__udivmodti4`
 from `clang_rt.lib(udivmodti4.c.obj)`. `llvm-readobj --symbols` reports
-selection `Any (0x2)` for the unwind section. A working link should produce
-a programme that prints `21`.
+selection `Any (0x2)` for the unwind section. The matching executable
+section `.text$__udivmodti4` lacks the COFF `IMAGE_SCN_LNK_COMDAT` flag.
+LLVM LLD accepts the same archive member. A working Meh link should
+produce a programme that prints `21`.
+
+In a disposable Meh source snapshot, associating these unwind sections
+with the matching executable section let the probe link and print `21`
+under CrossOver. The snapshot still rejected the full game at
+`Application.init → windowOpen` during coroutine cancellation lowering.
+Retest the linker change on the Meh sources corresponding to 0.81.2 or
+later before attempting the static desktop link again.
 
 ## Linux x86-64 release archives
 

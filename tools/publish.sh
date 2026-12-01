@@ -14,8 +14,7 @@ Options:
   -r, --repo REPO     GitHub owner/repo (defaults to origin remote)
   -d, --dir DIR       Artifacts directory relative to repo (default: dist)
   --title TITLE       Release title (default: TAG)
-  --publish           Publish immediately instead of creating a draft
-  --draft             Create or keep release as a draft (default)
+  --draft             Create or keep release as a draft
   --prerelease        Mark release as a prerelease
   --no-checksums      Skip generating checksums-<tag>.txt
   --dry-run           Preview matched files and actions without modifying GitHub
@@ -39,7 +38,7 @@ tag=
 repo=
 dir=dist
 title=
-publish_flag=
+draft=false
 prerelease=false
 no_checksums=false
 dry_run=false
@@ -57,8 +56,7 @@ while [[ $# -gt 0 ]]; do
 				--title) title=$2 ;;
 			esac
 			shift 2 ;;
-		--publish) publish_flag=--publish; shift ;;
-		--draft) publish_flag=--draft; shift ;;
+		--draft) draft=true; shift ;;
 		--prerelease) prerelease=true; shift ;;
 		--no-checksums) no_checksums=true; shift ;;
 		--dry-run) dry_run=true; shift ;;
@@ -119,8 +117,8 @@ fi
 if [[ -n $title ]]; then
 	args+=(--title "$title")
 fi
-if [[ -n $publish_flag ]]; then
-	args+=("$publish_flag")
+if $draft; then
+	args+=(--draft)
 fi
 if $prerelease; then
 	args+=(--prerelease)

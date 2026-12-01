@@ -10,7 +10,10 @@ The viewer browses, plays and exports game resources.
 Install `mehc` and the [desktop dependencies](docs/building.md#requirements)
 for your platform.
 Supply your own classic DOOM, Ultimate DOOM or DOOM II IWAD; game data is not
-included in this repository.
+included in this repository. Freely available WADs include:
+
+- [Freedoom](https://freedoom.github.io/download.html) (free alternative)
+- [DOOM v1.9 Shareware](https://www.doomworld.com/files/file/7043-doom-v19-shareware/) (original demo)
 
 ```sh
 mehc build

@@ -132,7 +132,7 @@ static void mehRefreshDragImage(MehGUIState *gui)
 
 - (void)draggingSession:(NSDraggingSession *)draggingSession movedToPoint:(NSPoint)screen
 {
-	(void)draggingSession; MehGUIState *gui=mehGUI(guiHandle); MehCanvasView *canvas=mehGUIView(gui); if (!canvas || gui->closed || cancelled || gui->dragSource!=self) { return; }
+	(void)draggingSession; MehGUIState *gui=mehGUI(guiHandle); NSView *canvas=mehGUIView(gui); if (!canvas || gui->closed || cancelled || gui->dragSource!=self) { return; }
 	location=[canvas convertPoint:[[canvas window] convertPointFromScreen:screen] fromView:nil]; inside=NSPointInRect(location,[canvas bounds]); mehRefreshDragImage(gui);
 }
 
@@ -168,7 +168,7 @@ char *guiDragBegin(uint64_t h,uint64_t widget,char *text,meh_list *files,int64_t
 {
 	(void)widget;
 	@autoreleasepool {
-		MehGUIState *gui=mehGUI(h); MehCanvasView *canvas=mehGUIView(gui); if (!canvas) { return "gui: drag requires an open GUI"; }
+		MehGUIState *gui=mehGUI(h); NSView *canvas=mehGUIView(gui); if (!canvas) { return "gui: drag requires an open GUI"; }
 		NSMutableArray *paths=mehClassMessage("NSMutableArray","array"); if (files) { for (int64_t i=0;i<files->length;i++) { meh_str *path=((meh_str **)files->items)[i]; NSString *value=path?mehString(path->data):nil; if (!value) { return "gui: invalid drag file path"; }; [paths addObject:value]; } }
 		char *error=NULL; NSArray *writers=mehDragItems(mehString(text),paths,&error); if (error) { return error; }; if (![writers count]) { return NULL; }
 		MehWindowState *window=mehStateForHandle(gui->windowHandle); NSEvent *event=window->pointerEvent;
@@ -196,7 +196,8 @@ char *guiDragFile(uint64_t h,int64_t index) { MehGUIState *gui=mehGUI(h); return
 bool guiDragLocal(uint64_t h) { MehGUIState *gui=mehGUI(h); return gui && gui->dropSource==h; }
 double guiDragScene(uint64_t h,double coordinate,int64_t axis)
 {
-	MehCanvasView *canvas=mehGUIView(mehGUI(h)); if (!canvas) { return 0; }; CGSize pixels=[canvas pixelSize]; MehCanvasLayout layout=[canvas layoutForWidth:pixels.width height:pixels.height]; return (coordinate*[[canvas window] backingScaleFactor]-(axis?layout.offsetY:layout.offsetX))/layout.pixelsPerUnit;
+	if (@available(macOS 26.0,*)) { MehCanvasView *canvas=mehGUICanvas(mehGUI(h)); if (!canvas) { return 0; }; CGSize pixels=[canvas pixelSize]; MehCanvasLayout layout=[canvas layoutForWidth:pixels.width height:pixels.height]; return (coordinate*[[canvas window] backingScaleFactor]-(axis?layout.offsetY:layout.offsetX))/layout.pixelsPerUnit; }
+	return 0;
 }
 static void mehPrepareDrop(MehGUIState *gui,NSPasteboard *board,uint64_t source)
 {
@@ -204,7 +205,7 @@ static void mehPrepareDrop(MehGUIState *gui,NSPasteboard *board,uint64_t source)
 	for (NSPasteboardItem *item in [board pasteboardItems]) { NSString *value=[item stringForType:NSPasteboardTypeFileURL]; if (!value) { continue; }; NSURL *url=[(id)objc_getClass("NSURL") URLWithString:value]; if ([url isFileURL] && [mehClassMessage("NSFileManager","defaultManager") fileExistsAtPath:[url path]]) { [files addObject:[url path]]; } }
 	[gui->dropText release]; gui->dropText=[(text?:@"") copy]; [gui->dropFiles release]; gui->dropFiles=[files copy]; gui->dropSource=source;
 }
-static MehGUIState *mehDragDestination(MehCanvasView *canvas,id<NSDraggingInfo> sender,NSPoint *point)
+static MehGUIState *mehDragDestination(NSView *canvas,id<NSDraggingInfo> sender,NSPoint *point)
 {
 	*point=[canvas convertPoint:[sender draggingLocation] fromView:nil]; id source=[sender draggingSource]; uint64_t local=[source isKindOfClass:objc_getClass("MehGUIDragSource")]?((MehGUIDragSource *)source)->guiHandle:0;
 	MehGUIState *chosen=nil; uint64_t acceptedID=0;
@@ -228,7 +229,9 @@ void guiDragPreview(uint64_t h,uint64_t texture,double width,double height,doubl
 {
 	@autoreleasepool {
 		MehGUIState *gui=mehGUI(h); if (!gui) { return; }; [gui->dragPreview release]; gui->dragPreview=nil;
-		id<MTLTexture> pixels=[mehGUIView(gui) texture:texture]; NSImage *image=mehRegionImage(pixels,NSMakeRect(0,0,pixels.width,pixels.height),NSMakeSize(width,height)); if (!image) { return; }
-		NSImage *faded=[[mehClassMessage("NSImage","alloc") initWithSize:image.size] autorelease]; [faded lockFocus]; [image drawAtPoint:NSZeroPoint fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:0.65]; [faded unlockFocus]; gui->dragPreview=[faded retain]; gui->previewSize=image.size; gui->grabOffset=NSMakePoint(grabX,grabY);
+		if (@available(macOS 26.0,*)) {
+			id<MTLTexture> pixels=[mehGUICanvas(gui) texture:texture]; NSImage *image=mehRegionImage(pixels,NSMakeRect(0,0,pixels.width,pixels.height),NSMakeSize(width,height)); if (!image) { return; }
+			NSImage *faded=[[mehClassMessage("NSImage","alloc") initWithSize:image.size] autorelease]; [faded lockFocus]; [image drawAtPoint:NSZeroPoint fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:0.65]; [faded unlockFocus]; gui->dragPreview=[faded retain]; gui->previewSize=image.size; gui->grabOffset=NSMakePoint(grabX,grabY);
+		}
 	}
 }

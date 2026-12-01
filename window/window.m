@@ -43,7 +43,7 @@ struct MehWindowState {
 	BOOL closed;
 	BOOL quitRequested;
 	BOOL cleaning;
-	MehCanvasView *canvas;
+	NSView *canvas;
 	CADisplayLink *displayLink;
 	BOOL suspended, sleeping, pendingFrame, wakeQueued, preferInput, hasBaseline;
 	double timestamp, targetTimestamp, deliveredTimestamp;
@@ -56,7 +56,7 @@ struct MehWindowState {
 static MehWindowState *mehWindowState;
 static uint64_t mehNextHandle = 1;
 static void mehCloseGUIs(uint64_t handle);
-static void mehNotifyViewport(MehCanvasView *canvas);
+static void mehNotifyViewport(NSView *canvas);
 static uint64_t mehTakeGUIWake(uint64_t windowHandle);
 static const int64_t mehQuitRequest = 8;
 
@@ -158,7 +158,7 @@ static void mehPostWindowEvent(MehWindowState *state, int64_t kind, uint64_t cod
 	NSEvent *event=[(id)objc_getClass("NSEvent") otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:MonotonicTime() windowNumber:0 context:nil subtype:23119 data1:state->handle data2:kind|(code<<8)];
 	[NSApp postEvent:event atStart:NO];
 }
-static void mehNotifyViewport(MehCanvasView *canvas) { if (mehWindowState && mehWindowState->canvas==canvas) { mehPostWindowEvent(mehWindowState,12,0); } }
+static void mehNotifyViewport(NSView *canvas) { if (mehWindowState && mehWindowState->canvas==canvas) { mehPostWindowEvent(mehWindowState,12,0); } }
 @implementation MehWindowDelegate {
 
 	MehWindowState *_state;
@@ -526,7 +526,7 @@ void windowResolveQuit(uint64_t handle, bool approve)
 		if (approve) {
 			mehReleaseMouse(state);
 			mehCloseGUIs(handle); windowStopFrames(handle);
-			[state->canvas shutdown];
+			if (@available(macOS 26.0,*)) { [(MehCanvasView *)state->canvas shutdown]; }
 			state->closed = YES;
 			[state->window close];
 		}
@@ -566,9 +566,11 @@ static Event mehEventFromNative(NSEvent *nativeEvent)
 			event.X = (point.x - bounds.origin.x) / bounds.size.width;
 			event.Y = ([view isFlipped] ? point.y - bounds.origin.y : NSMaxY(bounds) - point.y) / bounds.size.width;
 			if ([view isKindOfClass:objc_getClass("MehCanvasView")]) {
-				NSPoint scene=[(MehCanvasView *)view scenePoint:NSMakePoint(point.x-bounds.origin.x,
-					[view isFlipped]?point.y-bounds.origin.y:NSMaxY(bounds)-point.y)];
-				event.X=scene.x; event.Y=scene.y;
+				if (@available(macOS 26.0,*)) {
+					NSPoint scene=[(MehCanvasView *)view scenePoint:NSMakePoint(point.x-bounds.origin.x,
+						[view isFlipped]?point.y-bounds.origin.y:NSMaxY(bounds)-point.y)];
+					event.X=scene.x; event.Y=scene.y;
+				}
 			}
 		}
 	}
@@ -701,7 +703,7 @@ void windowClose(uint64_t handle)
 		[mehClassMessage("NSNotificationCenter", "defaultCenter") removeObserver:state->delegate];
 		[[mehClassMessage("NSWorkspace", "sharedWorkspace") notificationCenter] removeObserver:state->delegate];
 		mehWindowState = NULL;
-		[state->canvas shutdown];
+		if (@available(macOS 26.0,*)) { [(MehCanvasView *)state->canvas shutdown]; }
 		state->closed = YES;
 		NSApplication *app = mehClassMessage("NSApplication", "sharedApplication");
 		[app setDelegate:state->previousDelegate];

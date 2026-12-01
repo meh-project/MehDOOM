@@ -787,10 +787,11 @@ static void mehTessellate(MehCanvasCommand *cmd, NSMutableData *data, double wid
 }
 @end
 
+API_AVAILABLE(macos(26.0))
 static MehCanvasView *mehCanvas(uint64_t handle)
 {
 	MehWindowState *s=mehStateForHandle(handle);
-	return s && !s->closed?s->canvas:nil;
+	return s && !s->closed?(MehCanvasView *)s->canvas:nil;
 }
 char *canvasOpen(uint64_t handle)
 {
@@ -815,79 +816,91 @@ char *canvasOpen(uint64_t handle)
 void canvasSize(uint64_t h, meh_ret_canvasSize *out)
 {
 	@autoreleasepool {
-		MehCanvasView *v=mehCanvas(h); out->f0=0; out->f1=0; out->f2=NULL;
-		if (!v) { out->f2="canvas: application is closed or canvas is uninitialised"; return; }
-		[v updateResolution]; CGSize size=[v pixelSize]; out->f0=size.width; out->f1=size.height;
+		out->f0=0; out->f1=0; out->f2=NULL;
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *v=mehCanvas(h);
+			if (!v) { out->f2="canvas: application is closed or canvas is uninitialised"; return; }
+			[v updateResolution]; CGSize size=[v pixelSize]; out->f0=size.width; out->f1=size.height;
+			return;
+		}
+		out->f2="canvas: application is closed or canvas is uninitialised";
 	}
 }
 void canvasLayout(uint64_t h, meh_ret_canvasLayout *out)
 {
 	@autoreleasepool {
 		*out=(meh_ret_canvasLayout){0};
-		MehCanvasView *v=mehCanvas(h);
-		if (!v) { out->f5="canvas: invalid handle"; return; }
-		[v updateResolution];
-		CGSize size=[v pixelSize];
-		MehCanvasLayout layout=[v layoutForWidth:size.width height:size.height];
-		out->f0=layout.width; out->f1=layout.height; out->f2=layout.pixelsPerUnit;
-		out->f3=layout.offsetX; out->f4=layout.offsetY;
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *v=mehCanvas(h);
+			if (!v) { out->f5="canvas: invalid handle"; return; }
+			[v updateResolution];
+			CGSize size=[v pixelSize];
+			MehCanvasLayout layout=[v layoutForWidth:size.width height:size.height];
+			out->f0=layout.width; out->f1=layout.height; out->f2=layout.pixelsPerUnit;
+			out->f3=layout.offsetX; out->f4=layout.offsetY;
+			return;
+		}
+		out->f5="canvas: invalid handle";
 	}
 }
 char *canvasSetResizeMode(uint64_t h, int64_t mode)
 {
-	MehCanvasView *v=mehCanvas(h);
-	return v?[v setResizeMode:mode]:"canvas: invalid handle";
+	if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); return v?[v setResizeMode:mode]:"canvas: invalid handle"; }
+	return "canvas: invalid handle";
 }
 void canvasResizeMode(uint64_t h, meh_ret_canvasResizeMode *out)
 {
-	MehCanvasView *v=mehCanvas(h);
-	out->f0=v?[v resizeMode]:0; out->f1=v?NULL:"canvas: invalid handle";
+	if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); out->f0=v?[v resizeMode]:0; out->f1=v?NULL:"canvas: invalid handle"; return; }
+	out->f0=0; out->f1="canvas: invalid handle";
 }
 char *canvasBegin(uint64_t h,double r,double g,double b,double a)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); double c[]={r,g,b,a}; return v?[v begin:c]:"canvas: invalid handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); double c[]={r,g,b,a}; return v?[v begin:c]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 }
 char *canvasDraw(uint64_t h,int64_t kind,double x1,double y1,double x2,double y2,double x3,double y3,double t,double r,double g,double b,double a)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); double p[]={x1,y1,x2,y2,x3,y3,t},c[]={r,g,b,a}; return v?[v draw:kind values:p colour:c]:"canvas: invalid handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); double p[]={x1,y1,x2,y2,x3,y3,t},c[]={r,g,b,a}; return v?[v draw:kind values:p colour:c]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 }
 char *canvasPresent(uint64_t h)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); return v?[v present]:"canvas: invalid handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); return v?[v present]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 }
 void canvasUpload(uint64_t h,int64_t width,int64_t height,meh_list *pixels,meh_ret_canvasUpload *out)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); out->f0=0; out->f1=v?[v upload:pixels width:width height:height result:&out->f0]:"canvas: invalid handle"; }
+	@autoreleasepool { out->f0=0; if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); out->f1=v?[v upload:pixels width:width height:height result:&out->f0]:"canvas: invalid handle"; return; }; out->f1="canvas: invalid handle"; }
 }
 char *canvasImage(uint64_t h,uint64_t texture,double x,double y,double w,double height)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); double p[]={x,y,w,height,0,0,0}; return v?[v image:texture values:p]:"canvas: invalid handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); double p[]={x,y,w,height,0,0,0}; return v?[v image:texture values:p]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 }
 char *canvasSampledImage(uint64_t h,uint64_t texture,double x,double y,double w,double height,int64_t sampling)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); double p[]={x,y,w,height,0,0,0}; return v?[v image:texture values:p sampling:sampling]:"canvas: invalid handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); double p[]={x,y,w,height,0,0,0}; return v?[v image:texture values:p sampling:sampling]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 }
 char *canvasUpdate(uint64_t h,uint64_t texture,meh_list *pixels)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); return v?[v updateTexture:texture pixels:pixels]:"canvas: invalid handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); return v?[v updateTexture:texture pixels:pixels]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 }
-void canvasTextureClose(uint64_t h,uint64_t texture) { @autoreleasepool { [mehCanvas(h) closeTexture:texture]; } }
+void canvasTextureClose(uint64_t h,uint64_t texture) { @autoreleasepool { if (@available(macOS 26.0,*)) { [mehCanvas(h) closeTexture:texture]; } } }
 void canvasTextureSize(uint64_t h,uint64_t texture,meh_ret_canvasTextureSize *out)
 {
-	@autoreleasepool { id<MTLTexture> t=[mehCanvas(h) texture:texture]; out->f0=t.width; out->f1=t.height; }
+	@autoreleasepool { out->f0=0; out->f1=0; if (@available(macOS 26.0,*)) { id<MTLTexture> t=[mehCanvas(h) texture:texture]; out->f0=t.width; out->f1=t.height; } }
 }
 
 char *canvasSprites(uint64_t h, meh_list *textures, meh_list *geometry, int64_t count)
 {
-	@autoreleasepool { MehCanvasView *v=mehCanvas(h); return v?[v sprites:textures geometry:geometry count:count]:"sprite: invalid canvas handle"; }
+	@autoreleasepool { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); return v?[v sprites:textures geometry:geometry count:count]:"sprite: invalid canvas handle"; }; return "sprite: invalid canvas handle"; }
 }
 
 char *canvasTextStyle(uint64_t h, uint64_t layout, double x, double y, double r, double g, double b, double a, int64_t mode, bool tint)
 {
 	@autoreleasepool {
 		if (!mehTextMain()) { return "text: operations require the main thread"; }
-		MehCanvasView *v=mehCanvas(h); double colour[]={r,g,b,a};
-		return v?[v text:mehTextLayout(layout) x:x y:y colour:colour mode:mode tint:tint]:"text: invalid canvas handle";
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *v=mehCanvas(h); double colour[]={r,g,b,a};
+			return v?[v text:mehTextLayout(layout) x:x y:y colour:colour mode:mode tint:tint]:"text: invalid canvas handle";
+		}
+		return "text: invalid canvas handle";
 	}
 }
 
@@ -897,46 +910,60 @@ char *canvasText(uint64_t h, uint64_t layout, double x, double y, double r, doub
 char *canvasStyledSprites(uint64_t h, meh_list *textures, meh_list *geometry, meh_list *colours, meh_list *modes, int64_t count)
 {
 	@autoreleasepool {
-		MehCanvasView *v=mehCanvas(h);
-		return v?[v sprites:textures geometry:geometry colours:colours modes:modes count:count]:"sprite: invalid canvas handle";
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *v=mehCanvas(h);
+			return v?[v sprites:textures geometry:geometry colours:colours modes:modes count:count]:"sprite: invalid canvas handle";
+		}
+		return "sprite: invalid canvas handle";
 	}
 }
 
-char *canvasStage(uint64_t h) { MehCanvasView *v=mehCanvas(h); return v?[v stage]:"canvas: invalid handle"; }
-char *canvasFinishStage(uint64_t h, bool commit) { MehCanvasView *v=mehCanvas(h); return v?[v finishStage:commit]:"canvas: invalid handle"; }
+char *canvasStage(uint64_t h) { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); return v?[v stage]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
+char *canvasFinishStage(uint64_t h, bool commit) { if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); return v?[v finishStage:commit]:"canvas: invalid handle"; }; return "canvas: invalid handle"; }
 char *canvasSpace(uint64_t h, int64_t space, double x, double y, double w, double height)
 {
-	MehCanvasView *v=mehCanvas(h); double clip[]={x,y,w,height};
-	return v?[v space:space clip:clip]:"canvas: invalid handle";
+	if (@available(macOS 26.0,*)) { MehCanvasView *v=mehCanvas(h); double clip[]={x,y,w,height}; return v?[v space:space clip:clip]:"canvas: invalid handle"; }
+	return "canvas: invalid handle";
 }
 void canvasPoints(uint64_t h, meh_ret_canvasPoints *out)
 {
-	MehCanvasView *v=mehCanvas(h); *out=(meh_ret_canvasPoints){0};
-	if (!v) { out->f3="canvas: invalid handle"; return; }
-	out->f0=[v bounds].size.width; out->f1=[v bounds].size.height; out->f2=[[v window] backingScaleFactor];
+	*out=(meh_ret_canvasPoints){0};
+	if (@available(macOS 26.0,*)) {
+		MehCanvasView *v=mehCanvas(h);
+		if (!v) { out->f3="canvas: invalid handle"; return; }
+		out->f0=[v bounds].size.width; out->f1=[v bounds].size.height; out->f2=[[v window] backingScaleFactor];
+		return;
+	}
+	out->f3="canvas: invalid handle";
 }
 
 char *canvasGradient(uint64_t h, double x, double y, double w, double height, double ax, double ay, double dx, double dy, bool radial, meh_list *positions, meh_list *colours, int64_t mode)
 {
 	@autoreleasepool {
-		MehCanvasView *v=mehCanvas(h); double rect[]={x,y,w,height},axis[]={ax,ay,dx,dy};
-		return v?[v gradient:rect axis:axis radial:radial stops:positions colours:colours mode:mode]:"canvas: invalid handle";
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *v=mehCanvas(h); double rect[]={x,y,w,height},axis[]={ax,ay,dx,dy};
+			return v?[v gradient:rect axis:axis radial:radial stops:positions colours:colours mode:mode]:"canvas: invalid handle";
+		}
+		return "canvas: invalid handle";
 	}
 }
 
 uint64_t canvasCapture(uint64_t h,int64_t units,double x,double y,double width,double height)
 {
 	@autoreleasepool {
-		MehCanvasView *view=mehCanvas(h); if (!view || ![view hasScene] || (units!=0 && units!=1) || !isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) || width<=0 || height<=0) { return 0; }
-		CGSize pixels=[view pixelSize]; MehCanvasLayout layout=[view layoutForWidth:pixels.width height:pixels.height]; double scale=[[view window] backingScaleFactor],ox=0,oy=0;
-		if (units==0) { scale=layout.pixelsPerUnit; ox=layout.offsetX; oy=layout.offsetY; }
-		NSInteger left=floor(ox+x*scale),top=floor(oy+y*scale),right=ceil(ox+(x+width)*scale),bottom=ceil(oy+(y+height)*scale);
-		if (left<0 || top<0 || right>pixels.width || bottom>pixels.height || right<=left || bottom<=top) { return 0; }
-		id<MTLDevice> device=[(CAMetalLayer *)[view layer] device];
-		MTLTextureDescriptor *descriptor=[[mehClassMessage("MTLTextureDescriptor","alloc") init] autorelease]; descriptor.pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB; descriptor.width=pixels.width; descriptor.height=pixels.height; descriptor.storageMode=MTLStorageModeShared; descriptor.usage=MTLTextureUsageRenderTarget;
-		id<MTLTexture> target=[device newTextureWithDescriptor:descriptor]; if (!target) { return 0; }
-		char *error=[view renderTo:target drawable:nil]; if (!error) { error=[view wait]; }; if (error) { NSLog(@"gooey: snapshot rendering failed: %s",error); [target release]; return 0; }
-		NSUInteger w=right-left,hh=bottom-top,bytes=w*hh*4; uint8_t *data=malloc(bytes); if (!data) { [target release]; return 0; }
-		[target getBytes:data bytesPerRow:w*4 fromRegion:MTLRegionMake2D(left,top,w,hh) mipmapLevel:0]; [target release]; for (NSUInteger i=0;i<bytes;i+=4) { uint8_t red=data[i+2]; data[i+2]=data[i]; data[i]=red; }; meh_list storage={0}; storage.length=bytes; storage.items=(int64_t *)data; uint64_t texture=0; error=[view upload:&storage width:w height:hh result:&texture]; free(data); if (error) { NSLog(@"gooey: snapshot upload failed: %s",error); return 0; }; return texture;
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *view=mehCanvas(h); if (!view || ![view hasScene] || (units!=0 && units!=1) || !isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) || width<=0 || height<=0) { return 0; }
+			CGSize pixels=[view pixelSize]; MehCanvasLayout layout=[view layoutForWidth:pixels.width height:pixels.height]; double scale=[[view window] backingScaleFactor],ox=0,oy=0;
+			if (units==0) { scale=layout.pixelsPerUnit; ox=layout.offsetX; oy=layout.offsetY; }
+			NSInteger left=floor(ox+x*scale),top=floor(oy+y*scale),right=ceil(ox+(x+width)*scale),bottom=ceil(oy+(y+height)*scale);
+			if (left<0 || top<0 || right>pixels.width || bottom>pixels.height || right<=left || bottom<=top) { return 0; }
+			id<MTLDevice> device=[(CAMetalLayer *)[view layer] device];
+			MTLTextureDescriptor *descriptor=[[mehClassMessage("MTLTextureDescriptor","alloc") init] autorelease]; descriptor.pixelFormat=MTLPixelFormatBGRA8Unorm_sRGB; descriptor.width=pixels.width; descriptor.height=pixels.height; descriptor.storageMode=MTLStorageModeShared; descriptor.usage=MTLTextureUsageRenderTarget;
+			id<MTLTexture> target=[device newTextureWithDescriptor:descriptor]; if (!target) { return 0; }
+			char *error=[view renderTo:target drawable:nil]; if (!error) { error=[view wait]; }; if (error) { NSLog(@"gooey: snapshot rendering failed: %s",error); [target release]; return 0; }
+			NSUInteger w=right-left,hh=bottom-top,bytes=w*hh*4; uint8_t *data=malloc(bytes); if (!data) { [target release]; return 0; }
+			[target getBytes:data bytesPerRow:w*4 fromRegion:MTLRegionMake2D(left,top,w,hh) mipmapLevel:0]; [target release]; for (NSUInteger i=0;i<bytes;i+=4) { uint8_t red=data[i+2]; data[i+2]=data[i]; data[i]=red; }; meh_list storage={0}; storage.length=bytes; storage.items=(int64_t *)data; uint64_t texture=0; error=[view upload:&storage width:w height:hh result:&texture]; free(data); if (error) { NSLog(@"gooey: snapshot upload failed: %s",error); return 0; }; return texture;
+		}
+		return 0;
 	}
 }

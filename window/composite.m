@@ -14,6 +14,7 @@ static const MTLBlendFactor mehDestinationFactors[MehCompositeCount]={
 };
 static BOOL mehCompositing(int64_t mode) { return mode>=0 && mode<MehCompositeCount; }
 
+API_AVAILABLE(macos(26.0))
 static id<MTLRenderPipelineState> mehCanvasPipeline(id<MTL4Compiler> compiler, id<MTLLibrary> library,
 	NSUInteger samples, int kind, int64_t mode, NSError **error)
 {

@@ -36,7 +36,7 @@ static void mehRefreshDragImage(MehGUIState *gui);
 @end
 static void mehRefreshPointerSprite(MehGUIState *gui)
 {
-	if (!gui) { return; }; MehCanvasView *canvas=mehGUIView(gui); NSWindow *window=canvas.window; MehGUICursor *cursor=mehCursor(gui->cursor);
+	if (!gui) { return; }; NSView *canvas=mehGUIView(gui); NSWindow *window=canvas.window; MehGUICursor *cursor=mehCursor(gui->cursor);
 	BOOL show=gui->softwareCursor && cursor && cursor->custom && gui->pointerInside && [window isVisible] && ![window isMiniaturized] && ![NSApp isHidden] && !gui->closed;
 	if (!show) { [gui->pointerSprite setHidden:YES]; if (!gui->dragSource) { mehCursorVisibility(gui,NO); }; return; }
 	if (!gui->pointerSprite) { gui->pointerSprite=[mehClassMessage("MehGUIPointerSprite","alloc") initWithFrame:NSZeroRect]; [gui->pointerSprite setWantsLayer:YES]; [gui->pointerSprite setImageScaling:NSImageScaleAxesIndependently]; }
@@ -53,11 +53,11 @@ static void mehRefreshPointerSprite(MehGUIState *gui)
 	if (!gui || gui->closed || ![window isVisible] || [window isMiniaturized] || [NSApp isHidden]) { [self stop]; return; }
 	double phase=fmod(MonotonicTime()-started,total),end=0; NSUInteger next=0;
 	for (NSNumber *duration in durations) { end+=[duration doubleValue]; if (phase<end) { break; }; next++; }; next=MIN(next,[frames count]-1);
-	if (next!=index) { index=next; if (!gui->softwareCursor) { [[mehGUIView(gui) window] invalidateCursorRectsForView:mehGUIView(gui)]; }; if (gui->dragSource) { mehRefreshDragImage(gui); } else if (!gui->softwareCursor) { [[frames objectAtIndex:index] set]; }; mehRefreshPointerSprite(gui); }
+	if (next!=index) { index=next; if (!gui->softwareCursor) { [[mehGUIView(gui) window] invalidateCursorRectsForView:mehGUIView(gui)]; }; if (gui->dragSource) { mehRefreshDragImage(gui); } else if (!gui->softwareCursor) { [(NSCursor *)[frames objectAtIndex:index] set]; }; mehRefreshPointerSprite(gui); }
 }
 - (void)activate:(uint64_t)gui
 {
-	[self stop]; activeGUI=gui; index=0; started=MonotonicTime(); if (!mehGUI(gui)->softwareCursor) { [[frames firstObject] set]; }
+	[self stop]; activeGUI=gui; index=0; started=MonotonicTime(); if (!mehGUI(gui)->softwareCursor) { [(NSCursor *)[frames firstObject] set]; }
 	if ([frames count]>1) { timer=[[(id)objc_getClass("NSTimer") timerWithTimeInterval:1.0/120.0 target:self selector:@selector(tick:) userInfo:nil repeats:YES] retain]; [mehClassMessage("NSRunLoop","mainRunLoop") addTimer:timer forMode:NSRunLoopCommonModes]; }
 }
 - (void)dealloc { [self stop]; [frames release]; [durations release]; [super dealloc]; }
@@ -77,16 +77,19 @@ uint64_t guiCursorPreset(int64_t role)
 uint64_t guiCursorCreate(uint64_t canvas,meh_list *textures,meh_list *geometry,meh_list *durations,double width,double height,double hx,double hy)
 {
 	@autoreleasepool {
-		MehCanvasView *view=mehCanvas(canvas); if (!view || !textures || !geometry || !durations || textures->length<=0 || textures->length>4096 || geometry->length!=textures->length*4 || durations->length!=textures->length || !isfinite(width) || !isfinite(height) || width<=0 || height<=0 || width>1024 || height>1024 || !isfinite(hx) || !isfinite(hy) || hx<0 || hy<0 || hx>=width || hy>=height) { return 0; }
-		NSMutableArray *frames=mehClassMessage("NSMutableArray","array"),*times=mehClassMessage("NSMutableArray","array"); double total=0;
-		for (int64_t i=0;i<textures->length;i++) {
-			double *g=(double *)geometry->items+i*4,d=((double *)durations->items)[i];
-			for (int j=0;j<4;j++) { if (!isfinite(g[j]) || floor(g[j])!=g[j]) { return 0; } }
-			if (!isfinite(d) || d<=0 || !isfinite(total+d) || total+d<=total) { return 0; }; total+=d;
-			NSImage *image=mehRegionImage([view texture:((uint64_t *)textures->items)[i]],NSMakeRect(g[0],g[1],g[2],g[3]),NSMakeSize(width,height)); if (!image) { return 0; }
-			NSCursor *frame=[[mehClassMessage("NSCursor","alloc") initWithImage:image hotSpot:NSMakePoint(hx,hy)] autorelease]; if (!frame) { return 0; }; [frames addObject:frame]; [times addObject:[(id)objc_getClass("NSNumber") numberWithDouble:d]];
+		if (@available(macOS 26.0,*)) {
+			MehCanvasView *view=mehCanvas(canvas); if (!view || !textures || !geometry || !durations || textures->length<=0 || textures->length>4096 || geometry->length!=textures->length*4 || durations->length!=textures->length || !isfinite(width) || !isfinite(height) || width<=0 || height<=0 || width>1024 || height>1024 || !isfinite(hx) || !isfinite(hy) || hx<0 || hy<0 || hx>=width || hy>=height) { return 0; }
+			NSMutableArray *frames=mehClassMessage("NSMutableArray","array"),*times=mehClassMessage("NSMutableArray","array"); double total=0;
+			for (int64_t i=0;i<textures->length;i++) {
+				double *g=(double *)geometry->items+i*4,d=((double *)durations->items)[i];
+				for (int j=0;j<4;j++) { if (!isfinite(g[j]) || floor(g[j])!=g[j]) { return 0; } }
+				if (!isfinite(d) || d<=0 || !isfinite(total+d) || total+d<=total) { return 0; }; total+=d;
+				NSImage *image=mehRegionImage([view texture:((uint64_t *)textures->items)[i]],NSMakeRect(g[0],g[1],g[2],g[3]),NSMakeSize(width,height)); if (!image) { return 0; }
+				NSCursor *frame=[[mehClassMessage("NSCursor","alloc") initWithImage:image hotSpot:NSMakePoint(hx,hy)] autorelease]; if (!frame) { return 0; }; [frames addObject:frame]; [times addObject:[(id)objc_getClass("NSNumber") numberWithDouble:d]];
+			}
+			MehGUICursor *cursor=[[mehClassMessage("MehGUICursor","alloc") init] autorelease]; cursor->frames=[frames copy]; cursor->durations=[times copy]; cursor->total=total; cursor->custom=YES; return mehStoreCursor(cursor);
 		}
-		MehGUICursor *cursor=[[mehClassMessage("MehGUICursor","alloc") init] autorelease]; cursor->frames=[frames copy]; cursor->durations=[times copy]; cursor->total=total; cursor->custom=YES; return mehStoreCursor(cursor);
+		return 0;
 	}
 }
 char *guiCursorError(void) { return (char *)mehCursorError; }

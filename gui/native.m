@@ -75,7 +75,9 @@ static void mehResumeGUICursor(MehGUIState *gui);
 static void mehRefreshPointerSprite(MehGUIState *gui);
 static MehGUIState *mehGUI(uint64_t h) { return [mehGUIs objectForKey:mehNumber(h)]; }
 static MehGUIEditor *mehGUIEditor(uint64_t h) { return [mehGUIEditors objectForKey:mehNumber(h)]; }
-static MehCanvasView *mehGUIView(MehGUIState *gui) { MehWindowState *s=gui?mehStateForHandle(gui->windowHandle):NULL; return s&&!s->closed?s->canvas:nil; }
+static NSView *mehGUIView(MehGUIState *gui) { MehWindowState *s=gui?mehStateForHandle(gui->windowHandle):NULL; return s&&!s->closed?s->canvas:nil; }
+API_AVAILABLE(macos(26.0))
+static MehCanvasView *mehGUICanvas(MehGUIState *gui) { return (MehCanvasView *)mehGUIView(gui); }
 static void mehGUIPost(MehGUIState *gui)
 {
 	if (!gui || gui->closed || !mehGUIView(gui)) { return; }
@@ -199,12 +201,13 @@ static void mehGUIPost(MehGUIState *gui)
 - (void)changed { if (closed) { return; }; dirty=YES; if (!queued && gui) { queued=YES; [gui enqueue:1 widget:widget text:@""]; } }
 - (char *)configure:(int64_t)units geometry:(meh_list *)geometry font:(double)font colour:(meh_list *)rgba flags:(uint64_t)flags placeholder:(NSString *)text
 {
-	MehCanvasView *canvas=mehGUIView(gui); if (!canvas || closed) { return "gui: editor is closed"; }
-	if (!geometry || geometry->length!=8 || !rgba || rgba->length!=4 || !isfinite(font) || font<=0) { return "gui: invalid editor geometry or font"; }
-	double *g=(double *)geometry->items, *c=(double *)rgba->items; for (int i=0;i<8;i++) { if (!isfinite(g[i]) || fabs(g[i])>1e150) { return "gui: invalid editor rectangle"; } }
-	if (!mehColour(c) || g[2]<=0 || g[3]<=0) { return "gui: invalid editor appearance"; }
-	CGSize pixels=[canvas pixelSize]; MehCanvasLayout layout=[canvas layoutForWidth:pixels.width height:pixels.height]; double backing=[[canvas window] backingScaleFactor];
-	double scale=units==1?1:layout.pixelsPerUnit/backing; if (!isfinite(scale) || scale<=0) { return "gui: invalid editor coordinate scale"; }
+	if (@available(macOS 26.0,*)) {
+		MehCanvasView *canvas=mehGUICanvas(gui); if (!canvas || closed) { return "gui: editor is closed"; }
+		if (!geometry || geometry->length!=8 || !rgba || rgba->length!=4 || !isfinite(font) || font<=0) { return "gui: invalid editor geometry or font"; }
+		double *g=(double *)geometry->items, *c=(double *)rgba->items; for (int i=0;i<8;i++) { if (!isfinite(g[i]) || fabs(g[i])>1e150) { return "gui: invalid editor rectangle"; } }
+		if (!mehColour(c) || g[2]<=0 || g[3]<=0) { return "gui: invalid editor appearance"; }
+		CGSize pixels=[canvas pixelSize]; MehCanvasLayout layout=[canvas layoutForWidth:pixels.width height:pixels.height]; double backing=[[canvas window] backingScaleFactor];
+		double scale=units==1?1:layout.pixelsPerUnit/backing; if (!isfinite(scale) || scale<=0) { return "gui: invalid editor coordinate scale"; }
 	NSRect rect=NSMakeRect(g[0]*scale,g[1]*scale,g[2]*scale,g[3]*scale), clipping=NSMakeRect(g[4]*scale,g[5]*scale,g[6]*scale,g[7]*scale);
 	if (units==0) { rect.origin.x+=layout.offsetX/backing; rect.origin.y+=layout.offsetY/backing; clipping.origin.x+=layout.offsetX/backing; clipping.origin.y+=layout.offsetY/backing; }
 	NSRect oldClip=clip, oldPoints=points;
@@ -228,13 +231,17 @@ static void mehGUIPost(MehGUIState *gui)
 	if (!NSEqualRects([proxy frame],clip)) { [proxy setFrame:clip]; dirty=YES; }
 	NSSize viewportSize=NSMakeSize(clip.size.width*mehGUITextScale,clip.size.height*mehGUITextScale);
 	if (!NSEqualSizes([viewport bounds].size,viewportSize)) { [viewport setBoundsSize:viewportSize]; dirty=YES; }
-	if (!NSEqualPoints([viewport bounds].origin,origin)) { [viewport scrollToPoint:origin]; dirty=YES; }
+		if (!NSEqualPoints([viewport bounds].origin,origin)) { [viewport scrollToPoint:origin]; dirty=YES; }
 
-	return NULL;
+		return NULL;
+	}
+	return "gui: editor is closed";
 }
 - (char *)raster
 {
-	if (!dirty && texture) { return NULL; } MehCanvasView *canvas=mehGUIView(gui); if (!canvas) { return "gui: canvas is closed"; }
+	if (!dirty && texture) { return NULL; }
+	if (@available(macOS 26.0,*)) {
+		MehCanvasView *canvas=mehGUICanvas(gui); if (!canvas) { return "gui: canvas is closed"; }
 	double w=ceil(points.size.width*density), h=ceil(points.size.height*density); if (w<=0||h<=0||w>16384||h>16384||w*h>16*1024*1024) { return "gui: editor raster exceeds limits"; }
 	NSUInteger width=w,height=h,bytes=width*height*4; uint8_t *pixels=calloc(1,bytes); if (!pixels) { return "gui: editor bitmap allocation failed"; }
 	CGColorSpaceRef space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef context=space?CGBitmapContextCreate(pixels,width,height,8,width*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big):NULL; if (space) { CGColorSpaceRelease(space); }
@@ -253,13 +260,15 @@ static void mehGUIPost(MehGUIState *gui)
 	[(id)objc_getClass("NSGraphicsContext") setCurrentContext:previous]; CGContextRelease(context);
 	for (NSUInteger i=0;i<bytes;i+=4) { unsigned alpha=pixels[i+3]; if (alpha) { for (int c=0;c<3;c++) { pixels[i+c]=MIN(255,(pixels[i+c]*255+alpha/2)/alpha); } } }
 	meh_list storage={0}; storage.length=bytes; storage.items=(int64_t *)pixels; uint64_t next=0; char *failure=[canvas upload:&storage width:width height:height result:&next]; free(pixels);
-	if (failure) { return failure; }; [canvas closeTexture:texture]; texture=next; dirty=NO; return NULL;
+		if (failure) { return failure; }; [canvas closeTexture:texture]; texture=next; dirty=NO; return NULL;
+	}
+	return "gui: canvas is closed";
 }
 - (void)close
 {
 	if (closed) { return; }; closed=YES; view->editor=nil; proxy->editor=nil; [view setAccessibilityParent:nil]; [view setDelegate:nil];
 	if ([[view window] firstResponder]==view) { [[view window] makeFirstResponder:mehGUIView(gui)]; }
-	[[view inputContext] discardMarkedText]; [proxy removeFromSuperview]; MehCanvasView *canvas=mehGUIView(gui); [canvas closeTexture:texture]; texture=0;
+	[[view inputContext] discardMarkedText]; [proxy removeFromSuperview]; if (@available(macOS 26.0,*)) { [mehGUICanvas(gui) closeTexture:texture]; }; texture=0;
 	[mehGUIEditors removeObjectForKey:mehNumber(handle)];
 }
 - (void)dealloc { [self close]; [view release]; [proxy release]; [undo release]; [reported release]; [compositionOriginal release]; [placeholder release]; [super dealloc]; }
@@ -268,7 +277,8 @@ static void mehGUIPost(MehGUIState *gui)
 uint64_t guiNativeOpen(uint64_t canvas)
 {
 	@autoreleasepool {
-		if (![(id)objc_getClass("NSThread") isMainThread] || !mehCanvas(canvas)) { mehGUIError="gui: an open canvas on the UI thread is required"; return 0; }
+		MehWindowState *window=mehStateForHandle(canvas);
+		if (![(id)objc_getClass("NSThread") isMainThread] || !window || window->closed || !window->canvas) { mehGUIError="gui: an open canvas on the UI thread is required"; return 0; }
 		if (!mehGUIs) { mehGUIs=[mehClassMessage("NSMutableDictionary","alloc") init]; mehGUIEditors=[mehClassMessage("NSMutableDictionary","alloc") init]; }
 		MehGUIState *state=[[mehClassMessage("MehGUIState","alloc") init] autorelease]; state->handle=mehNextGUIHandle++; state->windowHandle=canvas;
 		state->cursorTracking=[mehClassMessage("NSTrackingArea","alloc") initWithRect:NSZeroRect options:NSTrackingMouseEnteredAndExited|NSTrackingActiveAlways|NSTrackingInVisibleRect owner:state userInfo:nil]; [mehGUIView(state) addTrackingArea:state->cursorTracking];
@@ -287,7 +297,7 @@ uint64_t guiNativeWidget(uint64_t h) { MehGUIState *state=mehGUI(h); return [[st
 char *guiNativeText(uint64_t h) { MehGUIState *state=mehGUI(h); return (char *)[[state->message objectForKey:@"text"] UTF8String]; }
 uint64_t guiEditorOpen(uint64_t guiHandle,uint64_t widget,char *text)
 {
-	@autoreleasepool { MehGUIState *gui=mehGUI(guiHandle); MehCanvasView *canvas=mehGUIView(gui); if (!canvas || gui->closed) { mehGUIError="gui: editor requires an open GUI"; return 0; }; MehGUIEditor *editor=[[mehClassMessage("MehGUIEditor","alloc") init] autorelease]; editor->gui=gui; editor->handle=mehNextEditorHandle++; editor->widget=widget; [gui->editors setObject:editor forKey:mehNumber(editor->handle)]; [mehGUIEditors setObject:editor forKey:mehNumber(editor->handle)]; [canvas addSubview:editor->proxy]; [editor->view setString:mehString(text)?:@""]; [editor->reported release]; editor->reported=[[editor->view string] copy]; return editor->handle; }
+	@autoreleasepool { MehGUIState *gui=mehGUI(guiHandle); NSView *canvas=mehGUIView(gui); if (!canvas || gui->closed) { mehGUIError="gui: editor requires an open GUI"; return 0; }; MehGUIEditor *editor=[[mehClassMessage("MehGUIEditor","alloc") init] autorelease]; editor->gui=gui; editor->handle=mehNextEditorHandle++; editor->widget=widget; [gui->editors setObject:editor forKey:mehNumber(editor->handle)]; [mehGUIEditors setObject:editor forKey:mehNumber(editor->handle)]; [canvas addSubview:editor->proxy]; [editor->view setString:mehString(text)?:@""]; [editor->reported release]; editor->reported=[[editor->view string] copy]; return editor->handle; }
 }
 void guiEditorClose(uint64_t h) { @autoreleasepool { MehGUIEditor *editor=[[mehGUIEditor(h) retain] autorelease]; if (!editor) { return; }; [editor close]; [editor->gui->editors removeObjectForKey:mehNumber(h)]; } }
 char *guiEditorConfigure(uint64_t h,int64_t units,meh_list *geometry,double font,meh_list *colour,uint64_t flags,char *placeholder)
@@ -310,7 +320,7 @@ void guiEditorCancel(uint64_t h)
 void guiEditorReset(uint64_t h)
 { @autoreleasepool { MehGUIEditor *editor=mehGUIEditor(h); if (!editor) { return; }; guiEditorCancel(h); [editor->undo removeAllActions]; [editor->view setSelectedRange:NSMakeRange(0,0)]; editor->submit=NO; [editor->reported release]; editor->reported=[[editor->view string] copy]; } }
 char *guiEditorDraw(uint64_t h)
-{ @autoreleasepool { MehGUIEditor *editor=mehGUIEditor(h); if (!editor) { return "gui: editor is closed"; }; char *e=[editor raster]; if (e) { return e; }; double values[]={editor->logical.origin.x,editor->logical.origin.y,editor->logical.size.width,editor->logical.size.height,0,0,0}; return [mehGUIView(editor->gui) image:editor->texture values:values]; } }
+{ @autoreleasepool { MehGUIEditor *editor=mehGUIEditor(h); if (!editor) { return "gui: editor is closed"; }; char *e=[editor raster]; if (e) { return e; }; double values[]={editor->logical.origin.x,editor->logical.origin.y,editor->logical.size.width,editor->logical.size.height,0,0,0}; if (@available(macOS 26.0,*)) { return [mehGUICanvas(editor->gui) image:editor->texture values:values]; }; return "gui: canvas is closed"; } }
 double guiEditorCaret(uint64_t h,int64_t index)
 {
 	@autoreleasepool { MehGUIEditor *editor=mehGUIEditor(h); if (!editor || index<0 || index>4) { return 0; }; if (index==4) { return editor->focused&&[editor->view selectedRange].length==0&&fmod(MonotonicTime(),1.0)<.5; }; NSRect screen=[editor->view firstRectForCharacterRange:NSMakeRange([editor->view selectedRange].location,0) actualRange:NULL]; NSRect window=[[editor->view window] convertRectFromScreen:screen]; NSRect rect=[mehGUIView(editor->gui) convertRect:window fromView:nil]; double values[]={(rect.origin.x-editor->points.origin.x)/editor->factor,(rect.origin.y-editor->points.origin.y)/editor->factor,fmax(1/editor->density,rect.size.width)/editor->factor,rect.size.height/editor->factor}; return values[index]; }
